@@ -13,7 +13,7 @@ let revoked = false;
 const state={auth:{token:'fixture-provider-test',user:{roles:['admin']}}};
 const store=configureStore({reducer:()=>state});
 const endpoint = 'https://trading.example.test/automation/mcp';
-const providerRequests = () => requests.filter(request => !request.url.includes('/api/auth/mcp/grants') && !request.url.includes('/.well-known/'));
+const providerRequests = () => requests.filter(request => !request.url.includes('/api/auth/mcp/grants') && !request.url.includes('/.well-known/') && !request.url.endsWith('/agent/devices'));
 globalThis.fetch=async (input,init)=>{const url=String(input),body=init?.body?JSON.parse(String(init.body)):undefined;
  requests.push({url,body,method:init?.method,headers:init?.headers});
  if(url.includes('/.well-known/')) return new Response(JSON.stringify({resource:endpoint}));

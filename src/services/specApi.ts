@@ -89,6 +89,7 @@ export interface SpecBundle {
 export type LocalLlmProviderType = 'local_agent' | 'openai' | 'openai_compatible';
 
 export interface LocalLlmProviderStatus {
+  agentSessionDeviceId?: string | null;
   revision?: number;
   configState?: 'configured' | 'setup_required';
   healthState?: 'unknown' | 'unavailable';
@@ -103,6 +104,7 @@ export interface LocalLlmProviderStatus {
 }
 
 export interface LocalLlmProviderWrite {
+  agentSessionDeviceId?: string | null;
   expectedRevision?: number;
   providerType: LocalLlmProviderType;
   name: string;
@@ -1749,6 +1751,9 @@ export const previewSpecRuntimePeriodReport = async (
 
 export const fetchLocalLlmProvider = async (token: string): Promise<LocalLlmProviderStatus> =>
   requestJson<LocalLlmProviderStatus>('/ai/provider', token, { method: 'GET' });
+
+export const fetchAgentSessionDevices = (token:string):Promise<{available:boolean;items:Array<{id:string;provider:string;generation:string}>;effectiveSelection?:string;reasonCode?:string}> =>
+  requestJson('/agent/devices',token,{method:'GET'});
 
 export const saveLocalLlmProvider = async (
   token: string,

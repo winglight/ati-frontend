@@ -25,6 +25,7 @@ const AuditPage = lazy(() => import('@pages/AuditPage'));
 const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
 const MobileCopilotPage = lazy(() => import('@features/copilot/MobileCopilotPage'));
+const SharedAiSettingsPage = lazy(() => import('@pages/SharedAiSettingsPage'));
 const MobileMonitorPage = lazy(() => import('@pages/MobileMonitorPage'));
 
 const enableTestRoutes = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === 'true';
@@ -99,6 +100,7 @@ function RequireOnboardingAuth() {
 
 const baseRoutes: RouteObject[] = [
   {path:'/m/copilot',element:<MobileCopilotPage/>,errorElement:<RouteError/>},
+  {path:'/m/ai-settings',element:<SharedAiSettingsPage/>,errorElement:<RouteError/>},
   {path: '/strategies', element: <StrategiesPage />, errorElement: <RouteError />},
   {path: '/screeners', element: <ScreenersPage />, errorElement: <RouteError />},
   {

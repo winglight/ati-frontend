@@ -6,6 +6,7 @@ import { resolvePublicAccessToken } from '@store/publicSession';
 import { fetchAutomationEndpoint, fetchAutomationGrants, revokeAutomationGrant, type AutomationGrant } from '@services/automationApi';
 import {
   fetchLocalLlmProvider,
+  fetchAgentSessionDevices,
   saveLocalLlmProvider,
   testLocalLlmProvider,
   type LocalLlmProviderStatus,
@@ -17,6 +18,7 @@ import styles from './LocalLlmProviderModal.module.css';
 interface LocalLlmProviderModalProps {
   open: boolean;
   onClose: () => void;
+  onSaved?: () => void;
 }
 
 const emptyDraft = (): LocalLlmProviderWrite => ({
@@ -29,6 +31,7 @@ const emptyDraft = (): LocalLlmProviderWrite => ({
 });
 
 const toDraft = (value: LocalLlmProviderStatus): LocalLlmProviderWrite => ({
+  ...(value.agentSessionDeviceId!==undefined?{agentSessionDeviceId:value.agentSessionDeviceId}:{}),
   expectedRevision: value.revision ?? 0,
   providerType: value.providerType === 'web_ai' ? 'local_agent' : value.providerType,
   name: value.providerType === 'web_ai' ? 'Local Agent' : value.name,
@@ -45,7 +48,7 @@ const installedErrors: Record<string, string> = {
   LOCAL_AGENT_TIMEOUT: 'installed_timeout'
 };
 
-function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
+function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModalProps) {
   const { t, i18n } = useTranslation();
   const sessionToken = useAppSelector((state) => state.auth.token);
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
@@ -57,6 +60,8 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   const [showHelp, setShowHelp] = useState(false);
   const helpId = useId();
   const [status, setStatus] = useState<LocalLlmProviderStatus | null>(null);
+  const [devices,setDevices]=useState<Array<{id:string;provider:string}>>([]);
+  const [devicesAvailable,setDevicesAvailable]=useState(false);
   const [draft, setDraft] = useState<LocalLlmProviderWrite>(emptyDraft);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [busy, setBusy] = useState<'load' | 'save' | 'test' | null>(null);
@@ -80,6 +85,8 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
   useEffect(() => {
     if (!open || !token || !canConfigure || inFlight.current) return;
     let active = true;
+    setDevices([]);setDevicesAvailable(false);
+    void fetchAgentSessionDevices(token).then(value=>{if(active){setDevices(Array.isArray(value.items)?value.items:[]);setDevicesAvailable(value.available===true);}}).catch(()=>{if(active)setDevicesAvailable(false);});
     setBusy('load');
     setError(null);
     setTestResult(null);
@@ -197,6 +204,7 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
       setDraft(toDraft(next));
       setApiKeyDraft('');
       setTestResult({ ok: true, text: t('spec_panel.provider.saved') });
+      onSaved?.();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.provider.errors.save'));
     } finally {
@@ -308,6 +316,17 @@ function LocalLlmProviderModal({ open, onClose }: LocalLlmProviderModalProps) {
                 disabled={Boolean(busy)}
               />
             </label>
+
+            {isLocalAgent&&<label className={styles.field}>
+              <span>{t('spec_panel.provider.sessionDevice')}</span>
+              <select value={draft.agentSessionDeviceId??'@deployment'} disabled={Boolean(busy)} aria-describedby={helpId+'-device'} onChange={event=>setDraft(current=>({...current,agentSessionDeviceId:event.target.value==='@deployment'?null:event.target.value}))}>
+                <option value="@deployment">{t('spec_panel.provider.deploymentDevice')}</option>
+                <option value="">{t('spec_panel.provider.installedDevice')}</option>
+                {draft.agentSessionDeviceId&&!devices.some(device=>device.id===draft.agentSessionDeviceId)&&<option value={draft.agentSessionDeviceId}>{t('spec_panel.provider.savedOfflineDevice')}: {draft.agentSessionDeviceId}</option>}
+                {devices.map(device=><option key={device.id} value={device.id}>{device.provider} · {device.id}</option>)}
+              </select>
+              <small id={helpId+'-device'}>{t('spec_panel.provider.sessionDeviceHint')}{!devicesAvailable?' '+t('spec_panel.provider.deviceListUnavailable'):''}</small>
+            </label>}
 
             {!isLocalAgent && <label className={styles.field}>
               <span>{t('spec_panel.provider.api_key')}</span>

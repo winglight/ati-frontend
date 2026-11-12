@@ -52,7 +52,7 @@ function AppShell({ children }: AppShellProps) {
   const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
   const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
   const isSpecRuntime = location.pathname === '/spec-runtime';
-  const isMobile = ['/mobile','/m/copilot'].includes(location.pathname.replace(/\/+$/, ''));
+  const isMobile = ['/mobile','/m/copilot','/m/ai-settings'].includes(location.pathname.replace(/\/+$/, ''));
   const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings']];
   const navigationGroup = location.pathname === '/spec-runtime' ? '/strategies'
     : ['/risk-rules', '/exit-engine'].includes(location.pathname) ? '/settings' : null;
@@ -158,7 +158,7 @@ function AppShell({ children }: AppShellProps) {
       {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
       {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
-        <div className={styles.mainInner}>{authToken&&user?.roles?.includes('admin')?<AiProviderSetupNotice token={authToken} onConfigure={()=>setAiOpen(true)}/>:null}{children}</div>
+        <div className={styles.mainInner}>{location.pathname!=='/m/ai-settings'&&authToken&&user?.roles?.includes('admin')?<AiProviderSetupNotice token={authToken} onConfigure={()=>setAiOpen(true)}/>:null}{children}</div>
       </main>
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
@@ -174,7 +174,7 @@ function AppShell({ children }: AppShellProps) {
             {brokerAccountsOpen ? (
               <BrokerAccountsModal open={brokerAccountsOpen} onClose={() => setBrokerAccountsOpen(false)} />
             ) : null}
-            {aiOpen ? <LocalLlmProviderModal open={aiOpen} onClose={() => setAiOpen(false)} /> : null}
+            <LocalLlmProviderModal open={aiOpen} onClose={() => setAiOpen(false)} />
             {dataOpen ? <MarketDataModal open={dataOpen} onClose={() => setDataOpen(false)} /> : null}
           </Suspense>
         </AppErrorBoundary>
