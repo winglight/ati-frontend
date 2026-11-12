@@ -119,6 +119,9 @@ function DashboardPage() {
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
   const copilotEnabled = useCopilotAvailability();
+  const [copilotOpen,setCopilotOpen] = useState(false);
+  const copilotTrigger = useRef<HTMLButtonElement>(null);
+  const closeCopilot = () => {setCopilotOpen(false);copilotTrigger.current?.focus();};
   const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
   const [strategyDetailRequest, setStrategyDetailRequest] = useState(0);
   const [strategyDetailTab,setStrategyDetailTab]=useState<StrategyDetailTarget>('overview');
@@ -1305,7 +1308,7 @@ function DashboardPage() {
         </div>
       ) : null}
       <section className={styles.accountStrip} aria-label={t('dashboard.account.title')}>
-        {accountSummary ? <WorkspaceAccountRibbon live={false} details={<AccountSummaryCard
+        {accountSummary ? <WorkspaceAccountRibbon live={false} actions={copilotEnabled?<button ref={copilotTrigger} type="button" className={styles.copilotTrigger} aria-expanded={copilotOpen} aria-controls="dashboard-copilot" onClick={()=>setCopilotOpen(value=>!value)}><WorkspaceIcon name="ai" size={14}/>Copilot</button>:undefined} details={<AccountSummaryCard
               account={accountSummary}
               activeAdapterId={activeBrokerAdapterId}
               accounts={supportsMultiAccount ? accountOptions : undefined}
@@ -1327,7 +1330,7 @@ function DashboardPage() {
               </div>
             )}
       </section>
-      <div className={styles.workbench} data-inspector={inspectorOpen}>
+      <div className={styles.workbench} data-inspector={inspectorOpen} data-copilot={copilotOpen&&copilotEnabled}>
         <aside className={styles.strategyRail} aria-label={wt("策略与扫描器")}>
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
             <SpecStrategiesPanel
@@ -1415,9 +1418,8 @@ function DashboardPage() {
           </div>
           {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>
-        <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
-          copilot={copilotEnabled ? <CopilotConversation scope={copilotScope} embedded/> : undefined}
-          onOpenDetail={(target='overview') => {setStrategyDetailTab(target);setStrategyDetailRequest(value=>value+1);}} />
+        <div className={styles.strategyInspectorSlot}><StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
+          onOpenDetail={(target='overview') => {setStrategyDetailTab(target);setStrategyDetailRequest(value=>value+1);}} /></div>
         <WorkbenchBlotter tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
           deploymentId={currentStrategy?.deployment.deploymentId} strategyName={currentStrategy?.displayName}
           positionsCount={scopedPositionCount} ordersCount={ordersState.total} ordersPage={ordersState.page} ordersHasNext={ordersState.hasNext}
@@ -1447,6 +1449,10 @@ function DashboardPage() {
           }
           orders={<OrdersPanel compact orders={orders} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}
         />
+        {copilotEnabled&&copilotOpen&&<section id="dashboard-copilot" className={styles.copilotDock} aria-label={t('copilot.title')} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.contains(event.target as Node)&&!document.querySelector('[role="dialog"]')){event.stopPropagation();closeCopilot();}}}>
+          <header className={styles.copilotDockHeader}><strong>{t('copilot.title')}</strong><button type="button" aria-label={t('copilot.close')} title={t('copilot.close')} onClick={closeCopilot}>×</button></header>
+          <CopilotConversation scope={copilotScope} embedded/>
+        </section>}
       </div>
       <Modal open={watchlistOpen} onClose={()=>setWatchlistOpen(false)} title={wt('管理自选列表')} size="lg">
         {watchlistOpen?<PositionsPanel watchlistOnly positions={[]} symbols={symbols} onSelectSymbol={symbol=>{handleSelectSymbol(symbol);setWatchlistOpen(false);}} onConfigureRiskRule={handleConfigureRiskRule}

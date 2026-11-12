@@ -12,15 +12,17 @@ const reads:string[]=[],writes:Array<Record<string,unknown>>=[];
 let complete:((response:Response)=>void)|undefined;
 let turns:Array<Record<string,unknown>>=[];
 let stream:ReadableStreamDefaultController<Uint8Array>|undefined;
+const scopes:Array<Record<string,unknown>>=[];
 const state={auth:{token:'fixture-token',user:{username:'local-user'}},license:{snapshot:{install_id:'fixture-install',environment_id:'fixture-environment',runtime_lease:{user_id:'cloud-user',tenant_id:'tenant'}}}};
 const store=configureStore({reducer:()=>state});
 globalThis.fetch=async(input,init)=>{
  const url=String(input);
  if(url.endsWith('/turns')){writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
  reads.push(url);
- if(url.endsWith('/sessions/resolve'))return new Response(JSON.stringify({id:'synthetic-session',cursor:0}));
+ if(url.endsWith('/sessions/resolve')){const scope=JSON.parse(String(init?.body)).scope;scopes.push(scope);return new Response(JSON.stringify({id:scope.conversationId?'new-session':'synthetic-session',cursor:0}));}
+ if(url.endsWith('/sessions'))return new Response(JSON.stringify({items:[{id:'synthetic-session',scope:{domain:'chart',instrument:'synthetic'},title:'Synthetic question',cursor:1,activeTurn:null,updatedAt:1700000000}]}));
  if(url.includes('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
- if(url.includes('/messages'))return new Response(JSON.stringify({items:turns,nextCursor:null}));
+ if(url.includes('/messages'))return new Response(JSON.stringify({items:url.includes('/new-session/')?[]:turns,nextCursor:null}));
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
  throw new Error('Unexpected URL '+url);
 };
@@ -42,5 +44,14 @@ try{
  await act(async()=>{complete!(new Response(JSON.stringify({id:'synthetic-turn'})));stream!.enqueue(new TextEncoder().encode('id: 1\nevent: copilot\ndata: {"sequence":1,"type":"turn.completed","payload":{}}\n\n'));});
  await waitFor(()=>assert(view.getByText('Synthetic answer')));assert.equal(pendingRequests.size,0);
  const readCount=reads.length;await act(async()=>{setLanguage('zh');setLanguage('en');});assert.equal(reads.length,readCount,'Language changes never reset or refetch conversation');
+ assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'A live chat has no permanent reconnect button');
+ const chatMenu=view.getByRole('button',{name:/Chats/});fireEvent.click(chatMenu);
+ await waitFor(()=>assert(view.getByRole('menuitem',{name:'Synthetic question'})));
+ fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});assert.equal(view.queryByRole('menu'),null);assert(view.getByRole('dialog'));assert.equal(document.activeElement,chatMenu);
+ fireEvent.click(chatMenu);fireEvent.click(view.getByRole('menuitem',{name:'New chat'}));
+ await waitFor(()=>assert(scopes[scopes.length-1]?.conversationId));
+ await waitFor(()=>assert.equal(view.queryByText('Synthetic answer'),null));
+ fireEvent.click(chatMenu);await waitFor(()=>assert(view.getByRole('menuitem',{name:'Synthetic question'})));fireEvent.click(view.getByRole('menuitem',{name:'Synthetic question'}));
+ await waitFor(()=>assert(view.getByText('Synthetic answer')));
  fireEvent.click(view.getByRole('dialog').parentElement!);assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
 }finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

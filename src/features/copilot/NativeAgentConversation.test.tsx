@@ -24,7 +24,7 @@ globalThis.fetch=async(input,init)=>{
 };
 try{
  setLanguage('en');const view=render(<NativeAgentConversation contextKey="synthetic-context" ownerKey="synthetic-owner" token="synthetic-token" authorized/>);
- await waitFor(()=>assert(view.getByText('actual-id-from-synthetic-peer')));
+ assert.equal(view.queryByText('actual-id-from-synthetic-peer'),null,'Native identifiers belong in settings, not the message area');
  await waitFor(()=>assert(view.getByRole('button',{name:'Review and respond'})));
  fireEvent.click(view.getByRole('button',{name:'Review and respond'}));
  fireEvent.click(view.getByRole('button',{name:'Decline'}));
@@ -54,5 +54,21 @@ try{
  fireEvent.click(claude.getByRole('button',{name:'Send this response'}));
  assert.deepEqual(writes[0].params,{requestToken:'claude-question-token',result:{answers:{question_0:{answers:['B']}}}});
  requests=[];await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{answered:true}}));});
+ await waitFor(()=>assert.equal(nativePending.size,0));
+ cleanup();writes=[];requests=[];
+ returnedSession={...session,nativeSessionId:null,nativePrepared:false};
+ const fresh=render(<NativeAgentConversation contextKey="new-codex-chat" ownerKey="synthetic-owner" token="synthetic-token" authorized/>);
+ const input=fresh.getByRole('textbox',{name:'Question'});
+ await waitFor(()=>assert(!(input as HTMLTextAreaElement).disabled));
+ assert.equal(fresh.queryByRole('button',{name:'Create native session'}),null,'First Send prepares the native conversation');
+ fireEvent.change(input,{target:{value:'Synthetic first native message'}});
+ const form=input.closest('form')!;fireEvent.submit(form);fireEvent.submit(form);
+ assert.equal(writes.length,1);assert.equal(writes[0].method,'session.create');
+ returnedSession={...session,nativeModel:'synthetic-real-model',nativePrepared:true};
+ await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{nativeSessionId:session.nativeSessionId,nativeModel:'synthetic-real-model'}}));});
+ await waitFor(()=>assert.equal(writes.length,2));
+ assert.equal(writes[1].method,'turn.start');
+ assert.equal(JSON.parse((writes[1].params as {text:string}).text).userMessage,'Synthetic first native message');
+ await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{nativeTurnId:'synthetic-native-turn'}}));});
  await waitFor(()=>assert.equal(nativePending.size,0));
 }finally{cleanup();nativePending.clear();nativeWriters.clear();globalThis.fetch=originalFetch;}

@@ -3,6 +3,8 @@ import { resolveRequestUrl } from '@services/config';
 import { registerSessionCache } from '@services/sessionCache';
 
 export type CopilotScope = Record<string,string|number|null>;
+export interface CopilotChat {id:string;scope:CopilotScope;title:string;updatedAt:number;cursor:number;activeTurn:string|null}
+export const chatSelections=new CopilotSessionMap<CopilotScope>('ati.copilot.chats.v1',(value):value is CopilotScope=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value as object).every(item=>item===null||['string','number'].includes(typeof item)));
 export interface CopilotTurn {
   id:string; contextId?:string|null; requestId:string; feature:string; state:string; createdAt:number;
   input:{text:string;feature:string;constraints?:Record<string,unknown>};
@@ -25,7 +27,7 @@ export const pendingRequests=new CopilotSessionMap<PendingRequest>('ati.copilot.
   return typeof item.session==='string'&&item.session.length<=64&&typeof item.requestId==='string'&&item.requestId.length<=128&&Boolean(item.payload)&&typeof item.payload.text==='string'&&item.payload.text.length<=20000&&['chat','strategy.generate'].includes(item.payload.feature)&&Boolean(item.payload.constraints)&&typeof item.payload.constraints==='object';
 });
 export const composerDrafts=new CopilotSessionMap<string>('ati.copilot.drafts.v1',(value):value is string=>typeof value==='string'&&value.length<=20000);
-registerSessionCache(()=>{pendingRequests.clear();composerDrafts.clear();});
+registerSessionCache(()=>{pendingRequests.clear();composerDrafts.clear();chatSelections.clear();});
 
 /** Authenticated SSE. Timers retry a broken push connection, never poll status. */
 export interface PushEvent {sequence:number;type?:string;payload:Record<string,unknown>}

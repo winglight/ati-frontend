@@ -39,7 +39,7 @@ export default function WorkbenchBlotter({tab,onTabChange,scope,onScopeChange,de
     return()=>{if(pending)clearTimeout(pending);socket.dispose();};
   },[tab,selectedDeployment,scopeKey,getToken]);
   const tabs:Array<[BlotterTab,string,number|null]>=[['overview',wt('持仓与订单'),null],['positions',wt('持仓'),positionsCount],['orders',wt('活动订单'),!ordersLoading&&(tab==='overview'||tab==='orders')?ordersCount:null],['fills',wt('成交'),!ordersLoading&&tab==='fills'?ordersCount:null],['events',wt('事件'),tab==='events'&&!eventsLoading?events.length:null]];
-  return <section className={styles.blotter} aria-label={wt('全账户持仓与订单')}>
+  return <section className={styles.blotter} data-workbench-blotter aria-label={wt('全账户持仓与订单')}>
     <header className={styles.header}>
       <div className={styles.tabs} role="tablist" aria-label={wt('持仓与订单标签')}>{tabs.map(([key,label,count])=><button type="button" role="tab" aria-selected={key===tab} aria-controls={`blotter-${key}`} id={`blotter-tab-${key}`} key={key} onClick={()=>onTabChange(key)}>{label}{count==null?null:<span>{count}</span>}</button>)}</div>
       <div className={styles.actions}><div className={styles.scope} role="group" aria-label={wt('持仓订单范围')}><button type="button" aria-pressed={scope==='account'} onClick={()=>onScopeChange('account')}>{wt('全账户')}</button><button type="button" aria-pressed={scope==='strategy'} disabled={deploymentId==null} onClick={()=>onScopeChange('strategy')}>{wt('当前策略')}</button></div><button type="button" className={styles.manual} onClick={onCreateOrder}>＋ {wt('手动委托')}</button></div>

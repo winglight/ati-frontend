@@ -18,3 +18,6 @@ button.metric { cursor: pointer; }
 .metric strong[data-tone=negative] { color: var(--color-negative); }
 @media (max-width: 1250px) { .ribbon { grid-template-columns: 180px repeat(5,minmax(0,1fr)); } .metric { padding: 0 8px; gap: 5px; } }
 @media (max-width: 760px) { .ribbon { height: auto; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 12px; gap: 16px; } .broker { grid-column: 1/-1; padding: 0; border: 0; } .metric { flex-direction: column; padding: 0; gap: 4px; } .metric strong { font-size: 20px; } .metric > span { font-size: 13px; } .metric small { font-size: 12px; } }
+.ribbon[data-actions=true]{grid-template-columns:200px repeat(5,minmax(0,1fr)) auto}.ribbonActions{display:flex;align-items:center;padding:0 8px 0 0;justify-content:flex-end}
+@media(max-width:1250px){.ribbon[data-actions=true]{grid-template-columns:180px repeat(5,minmax(0,1fr)) auto}}
+@media(max-width:760px){.ribbon[data-actions=true]{grid-template-columns:repeat(2,minmax(0,1fr))}.ribbonActions{align-self:end}}

@@ -1,11 +1,14 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
+import CopilotMenu from './CopilotMenu';
+import {useChatScroll} from './useChatScroll';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import CandidateDialog from './CandidateDialog';
 import EvidenceDialog from './EvidenceDialog';
 import NativeAgentConversation from './NativeAgentConversation';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
-import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotApiError,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
+import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotApiError,chatSelections,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 
@@ -14,8 +17,16 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const token=useAppSelector(state=>state.auth.token);
   const username=useAppSelector(state=>state.auth.user?.username);
   const binding=useAppSelector(state=>state.license.snapshot);
-  const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
+  const baseScopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
+  const baseKey=ownerKey+baseScopeKey;
+  const [selection,setSelection]=useState<{key:string;scope:CopilotScope}|null>(null);
+  const activeScope=selection?.key===baseKey?selection.scope:chatSelections.get(baseKey)||scope;
+  const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(activeScope).sort(([a],[b])=>a.localeCompare(b))));
+  const [chats,setChats]=useState<CopilotChat[]>([]),[chatsLoading,setChatsLoading]=useState(false),[chatsError,setChatsError]=useState(false);
+  const [nativeConnected,setNativeConnected]=useState(false);
+  const historyRequest=useRef<AbortController>();
+  useEffect(()=>{setChats([]);setChatsError(false);return()=>historyRequest.current?.abort();},[ownerKey]);
   const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at,binding?.runtime_lease?.license_status,binding?.runtime_lease?.binding_generation,binding?.runtime_lease?.product_grant?.signature]);
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
   const [mode,setMode]=useState<'inference'|'agent'>('inference');
@@ -106,22 +117,39 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     try{await copilotRequest(`turns/${activeTurn.id}/interrupt`,token,{method:'POST'});await requestRead.current();}
     catch(error){setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
   };
+  const scroll=useChatScroll(rows);
+  const nativeConnectionChanged=useCallback((value:boolean)=>setNativeConnected(value),[]);
+  const readChats=()=>{
+    if(!token)return;historyRequest.current?.abort();const controller=new AbortController();historyRequest.current=controller;
+    setChatsLoading(true);setChatsError(false);
+    void copilotRequest<{items:CopilotChat[]}>('sessions',token,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setChats(value.items);}).catch(()=>{if(!controller.signal.aborted)setChatsError(true);}).finally(()=>{if(!controller.signal.aborted)setChatsLoading(false);});
+  };
+  const chooseScope=(next:CopilotScope)=>{chatSelections.set(baseKey,next);setSelection({key:baseKey,scope:next});};
+  const strategyDraft=()=>{setMode('inference');setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);};
+  const modeControl=<select className={styles.modeSelect} aria-label={t('copilot.native.modes')} value={mode} onChange={event=>setMode(event.target.value as 'inference'|'agent')}><option value="inference">{t('copilot.native.inference')}</option><option value="agent">{t('copilot.native.title')}</option></select>;
+  const live=mode==='agent'?nativeConnected:connected;
   return <section className={`${styles.panel} ${mobile?styles.mobile:''} ${embedded?styles.embedded:''}`} aria-label={t('copilot.title')}>
-    <header className={styles.header}>{!embedded&&<strong>{t('copilot.title')}</strong>}<span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
-      <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
-    <div className={styles.context}>{t('copilot.context')}: {String(scope.instrument||scope.domain||'')}</div>
-    <div className={styles.actions} role="group" aria-label={t('copilot.native.modes')}><button type="button" className={mode==='inference'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='inference'} onClick={()=>setMode('inference')}>{t('copilot.native.inference')}</button><button type="button" className={mode==='agent'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='agent'} onClick={()=>setMode('agent')}>{t('copilot.native.title')}</button></div>
-    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} scope={scope} authorized={capabilities?.authorized===true}/>:<p role="status" className={styles.notice}>{t('copilot.unavailable')}</p>):<>
-    <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);}}>{t('copilot.generate')}</button>
-      <span className={styles.notice}>{t('copilot.mode')}</span></div>
-    <p className={styles.notice}>{t('copilot.flow')}</p>
-    {error&&<div role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</div>}
+    {!embedded&&!mobile&&<strong className={styles.standaloneTitle}>{t('copilot.title')}</strong>}
+    <header className={styles.chatHeader}>
+      <CopilotMenu label={t('copilot.chats')} onOpen={readChats}>{close=><>
+        <button type="button" role="menuitem" disabled={loading||!capabilities?.authorized} onClick={()=>{chooseScope({...scope,conversationId:crypto.randomUUID()});close();}}><WorkspaceIcon name="plus" size={15}/>{t('copilot.newChat')}</button>
+        <strong className={styles.menuHeading}>{t('copilot.recentChats')}</strong>
+        {chatsLoading&&<span className={styles.menuNotice}>{t('common.loading')}</span>}
+        {chatsError&&<button type="button" role="menuitem" onClick={readChats}>{t('common.retry')}</button>}
+        {!chatsLoading&&!chatsError&&!chats.length&&<span className={styles.menuNotice}>{t('copilot.noRecentChats')}</span>}
+        {chats.map(chat=><button type="button" role="menuitem" key={chat.id} aria-current={session===chat.id?'true':undefined} title={chat.title} onClick={()=>{chooseScope(chat.scope);close();}}><span className={styles.chatTitle}>{chat.title||[chat.scope.instrument,chat.scope.timeframe].filter(Boolean).join(' · ')||t('copilot.newChat')}</span></button>)}
+      </>}</CopilotMenu>
+      <span className={styles.contextChip} title={t('copilot.context')}>{[activeScope.instrument,activeScope.timeframe].filter(Boolean).join(' · ')||String(activeScope.domain||'')}</span>
+      <span role="status" className={styles.connectionDot} data-connected={live} title={live?t('copilot.connected'):error?t('copilot.disconnected'):t('copilot.connecting')} aria-label={live?t('copilot.connected'):error?t('copilot.disconnected'):t('copilot.connecting')}/>
+    </header>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged} onStrategyRequest={strategyDraft}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
+    {error&&<div role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}<button type="button" className={styles.textButton} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.retryConnection')}</button></div>}
     {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
-    <div className={styles.timeline} role="log" aria-live="polite">
+    <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
-      {!rows.length&&!loading&&<p className={styles.notice}>{t('copilot.empty')}</p>}
+      {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);}}>{t('copilot.analyzeChart')}</button><button type="button" disabled={unavailable} onClick={strategyDraft}>{t('copilot.generate')}</button></div></div>}
       {timeline.map(row=><article key={row.id} className={styles.turn}>
-        <div className={styles.meta}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
+        <div className={styles.meta} data-state={row.state}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
         {row.result&&row.feature==='chat'&&<><div className={styles.answer}>{String(row.result.answer||'')}</div>{Array.isArray(row.result.missingInputs)&&row.result.missingInputs.length>0&&<p className={styles.notice}>{t('copilot.missingInputs')}: {row.result.missingInputs.map(String).join(', ')}</p>}</>}
         {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display||'')}</li>;})}</ul></details>}
@@ -139,11 +167,17 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {activeTurn&&<button type="button" className={buttons.secondaryButton} onClick={()=>void interrupt()}>{t('copilot.interrupt')}</button>}
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
       <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
-    <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{const text=t('copilot.suggestion');setDraft(text);composerDrafts.set(key,text);}}>{t('copilot.suggestion')}</button></div>
-    <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(draft);}}>
-      <label htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} value={draft} disabled={unavailable} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
-      <small id={composerId+'-help'} className={styles.notice}>{t('copilot.questionHint')}</small>
-      <div className={styles.actions}><button type="submit" className={buttons.primaryButton} disabled={unavailable||!draft.trim()}>{sending?t('copilot.sending'):t('copilot.send')}</button></div>
+    <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void submit(draft);}}>
+      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+      <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>
+      <div className={styles.composerBar}>
+        <CopilotMenu above label={<span aria-label={t('copilot.more')}><WorkspaceIcon name="plus" size={17}/></span>}>{close=><>
+          <button type="button" role="menuitem" disabled={unavailable} onClick={()=>{close();strategyDraft();}}>{t('copilot.generate')}</button>
+          <button type="button" role="menuitem" disabled={loading} onClick={()=>{close();setRefreshVersion(value=>value+1);}}>{t('copilot.refreshStatus')}</button>
+        </>}</CopilotMenu>
+        {modeControl}
+        <button type="submit" className={styles.sendButton} aria-label={sending?t('copilot.sending'):t('copilot.send')} title={t('copilot.send')} disabled={unavailable||!draft.trim()}>↑</button>
+      </div>
     </form>
     </>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
