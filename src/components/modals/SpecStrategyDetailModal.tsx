@@ -18,6 +18,7 @@ import {
   type SpecRuntimeEventSummary
 } from '@services/specApi';
 import { useAppSelector } from '@store/hooks';
+import { todayRealizedPnl, type StrategyDailyMetric } from '@utils/strategyDailyMetric';
 import { currentStrategyPositions } from '@utils/specCurrentPositions';
 import { describeExitSignalObservation } from '@utils/exitSignalObservation';
 import { formatTimestamp } from '@utils/formatTimestamp';
@@ -48,6 +49,7 @@ type SpecStrategySelection = {
 };
 
 interface SpecStrategyDetailModalProps {
+  dailyMetric?: StrategyDailyMetric | null;
   initialTab?: DetailTab;
   strategyNavigation?: ReactNode;
   open: boolean;
@@ -819,6 +821,7 @@ const fetchRuntimeLogGroups = async (
 ): Promise<RuntimeLogGroups> => fetchSpecRuntimeLogGroups(token, deploymentId, limit);
 
 function SpecStrategyDetailModal({
+  dailyMetric,
   initialTab = 'overview',
   open,
   strategy,
@@ -1249,7 +1252,7 @@ function SpecStrategyDetailModal({
     (!liveDeployment?.startedAt || Date.parse(event.occurredAt ?? '') >= Date.parse(liveDeployment.startedAt))
   );
   const decisionBadge = latestSignal ? buildEventBadge(latestSignal).label : '—';
-  const selectedRangeLabel = RANGE_OPTIONS.find((item) => item.value === selectedRange)!;
+  const realizedToday = todayRealizedPnl(dailyMetric, deploymentId);
   const visiblePerformance = performance?.selectionKey === performanceSelectionKey ? performance.data : null;
   const positionData = visiblePerformance;
   const currentPositions = currentStrategyPositions(positionData, deploymentId);
@@ -1365,8 +1368,8 @@ function SpecStrategyDetailModal({
               {tab === 'overview' && (
                 <>
                   <div className={styles.keyMetrics}>
-                    <DetailMetric label={l('Net realized PnL', '净已实现盈亏')} value={formatSignedNumber(visiblePerformance?.netPnl)}
-                      hint={l(selectedRangeLabel.en, selectedRangeLabel.zh)} />
+                    <DetailMetric label={l('Today’s net realized PnL', '今日净已实现盈亏')} value={formatSignedNumber(realizedToday)}
+                      hint={dailyMetric?.deploymentId === deploymentId ? dailyMetric.tradingDate ? `${dailyMetric.tradingDate} · ${l('New York market day · includes fees', '纽约市场日 · 含手续费')}` : undefined : undefined} />
                     <DetailMetric label={l('Current position', '当前持仓')} value={currentPosition}
                       hint={openPositions.length === 1 ? openPositions[0].symbol : undefined} />
                     <DetailMetric label={l('Unrealized PnL', '未实现盈亏')} value={formatSignedNumber(unrealized)}

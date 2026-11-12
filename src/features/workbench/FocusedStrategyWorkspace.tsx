@@ -1,3 +1,5 @@
+import {today, performanceRange} from '@features/reports/period';
+import {todayRealizedPnl, type StrategyDailyMetric} from '@utils/strategyDailyMetric';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import {useEffect, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -10,10 +12,11 @@ import WorkspaceIcon from './WorkspaceIcon';
 import styles from './FocusedStrategyWorkspace.module.css';
 const money = (value:number|null|undefined) => value == null ? '—' : `${value >= 0 ? '+' : ''}${value.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}`;
 interface Props {
+  dailyMetric?: StrategyDailyMetric | null;
   strategy: SpecStrategyCardView; revision: number; onOpen:()=>void; onToggle:()=>void; busy:boolean;
   onChart?:()=>void; onLogs:()=>void; onPerformance:()=>void;
 }
-export default function FocusedStrategyWorkspace({strategy, revision, onOpen, onToggle, busy, onChart, onLogs, onPerformance}:Props) {
+export default function FocusedStrategyWorkspace({dailyMetric, strategy, revision, onOpen, onToggle, busy, onChart, onLogs, onPerformance}:Props) {
   useWorkbenchLocale();
   const {t, i18n} = useTranslation();
   const en = (i18n.resolvedLanguage ?? i18n.language).startsWith('en');
@@ -27,12 +30,13 @@ export default function FocusedStrategyWorkspace({strategy, revision, onOpen, on
   useEffect(() => {
     const token = getToken(); if (!scopeKey || !token) return;
     let active = true; setPerformance(null); setError(null);
-    const end = new Date(), start = new Date(end); start.setDate(start.getDate() - (period === 'day' ? 1 : period === 'week' ? 7 : 30));
-    void fetchSpecDeploymentPerformance(token, deployment.deploymentId, {startTime:start.toISOString(),endTime:end.toISOString(),ordersPageSize:1})
+    const range = performanceRange({grain:period,anchorDate:today()});
+    void fetchSpecDeploymentPerformance(token, deployment.deploymentId, {...range,ordersPageSize:1})
       .then(result => {if(active) setPerformance(result);})
       .catch(reason => {if(active) setError(reason instanceof Error ? reason.message : String(reason));});
     return () => {active = false;};
   }, [deployment.deploymentId, getToken, period, revision, scopeKey]);
+  const realizedToday = todayRealizedPnl(dailyMetric, deployment.deploymentId);
   const alert = resolveSpecStrategyAlert(deployment, deployment.runtimeLogGroups);
   const subscriptions = specSubscriptionHealth(deployment, deployment.runtimeLogGroups);
   const daily = [...(performance?.byDay ?? [])].sort((a,b) => a.date.localeCompare(b.date)).slice(-7);
@@ -41,7 +45,7 @@ export default function FocusedStrategyWorkspace({strategy, revision, onOpen, on
     <div className={styles.decision}><span data-running={deployment.status === 'running'}>{t(deployment.status === 'running' ? 'spec_panel.status.running' : deployment.status === 'starting' ? 'spec_panel.status.starting' : 'spec_panel.status.stopped')}</span><button type="button" onClick={onOpen}>{alert?.title ?? (typeof deployment.runtimeState.last_decision_action === 'string' ? deployment.runtimeState.last_decision_action : null) ?? (deployment.status === 'running' ? wt('等待决策') : wt('策略未运行'))}</button></div>
     <div className={styles.period}><span>{l('Strategy performance','策略绩效')}</span><div role="group" aria-label={wt('策略统计区间')}>{(['day','week','month'] as const).map((value,index) => <button type="button" key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{[l('Today','今日'),l('This week','本周'),l('This month','本月')][index]}</button>)}</div></div>
     <div className={styles.metrics}>
-      <div><span>{l('Net realized','净已实现')}</span><strong data-tone={(performance?.netPnl ?? 0) >= 0 ? 'positive' : 'negative'}>{money(performance?.netPnl)}</strong></div>
+      <div><span>{l('Today’s net realized PnL','今日净已实现盈亏')}</span><strong data-tone={realizedToday == null ? undefined : realizedToday >= 0 ? 'positive' : 'negative'}>{money(realizedToday)}</strong><small>{dailyMetric?.deploymentId === deployment.deploymentId ? dailyMetric.tradingDate ?? '—' : '—'} · {l('New York market day · includes fees','纽约市场日 · 含手续费')}</small></div>
       <div><span>{wt('胜率')}</span><strong>{performance?.winRate == null ? '—' : `${(performance.winRate * 100).toFixed(1)}%`}</strong></div>
       <div><span>{l('Max drawdown','最大回撤')}</span><strong>{performance?.maxDrawdown == null ? '—' : performance.maxDrawdown.toLocaleString('en-US', {maximumFractionDigits:2})}</strong></div>
       <div><span>{l('Closed trades','平仓交易')}</span><strong>{performance?.tradeCount ?? '—'}<small>{l(' trades',' 笔')}</small></strong></div>
@@ -52,3 +56,4 @@ export default function FocusedStrategyWorkspace({strategy, revision, onOpen, on
     <nav className={styles.links}><button type="button" onClick={onOpen}>{l('Configuration / deploy','配置 / 部署')}</button><button type="button" onClick={onPerformance}>{l('All strategy performance','全部策略绩效')}</button><button type="button" onClick={() => navigate('/spec-runtime')}>{wt('策略库')}</button></nav>
   </div>;
 }
+

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
+import {MemoryRouter} from 'react-router-dom';
+import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
+import {setLanguage} from '@i18n';
+import {today,performanceRange} from '@features/reports/period';
+import type {SpecStrategyCardView} from '@features/dashboard/components/SpecStrategiesPanel';
+import FocusedStrategyWorkspace from './FocusedStrategyWorkspace';
+const oldFetch=globalThis.fetch;
+const store=configureStore({reducer:()=>({auth:{token:'test'},license:{snapshot:null}})});
+const calls:URL[]=[];
+const strategy={deployment:{deploymentId:1,packageId:1,versionId:1,status:'running',runtimeState:{},subscriptionBindings:[]},symbol:'MNQ',displayName:'Strategy1'} as unknown as SpecStrategyCardView;
+const dailyMetric={deploymentId:1,tradingDate:today(),dailyPnl:-12};
+try {
+ globalThis.fetch=async input=>{calls.push(new URL(String(input)));return new Response(JSON.stringify({netPnl:999,byDay:[],positionGroups:[],recentOrders:[]}));};
+ await setLanguage('en');
+ const app=(metric= dailyMetric)=><Provider store={store}><MemoryRouter><FocusedStrategyWorkspace strategy={strategy} dailyMetric={metric} revision={0} busy={false} onOpen={()=>undefined} onToggle={()=>undefined} onLogs={()=>undefined} onPerformance={()=>undefined}/></MemoryRouter></Provider>;
+ const view=render(app());
+ await waitFor(()=>assert.equal(calls.length,1));
+ assert.equal(calls[0].searchParams.get('start_time'),performanceRange({grain:'day',anchorDate:today()}).startTime);
+ assert(view.getByText('-12.00'));assert.equal(view.queryByText('+999.00'),null);
+ fireEvent.click(view.getByRole('button',{name:'This month'}));
+ await waitFor(()=>assert.equal(calls.length,2));
+ assert(view.getByText('-12.00'));assert.equal(view.queryByText('+999.00'),null);
+ assert(view.getByText(/New York market day · includes fees/));
+ await act(async()=>{await setLanguage('zh');});
+ assert(view.getByText('今日净已实现盈亏'));
+ view.rerender(app({...dailyMetric,deploymentId:2}));
+ assert.equal(view.queryByText('-12.00'),null,'wrong strategy metric is unavailable');
+} finally {cleanup();globalThis.fetch=oldFetch;}
