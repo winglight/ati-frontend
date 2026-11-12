@@ -2305,7 +2305,12 @@
       "defaultMode": "执行与问答",
       "planMode": "规划与澄清",
       "modeHint": "保存仅影响下一次发送，不会执行操作。规划模式允许原生 Agent 请求结构化用户输入；仅使用原生返回的真实模型名称。",
-      "saveMode": "保存下一轮草稿"
+      "saveMode": "保存下一轮草稿",
+      "prepared": "原生客户端已准备，真实会话 ID 将在原生确认后显示。",
+      "selectAll": "全选",
+      "clearSelection": "清空",
+      "selectedCount": "已选 {{count}} 项",
+      "customAnswer": "补充或自定义答案"
     },
     "numericFacts": "本次证据中的数值"
   }

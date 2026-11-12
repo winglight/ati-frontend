@@ -10,7 +10,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
  const [session,setSession]=useState<NativeSession|null>(null),[caps,setCaps]=useState<NativeCapabilities|null>(null),[rows,setRows]=useState<PushEvent[]>([]);
  const [error,setError]=useState<string|null>(null),[sending,setSending]=useState(false),[revision,setRevision]=useState(0),[connected,setConnected]=useState(false);
- const [liveRequests,setLiveRequests]=useState<NativePacket[]>([]),[draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[review,setReview]=useState<NativePacket|null>(null),[answers,setAnswers]=useState<Record<string,string>>({});
+ const [liveRequests,setLiveRequests]=useState<NativePacket[]>([]),[draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[review,setReview]=useState<NativePacket|null>(null),[answers,setAnswers]=useState<Record<string,string>>({}),[selections,setSelections]=useState<Record<string,string[]>>({});
  const [nativeActive,setNativeActive]=useState<string|null>(null);
  const [settings,setSettings]=useState(false),[turnMode,setTurnMode]=useState<'default'|'plan'>(()=>nativeModes.get(key)||'default'),[modeDraft,setModeDraft]=useState<'default'|'plan'>(()=>nativeModes.get(key)||'default');
  const [older,setOlder]=useState<number|null>(null),[reload,setReload]=useState(0);
@@ -27,7 +27,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
    try{
     const capability=await nativeRequest<NativeCapabilities>('capabilities',token,{signal:controller.signal});if(!current)return;setCaps(capability);
     const row=rowRef.current;
-    if(row?.nativeSessionId&&row.writerOwned&&capability.available&&authorized){
+    if((row?.nativeSessionId||row?.nativePrepared)&&row?.writerOwned&&capability.available&&authorized){
      const result=await nativeRequest<NativeReceipt>(`sessions/${row.id}/commands`,token,{method:'POST',signal:controller.signal,body:JSON.stringify({requestId:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method:'session.read',params:{}})});
      if(current&&result.state==='completed'){setLiveRequests(result.result?.pendingRequests||[]);setNativeActive(result.result?.turns?.find((turn:{id:string;status:string})=>turn.status==='inProgress')?.id||null);replace(result.session);}
     }else setLiveRequests([]);
@@ -73,7 +73,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const reviewToken=review?.atiRequestToken;
  const validReview=Boolean(reviewToken&&requests.some(packet=>packet.atiRequestToken===reviewToken));
  const inputRequest=review?.method==='item/tool/requestUserInput';
- const questions: Array<{id:string;question:string;header?:string;options?:Array<{label:string;description:string}>}>=inputRequest?review!.params.questions||[]:[];
+ const questions: Array<{id:string;question:string;header?:string;options?:Array<{label:string;description:string}>;multiSelect?:boolean}>=inputRequest?review!.params.questions||[]:[];
  const earlier=async()=>{
   if(!session||!older)return;
   const history=await nativeRequest<{items:PushEvent[];nextCursor:number|null}>(`sessions/${session.id}/history?before=${older}`,token);
@@ -83,14 +83,15 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   <div className={styles.meta}><span>{caps?.provider||'Agent'} · {caps?.deviceId||t('copilot.native.unavailable')}</span><span>{connected?t('copilot.connected'):t('copilot.disconnected')}</span></div>
   <p className={styles.notice}>{t('copilot.native.hint')}</p>
   {session?.nativeSessionId&&<p className={styles.notice}>{t('copilot.native.session')}: <code>{session.nativeSessionId}</code>{session.nativeModel?' · '+session.nativeModel:''}</p>}
+  {session?.nativePrepared&&!session.nativeSessionId&&<p className={styles.notice}>{t('copilot.native.prepared')}</p>}
   {caps&&!caps.available&&<p role="status" className={styles.notice}>{t(`copilot.errors.${caps.reasonCode}`,{defaultValue:caps.reasonCode||t('copilot.native.unavailable')})}</p>}
   {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:error})}</p>}
   <div className={styles.actions}>
    <button type="button" className={buttons.secondaryButton} onClick={()=>setReload(value=>value+1)}>{t('copilot.reload')}</button>
    <button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setModeDraft(turnMode);setSettings(true);}}>{t('copilot.native.turnSettings')}</button>
-   {session&&!session.nativeSessionId&&<button type="button" className={buttons.primaryButton} disabled={!allowed} onClick={()=>void execute('session.create')}>{t('copilot.native.create')}</button>}
+   {session&&!session.nativeSessionId&&!session.nativePrepared&&<button type="button" className={buttons.primaryButton} disabled={!allowed} onClick={()=>void execute('session.create')}>{t('copilot.native.create')}</button>}
    {session&&!session.writerOwned&&<button type="button" className={buttons.secondaryButton} disabled={!authorized||!caps?.available||sending||Boolean(pending)} onClick={()=>void execute('writer.takeover',{nextEpoch:session.writerEpoch+1})}>{t('copilot.native.takeover')}</button>}
-   {session&&!session.nativeSessionId&&<button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={()=>void execute('session.resume')}>{t('copilot.recover')}</button>}
+   {session&&!session.nativeSessionId&&!session.nativePrepared&&<button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={()=>void execute('session.resume')}>{t('copilot.recover')}</button>}
    {activeTurn&&<button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={()=>void execute('turn.interrupt',{turnId:activeTurn})}>{t('copilot.interrupt')}</button>}
   </div>
   {pending&&<div className={styles.actions}><p className={styles.notice}>{t('copilot.pending')}</p><button type="button" className={buttons.secondaryButton} disabled={sending||!authorized||!caps?.available} onClick={()=>void execute(pending.body.method,pending.body.params)}>{t('copilot.retrySame')}</button></div>}
@@ -98,21 +99,25 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
    {older&&<button type="button" className={buttons.secondaryButton} onClick={()=>void earlier().catch(()=>setError('AGENT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
    {view.messages.map(([identity,message])=><article key={identity} className={styles.turn}><small>{message.role==='user'?t('copilot.question'):'Agent'}</small><div className={styles.answer}>{message.text}</div></article>)}
    {view.tools.length>0&&<details><summary>{t('copilot.native.tools')} ({view.tools.length})</summary>{view.tools.map((packet,index)=><pre key={index} className={styles.preview}>{JSON.stringify(packet,null,2)}</pre>)}</details>}
-   {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
+   {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setSelections({});setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
   </div>
-  <form className={styles.composer} onSubmit={event=>{event.preventDefault();void execute('turn.start',{text:JSON.stringify({schema:'ati.copilot.agent-turn/1',userMessage:draft,pageReferences:scope||{},contextPolicy:'Page references only. Resolve current native data through authorized ATI tools; these references are not prices, authorization or execution receipts.'}),...(session?.nativeModel?{mode:turnMode}:{})});}}>
-   <label htmlFor={id}>{t('copilot.question')}</label><textarea id={id} maxLength={20000} value={draft} disabled={!allowed||!session?.nativeSessionId||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
+  <form className={styles.composer} onSubmit={event=>{event.preventDefault();void execute('turn.start',{text:JSON.stringify({schema:'ati.copilot.agent-turn/1',userMessage:draft,pageReferences:scope||{},contextPolicy:'Page references only. Resolve current native data through authorized ATI tools; these references are not prices, authorization or execution receipts.'}),...(session?.nativeModel||session?.provider==='claude'?{mode:turnMode}:{})});}}>
+   <label htmlFor={id}>{t('copilot.question')}</label><textarea id={id} maxLength={20000} value={draft} disabled={!allowed||!(session?.nativeSessionId||session?.nativePrepared)||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
    <small id={id+'-help'} className={styles.notice}>{t('copilot.native.sendHint')}</small>
-   <button type="submit" className={buttons.primaryButton} disabled={!allowed||!session?.nativeSessionId||Boolean(activeTurn)||!draft.trim()}>{t('copilot.send')}</button>
+   <button type="submit" className={buttons.primaryButton} disabled={!allowed||!(session?.nativeSessionId||session?.nativePrepared)||Boolean(activeTurn)||!draft.trim()}>{t('copilot.send')}</button>
   </form>
   <Modal open={settings} onClose={()=>setSettings(false)} title={t('copilot.native.turnSettings')} size="lg">
-   <form onSubmit={event=>{event.preventDefault();nativeModes.set(key,modeDraft);setTurnMode(modeDraft);setSettings(false);}}><div className={buttons.formGrid}><label className={buttons.field}>{t('copilot.native.collaborationMode')}<select value={modeDraft} onChange={event=>setModeDraft(event.target.value as 'default'|'plan')} aria-describedby={id+'-mode'}><option value="default">{t('copilot.native.defaultMode')}</option><option value="plan" disabled={!session?.nativeModel}>{t('copilot.native.planMode')}</option></select></label></div><p id={id+'-mode'} className={styles.notice}>{t('copilot.native.modeHint')}</p><button type="submit" className={buttons.primaryButton}>{t('copilot.native.saveMode')}</button></form>
+   <form onSubmit={event=>{event.preventDefault();nativeModes.set(key,modeDraft);setTurnMode(modeDraft);setSettings(false);}}><div className={buttons.formGrid}><label className={buttons.field}>{t('copilot.native.collaborationMode')}<select value={modeDraft} onChange={event=>setModeDraft(event.target.value as 'default'|'plan')} aria-describedby={id+'-mode'}><option value="default">{t('copilot.native.defaultMode')}</option><option value="plan" disabled={!session?.nativeModel&&session?.provider!=='claude'}>{t('copilot.native.planMode')}</option></select></label></div><p id={id+'-mode'} className={styles.notice}>{t('copilot.native.modeHint')}</p><button type="submit" className={buttons.primaryButton}>{t('copilot.native.saveMode')}</button></form>
   </Modal>
   <Modal open={Boolean(review)} onClose={()=>setReview(null)} title={t(inputRequest?'copilot.native.input':'copilot.native.approval')} size="lg">
    <pre className={styles.preview}>{JSON.stringify(review?.params,null,2)}</pre>
-   {inputRequest?<form onSubmit={event=>{event.preventDefault();if(validReview)void execute('request.reply',{requestToken:reviewToken,result:{answers:Object.fromEntries(questions.map(question=>[question.id,{answers:[answers[question.id]]}]))}});}}>
-    <div className={buttons.formGrid}>{questions.map(question=><label key={question.id} className={buttons.field}>{question.question}<input value={answers[question.id]||''} required maxLength={4000} onChange={event=>setAnswers(previous=>({...previous,[question.id]:event.target.value}))} aria-describedby={id+'-'+question.id}/><small id={id+'-'+question.id}>{question.options?.map(option=>option.label+': '+option.description).join(' / ')}</small></label>)}</div>
-    <button type="submit" className={buttons.primaryButton} disabled={!allowed||!validReview||questions.some(question=>!answers[question.id]?.trim())}>{t('copilot.native.respond')}</button>
+   {inputRequest?<form onSubmit={event=>{event.preventDefault();if(validReview)void execute('request.reply',{requestToken:reviewToken,result:{answers:Object.fromEntries(questions.map(question=>[question.id,{answers:question.multiSelect?[...(selections[question.id]||[]),...(answers[question.id]?.trim()?[answers[question.id]]:[])]:[answers[question.id]]}]))}});}}>
+    <div className={buttons.formGrid}>{questions.map(question=>question.multiSelect?<fieldset key={question.id} className={buttons.field}>
+      <legend>{question.question}</legend><div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>setSelections(previous=>({...previous,[question.id]:(question.options||[]).map(option=>option.label)}))}>{t('copilot.native.selectAll')}</button><button type="button" className={buttons.secondaryButton} onClick={()=>setSelections(previous=>({...previous,[question.id]:[]}))}>{t('copilot.native.clearSelection')}</button><small>{t('copilot.native.selectedCount',{count:(selections[question.id]||[]).length})}</small></div>
+      {(question.options||[]).map(option=><label key={option.label}><input type="checkbox" checked={(selections[question.id]||[]).includes(option.label)} onChange={event=>setSelections(previous=>({...previous,[question.id]:event.target.checked?[...(previous[question.id]||[]),option.label]:(previous[question.id]||[]).filter(label=>label!==option.label)}))}/>{option.label}<small>{option.description}</small></label>)}
+      <label>{t('copilot.native.customAnswer')}<input value={answers[question.id]||''} maxLength={4000} onChange={event=>setAnswers(previous=>({...previous,[question.id]:event.target.value}))}/></label>
+    </fieldset>:<label key={question.id} className={buttons.field}>{question.question}<input value={answers[question.id]||''} required maxLength={4000} onChange={event=>setAnswers(previous=>({...previous,[question.id]:event.target.value}))} aria-describedby={id+'-'+question.id}/><small id={id+'-'+question.id}>{question.options?.map(option=>option.label+': '+option.description).join(' / ')}</small></label>)}</div>
+    <button type="submit" className={buttons.primaryButton} disabled={!allowed||!validReview||questions.some(question=>!answers[question.id]?.trim()&&(!question.multiSelect||!(selections[question.id]||[]).length))}>{t('copilot.native.respond')}</button>
    </form>:<div className={styles.actions}>
     <button type="button" className={buttons.secondaryButton} disabled={!allowed||!validReview} onClick={()=>void execute('request.reply',{requestToken:reviewToken,result:{decision:'decline'}})}>{t('copilot.native.decline')}</button>
     <button type="button" className={buttons.primaryButton} disabled={!allowed||!validReview} onClick={()=>void execute('request.reply',{requestToken:reviewToken,result:{decision:'accept'}})}>{t('copilot.native.accept')}</button>

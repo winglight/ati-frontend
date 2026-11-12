@@ -2305,7 +2305,12 @@
       "defaultMode": "Execution and conversation",
       "planMode": "Planning and clarification",
       "modeHint": "Saving affects the next message only and executes nothing. Planning allows native structured user input and uses the actual model returned by the runtime.",
-      "saveMode": "Save next turn draft"
+      "saveMode": "Save next turn draft",
+      "prepared": "The native client is prepared. The real session ID appears after native confirmation.",
+      "selectAll": "Select all",
+      "clearSelection": "Clear",
+      "selectedCount": "{{count}} selected",
+      "customAnswer": "Additional or custom answer"
     },
     "numericFacts": "Values resolved from this evidence"
   }

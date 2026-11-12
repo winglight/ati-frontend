@@ -3,7 +3,7 @@ import {registerSessionCache} from '@services/sessionCache';
 import {CopilotApiError,type PushEvent} from './api';
 import {CopilotSessionMap} from './sessionMap';
 
-export interface NativeSession {id:string;nativeSessionId:string|null;nativeModel?:string|null;provider:string;deviceKey:string;writerEpoch:number;writerOwned:boolean}
+export interface NativeSession {id:string;nativeSessionId:string|null;nativeModel?:string|null;nativePrepared?:boolean;provider:string;deviceKey:string;writerEpoch:number;writerOwned:boolean}
 export interface NativePacket {id?:string|number;method:string;atiRequestToken?:string;params:Record<string,any>}
 export interface NativeReceipt {state:string;result:Record<string,any>|null;session:NativeSession}
 export interface NativeCapabilities {available:boolean;reasonCode?:string;provider?:string;deviceId?:string;workspace?:string;durableScheduler?:boolean;attachExisting?:boolean}
