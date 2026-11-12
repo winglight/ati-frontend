@@ -1,18 +1,21 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
 import type { OrderItem, PositionItem } from '@features/dashboard/types';
 import { resolveSpecStrategyAlert } from '@utils/specStrategyHealth';
 import styles from './StrategyInspector.module.css';
 
-export default function StrategyInspector({ strategy, positions, orders, onOpenDetail }: {
+export default function StrategyInspector({ strategy, positions, orders, onOpenDetail, copilot }: {
   strategy: SpecStrategyCardView | null;
   positions: PositionItem[];
   orders: OrderItem[];
   onOpenDetail: (target?: StrategyDetailTarget) => void;
+  copilot?: ReactNode;
 }) {
   useWorkbenchLocale();
   const [tab, setTab] = useState<'overview' | 'events' | 'configuration'>('overview');
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const showingCopilot = Boolean(copilot) && copilotOpen;
   const deployment = strategy?.deployment;
   const alert = deployment ? resolveSpecStrategyAlert(deployment, deployment.runtimeLogGroups) : null;
   const linkedOrders = orders.filter((order) => order.deploymentId === deployment?.deploymentId);
@@ -21,8 +24,14 @@ export default function StrategyInspector({ strategy, positions, orders, onOpenD
   // Account net positions alone cannot prove strategy ownership.
   const symbolPositions = positions.filter((position) => position.symbol === strategy?.symbol && Number.isFinite(position.quantity) && position.quantity !== 0);
   return <aside className={styles.inspector} aria-label={wt("当前策略摘要")}>
-    <header className={styles.header}>{wt("当前策略")}<span>{deployment?.status ?? wt("未选择")}</span></header>
-    {!strategy || !deployment ? <div className={styles.empty}>{wt("从左侧选择策略，查看当前状态、待处理问题与执行上下文。")}</div> : <>
+    <header className={styles.header}>
+      {copilot ? <div className={styles.viewButtons}>
+        <button type="button" aria-pressed={!showingCopilot} onClick={()=>setCopilotOpen(false)}>{wt("当前策略")}</button>
+        <button type="button" aria-pressed={showingCopilot} onClick={()=>setCopilotOpen(true)}>Copilot</button>
+      </div> : wt("当前策略")}
+      {!showingCopilot && <span>{deployment?.status ?? wt("未选择")}</span>}
+    </header>
+    {showingCopilot ? <div className={styles.conversation}>{copilot}</div> : !strategy || !deployment ? <div className={styles.empty}>{wt("从左侧选择策略，查看当前状态、待处理问题与执行上下文。")}</div> : <>
       <div className={styles.identity}><h2>{strategy.displayName}</h2><p>{strategy.symbol} · {deployment.versionLabel}</p></div>
       <div className={styles.tabs} role="tablist" aria-label={wt("策略摘要")}>
         {(['overview', 'events', 'configuration'] as const).map((value, index) => <button type="button" key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{[wt("概览"), wt("最近事件"), wt("配置")][index]}</button>)}

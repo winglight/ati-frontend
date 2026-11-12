@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import ServiceStatusPanel from '@features/dashboard/components/ServiceStatusPanel';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import styles from './TopBar.module.css';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +18,6 @@ import { addToast } from '@store/slices/toastSlice';
 import { setUserLanguage } from '@store/slices/authSlice';
 import Modal from '@components/modals/Modal';
 import BulkStrategyStopModal from '@components/modals/BulkStrategyStopModal';
-import CopilotPanel from '@features/copilot/CopilotPanel';
-import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
 import { useAuthenticatedScope } from '../../hooks/useAuthenticatedScope';
 import { buildDemoModeToast } from '@utils/demoMode';
@@ -143,12 +141,6 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [stopAllOpen,setStopAllOpen]=useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const [copilotOpen,setCopilotOpen]=useState(false);
-  const copilotEnabled=useCopilotAvailability();
-  const page=useLocation().pathname;
-  const copilotInstrument=useAppSelector(state=>state.market.selectedSymbol);
-  const copilotTimeframe=useAppSelector(state=>state.market.selectedTimeframe);
-  const copilotScope=useMemo(()=>({domain:page==='/'?'chart':page.replace(/^\//,'')||'trading',...(page==='/'&&copilotInstrument?{instrument:copilotInstrument,timeframe:copilotTimeframe}: {})}),[page,copilotInstrument,copilotTimeframe]);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -610,7 +602,6 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
       </div>
       <div className={styles.rightGroup}>
 
-        {copilotEnabled&&<button type="button" className={styles.iconButton} aria-haspopup="dialog" onClick={event=>{event.currentTarget.focus();setCopilotOpen(true);}}>Copilot</button>}
         <div className={styles.desktopActions}>
           {!bindingOnlyMode ? (
             <>
@@ -922,7 +913,6 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
         </div>
       </div>
       <BulkStrategyStopModal open={stopAllOpen} onClose={() => setStopAllOpen(false)}/>
-      <CopilotPanel open={copilotOpen} onClose={()=>setCopilotOpen(false)} scope={copilotScope}/>
       <LocalLlmProviderModal key={scopeKey} open={aiOpen} onClose={() => setAiOpen(false)} />
       <Modal open={feedbackOpen} onClose={closeFeedbackModal} title={t('topbar.feedback.title', 'Submit Feedback')} size="md">
         <div className={styles.feedbackForm}>

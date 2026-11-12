@@ -9,7 +9,7 @@ import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotAp
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 
-export function CopilotConversation({scope,active=true,mobile=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean}){
+export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
   const token=useAppSelector(state=>state.auth.token);
   const username=useAppSelector(state=>state.auth.user?.username);
@@ -106,8 +106,8 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     try{await copilotRequest(`turns/${activeTurn.id}/interrupt`,token,{method:'POST'});await requestRead.current();}
     catch(error){setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
   };
-  return <section className={`${styles.panel} ${mobile?styles.mobile:''}`} aria-label={t('copilot.title')}>
-    <header className={styles.header}><strong>{t('copilot.title')}</strong><span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
+  return <section className={`${styles.panel} ${mobile?styles.mobile:''} ${embedded?styles.embedded:''}`} aria-label={t('copilot.title')}>
+    <header className={styles.header}>{!embedded&&<strong>{t('copilot.title')}</strong>}<span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
       <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
     <div className={styles.context}>{t('copilot.context')}: {String(scope.instrument||scope.domain||'')}</div>
     <div className={styles.actions} role="group" aria-label={t('copilot.native.modes')}><button type="button" className={mode==='inference'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='inference'} onClick={()=>setMode('inference')}>{t('copilot.native.inference')}</button><button type="button" className={mode==='agent'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='agent'} onClick={()=>setMode('agent')}>{t('copilot.native.title')}</button></div>

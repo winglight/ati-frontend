@@ -3,6 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useStore } from 'react-redux';
 import LiveChartPane from '@features/workbench/LiveChartPane';
 import StrategyInspector from '@features/workbench/StrategyInspector';
+import {CopilotConversation} from '@features/copilot/CopilotPanel';
+import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
@@ -116,6 +118,7 @@ function DashboardPage() {
   useWorkbenchLocale();
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
+  const copilotEnabled = useCopilotAvailability();
   const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
   const [strategyDetailRequest, setStrategyDetailRequest] = useState(0);
   const [strategyDetailTab,setStrategyDetailTab]=useState<StrategyDetailTarget>('overview');
@@ -305,6 +308,9 @@ function DashboardPage() {
   const minimumInitialBars = Math.ceil(initialBarLoadPlan.visibleBars * 1.25);
 
   const effectiveSymbol = useMemo(() => selectedSymbol ?? symbols[0]?.symbol ?? '', [selectedSymbol, symbols]);
+  const copilotScope = useMemo(() => ({domain:'chart',instrument:effectiveSymbol,timeframe:chartTimeframe,
+    ...(currentStrategy ? {deploymentId:currentStrategy.deployment.deploymentId} : {})}),
+    [effectiveSymbol,chartTimeframe,currentStrategy]);
   const historyStreamIdentity = `${effectiveSymbol}|${chartTimeframe}`;
   const previousHistoryStreamRef = useRef('');
   const historyGenerationRef = useRef(0);
@@ -1410,6 +1416,7 @@ function DashboardPage() {
           {!monitorActive ? <div className={styles.empty}>{wt("行情已收起。打开后读取当前品种并订阅实时推送。")}</div> : null}
         </section>
         <StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
+          copilot={copilotEnabled ? <CopilotConversation scope={copilotScope} embedded/> : undefined}
           onOpenDetail={(target='overview') => {setStrategyDetailTab(target);setStrategyDetailRequest(value=>value+1);}} />
         <WorkbenchBlotter tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
           deploymentId={currentStrategy?.deployment.deploymentId} strategyName={currentStrategy?.displayName}

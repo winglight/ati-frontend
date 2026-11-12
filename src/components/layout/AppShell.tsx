@@ -18,7 +18,6 @@ import { WorkspaceToolsContext } from '@features/workbench/WorkspaceToolsContext
 import Modal from '@components/modals/Modal';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
 import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
-import AiProviderSetupNotice from './AiProviderSetupNotice';
 import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
@@ -158,7 +157,7 @@ function AppShell({ children }: AppShellProps) {
       {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
       {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
       <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
-        <div className={styles.mainInner}>{location.pathname!=='/m/ai-settings'&&authToken&&user?.roles?.includes('admin')?<AiProviderSetupNotice token={authToken} onConfigure={()=>setAiOpen(true)}/>:null}{children}</div>
+        <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
