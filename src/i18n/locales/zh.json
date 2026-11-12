@@ -1828,6 +1828,8 @@
       "title": "本地 AI Provider",
       "ready": "已配置",
       "not_configured": "未配置",
+      "loading": "正在读取配置…",
+      "unknown": "配置状态不可用",
       "single_hint": "只启用一个 Provider，不轮换，也不回退到云端。",
       "mcp_address": "ATI交易系统 MCP 服务地址",
       "mcp_unavailable": "暂时无法获取服务地址，请刷新重试。",

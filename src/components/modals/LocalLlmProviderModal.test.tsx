@@ -83,3 +83,41 @@ try {
  await waitFor(()=>assert(view.getByText('No authorized MCP clients.')));
  assert(view.getByText('Client authorization revoked.'));
 } finally {cleanup();globalThis.fetch=originalFetch;}
+
+// A proxy returning the SPA must not turn an unread configuration into a new
+// default configuration that the user can accidentally save over the real one.
+let htmlResponse = true;
+const failedReadWrites: string[] = [];
+globalThis.fetch = async (input, init) => {
+ const url = String(input);
+ if (init?.method && !['GET','HEAD'].includes(init.method)) failedReadWrites.push(url);
+ if (url.includes('/.well-known/')) return new Response(JSON.stringify({resource:endpoint}));
+ if (url.includes('/api/auth/mcp/grants')) return new Response(JSON.stringify({items:[],nextOffset:null}));
+ if (url.endsWith('/agent/devices')) return new Response(JSON.stringify({available:true,items:[{id:'fixture-device',provider:'codex'}]}));
+ if (htmlResponse) return new Response('<!doctype html><html><body>SPA fallback</body></html>',{headers:{'Content-Type':'text/html'}});
+ return new Response(JSON.stringify({providerType:'local_agent',name:'Saved Local Codex',model:'codex',baseUrl:'local-agent://installed',
+  enabled:true,timeoutSeconds:300,apiKeyConfigured:false,configured:true,configState:'configured',revision:7,agentSessionDeviceId:'fixture-device'}));
+};
+try {
+ const view = render(<Harness/>);
+ const trigger = view.getByRole('button',{name:'Open provider'});
+ fireEvent.click(trigger);
+ assert(view.getByText('Loading configuration…'));
+ assert.equal(view.queryByText('NOT CONFIGURED'),null);
+ await waitFor(()=>assert(view.getByText('Failed to load Provider configuration')));
+ assert(view.getByText('CONFIGURATION UNAVAILABLE'));
+ assert.equal(view.queryByText('NOT CONFIGURED'),null);
+ assert(!view.getByRole('dialog').textContent?.includes('Unexpected token'));
+ const save=view.getByRole('button',{name:'Save'}) as HTMLButtonElement;
+ const test=view.getByRole('button',{name:'Test connection'}) as HTMLButtonElement;
+ assert(save.disabled && test.disabled);
+ fireEvent.click(save);fireEvent.click(test);
+ assert.deepEqual(failedReadWrites,[]);
+ fireEvent.keyDown(document,{key:'Escape'});
+ htmlResponse=false;fireEvent.click(trigger);
+ await waitFor(()=>assert(view.getByText('CONFIGURED')));
+ assert.equal((view.getByLabelText('Display name') as HTMLInputElement).value,'Saved Local Codex');
+ assert.equal((view.getByLabelText('Request timeout (seconds)') as HTMLInputElement).value,'300');
+ assert.equal((view.getByRole('combobox',{name:/^Agent conversation device/}) as HTMLSelectElement).value,'fixture-device');
+ assert.equal(view.queryByRole('alert'),null);
+} finally {cleanup();globalThis.fetch=originalFetch;}

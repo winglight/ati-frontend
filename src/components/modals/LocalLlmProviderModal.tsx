@@ -88,6 +88,7 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
     setDevices([]);setDevicesAvailable(false);
     void fetchAgentSessionDevices(token).then(value=>{if(active){setDevices(Array.isArray(value.items)?value.items:[]);setDevicesAvailable(value.available===true);}}).catch(()=>{if(active)setDevicesAvailable(false);});
     setBusy('load');
+    setStatus(null);
     setError(null);
     setTestResult(null);
     void fetchLocalLlmProvider(token)
@@ -97,8 +98,8 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
         setDraft(toDraft(next));
         setApiKeyDraft('');
       })
-      .catch((nextError) => {
-        if (active) setError(nextError instanceof Error ? nextError.message : loadErrorText.current);
+      .catch(() => {
+        if (active) setError(loadErrorText.current);
       })
       .finally(() => {
         if (active) setBusy(null);
@@ -193,7 +194,7 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
   };
 
   const handleSave = async () => {
-    if (!token || inFlight.current) return;
+    if (!token || !status || inFlight.current) return;
     inFlight.current = true;
     setBusy('save');
     setError(null);
@@ -214,7 +215,7 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
   };
 
   const handleTest = async () => {
-    if (!token || inFlight.current) return;
+    if (!token || !status || inFlight.current) return;
     inFlight.current = true;
     setBusy('test');
     setError(null);
@@ -259,7 +260,7 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
             <span
               className={`${styles.statusTag} ${configured ? styles.statusReady : styles.statusMissing}`}
             >
-              {configured ? t('spec_panel.provider.ready') : t('spec_panel.provider.not_configured')}
+              {busy === 'load' ? t('spec_panel.provider.loading') : !status ? t('spec_panel.provider.unknown') : configured ? t('spec_panel.provider.ready') : t('spec_panel.provider.not_configured')}
             </span>
             <span>{t('spec_panel.provider.single_hint')}</span>
           </div>
@@ -349,10 +350,10 @@ function LocalLlmProviderModal({ open, onClose, onSaved }: LocalLlmProviderModal
           ) : null}
           <div className={styles.actions}>
             <span className={styles.actionSpacer} />
-            <button type="button" className={styles.secondaryButton} onClick={() => void handleTest()} disabled={Boolean(busy)}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void handleTest()} disabled={Boolean(busy) || !status}>
               {busy === 'test' ? t('spec_panel.provider.testing') : t('spec_panel.provider.test')}
             </button>
-            <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={Boolean(busy)}>
+            <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={Boolean(busy) || !status}>
               {busy === 'save' ? t('spec_panel.provider.saving') : t('spec_panel.provider.save')}
             </button>
           </div>

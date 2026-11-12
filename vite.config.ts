@@ -23,6 +23,11 @@ const createFrontendProxy = (devProxyTarget: string) => ({
     target: devProxyTarget,
     changeOrigin: true
   },
+  '^/(?:ai|agent|copilot)(?:/|$)': {
+    target: devProxyTarget,
+    changeOrigin: true,
+    proxyTimeout: 360000
+  },
   '/account': {
     target: devProxyTarget,
     changeOrigin: true

@@ -1828,6 +1828,8 @@
       "title": "Local AI Provider",
       "ready": "CONFIGURED",
       "not_configured": "NOT CONFIGURED",
+      "loading": "Loading configuration…",
+      "unknown": "CONFIGURATION UNAVAILABLE",
       "single_hint": "Only one provider is active; there is no rotation or Cloud fallback.",
       "mcp_address": "ATI Trading System MCP address",
       "mcp_unavailable": "The service address is unavailable. Refresh to try again.",
