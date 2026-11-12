@@ -7,8 +7,7 @@ import styles from './WorkspaceTable.module.css';
 import {formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName, type OrderDeploymentNames} from './orderTablePresentation';
 
 export function orderActionLabel(order:OrderItem){
-  const hasEvidence = order.positionEffect || order.executionKind || order.exitReasonSemantic || order.notes || order.ruleId || order.source === 'risk' || order.raw;
-  return hasEvidence ? resolveOrderActionStatus(order) : '—';
+  return resolveOrderActionStatus(order, '—');
 }
 
 export default function WorkspaceOrdersTable({orders,onSelectSymbol,onViewDetail,onCancel,selectedDeploymentId,deploymentNames={}}:{orders:OrderItem[];onSelectSymbol:(symbol:string)=>void;onViewDetail:(order:OrderItem)=>void;onCancel?:(order:OrderItem)=>void;selectedDeploymentId?:number;deploymentNames?:OrderDeploymentNames}){

@@ -3,7 +3,7 @@ import {it} from 'node:test';
 import {cleanup, fireEvent, render, within} from '@testing-library/react';
 import i18n from '@i18n';
 import type {OrderItem} from '@features/dashboard/types';
-import WorkspaceOrdersTable from './WorkspaceOrdersTable';
+import WorkspaceOrdersTable, {orderActionLabel} from './WorkspaceOrdersTable';
 import {formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName} from './orderTablePresentation';
 
 const order: OrderItem = {
@@ -94,7 +94,7 @@ it('shows specific exit evidence ahead of generic CLOSE and exit tags in both la
         [{positionEffect: 'CLOSE', source: 'risk', ruleId: 'SL'}, stopLoss],
         [{executionKind: 'exit', notes: 'strategy_exit_take_profit'}, takeProfit],
         [{positionEffect: 'CLOSE', notes: 'strategy_exit_stop_loss'}, stopLoss],
-        [{positionEffect: 'reverse'}, reversal],
+        [{positionEffect: 'CLOSE', notes: 'strategy_reverse_signal'}, reversal],
         [{positionEffect: 'CLOSE', exitReasonSemantic: 'strategy_reversal'}, reversal],
         [{positionEffect: 'CLOSE', raw: {raw_payload: {metadata: {exit_reason_semantic: 'stop_loss'}}}}, stopLoss],
         [{positionEffect: 'CLOSE', source: 'risk', ruleId: 'Exit Rule: Custom', notes: 'strategy_exit_custom_tp'}, takeProfit],
@@ -110,4 +110,16 @@ it('shows specific exit evidence ahead of generic CLOSE and exit tags in both la
       cleanup();
     }
   } finally {cleanup(); await i18n.changeLanguage(language);}
+});
+
+it('does not invent action or strategy reversal evidence', async () => {
+  const language = i18n.language;
+  try {
+    await i18n.changeLanguage('en');
+    assert.equal(orderActionLabel({...order, raw: {}}), '—');
+    assert.equal(orderActionLabel({...order, notes: 'broker order synced'}), '—');
+    assert.equal(orderActionLabel({...order, positionEffect: 'UNKNOWN'}), 'UNKNOWN');
+    assert.equal(orderActionLabel({...order, positionEffect: 'OPEN', source: 'risk'}), 'Entry');
+    assert(!orderActionLabel({...order, positionEffect: 'reverse', source: 'manual'}).includes('Strategy reversal'));
+  } finally {await i18n.changeLanguage(language);}
 });

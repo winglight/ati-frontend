@@ -195,7 +195,7 @@ export const resolveOrderOriginLabel = (order: OrderItem): string | null => {
   return autoStopReasonLabel;
 };
 
-export const resolveOrderActionStatus = (order: OrderItem): string => {
+export const resolveOrderActionStatus = (order: OrderItem, fallback?: string): string => {
   const normalizeTag = (value: unknown): string | null => {
     if (typeof value !== 'string') {
       return null;
@@ -315,7 +315,7 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
 
   // Specific persisted exit evidence must win over generic CLOSE/exit tags.
   const reverseReason = [exitReasonSemantic, ...sources, ...effectTags].some(
-    value => ['reverse', 'reverse-position', 'reverse_order', 'reverse-signal', 'reverse_signal', 'strategy_reversal'].includes(value ?? '')
+    value => ['reverse-signal', 'reverse_signal', 'strategy_reversal', 'strategy_reverse_signal'].includes(value ?? '')
   ) || /\b(?:reverse_signal|strategy_reversal|strategy_reverse_signal)\b/.test(notes);
   if (reverseReason) {
     return `${labelExit}-${i18n.t('dashboard.orders.card.position_effect.strategy_reversal', 'Strategy reversal signal')}`;
@@ -323,6 +323,8 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   if (exitReasonSemantic) {
     return `${labelExit}-${String(reasonValue).trim()}`;
   }
+  // An explicitly opening order is not an exit merely because its source is Risk.
+  if (['open', 'entry'].includes(normalizeTag(order.positionEffect) ?? '')) return labelOpen;
   const riskRule = (order.ruleId ?? '').trim().toUpperCase();
   if (sources.includes('risk') && RISK_RULE_LABEL_KEYS[riskRule]) {
     return `${labelRiskPrefix}-${i18n.t(RISK_RULE_LABEL_KEYS[riskRule])}`;
@@ -423,6 +425,6 @@ export const resolveOrderActionStatus = (order: OrderItem): string => {
   if (sources.some((source) => isCloseTag(source) || isReverseTag(source))) {
     return labelClose;
   }
-  return labelOpen;
+  return order.positionEffect || fallback || labelOpen;
 };
 
