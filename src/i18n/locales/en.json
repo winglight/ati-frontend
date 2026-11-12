@@ -751,6 +751,7 @@
           "sell": "Sell"
         },
         "position_effect": {
+            "strategy_reversal": "Strategy reversal signal",
           "open": "Entry",
           "close": "Exit",
           "exit": "Exit",
@@ -2245,3 +2246,4 @@
     }
   }
 }
+

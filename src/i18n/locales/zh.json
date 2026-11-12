@@ -751,6 +751,7 @@
           "sell": "卖出"
         },
         "position_effect": {
+            "strategy_reversal": "策略反向信号",
           "open": "开仓",
           "close": "平仓",
           "exit": "退出",
@@ -2245,3 +2246,4 @@
     }
   }
 }
+
