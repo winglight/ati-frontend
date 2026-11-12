@@ -751,7 +751,7 @@
           "sell": "卖出"
         },
         "position_effect": {
-            "strategy_reversal": "策略反向信号",
+          "strategy_reversal": "策略反向信号",
           "open": "开仓",
           "close": "平仓",
           "exit": "退出",
@@ -2242,8 +2242,34 @@
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "请求结果尚未确认，请恢复记录或重试同一请求。",
       "COPILOT_OUTCOME_UNKNOWN": "执行过程中连接中断，结果尚未确认；系统不会自动重放。",
       "COPILOT_AUTHORIZATION_CHANGED": "云端绑定或授权已变更，请重新打开当前会话。",
-      "COPILOT_STREAM_UNAVAILABLE": "实时连接中断，正在恢复。"
-    }
+      "COPILOT_STREAM_UNAVAILABLE": "实时连接中断，正在恢复。",
+      "COPILOT_CANDIDATE_JSON_INVALID": "请输入合法的工作流 JSON 对象。",
+      "COPILOT_VERSION_CONFLICT": "候选已更新，请先恢复当前版本再保存修改。",
+      "COPILOT_CANDIDATE_NOT_ADOPTABLE": "候选内容尚不完整或存在校验问题，不能采用。",
+      "COPILOT_CANDIDATE_REVALIDATION_REQUIRED": "原生合同已变化，请先保存并校验新版本，再采用候选。",
+      "COPILOT_NATIVE_SPEC_UNAVAILABLE": "原生策略服务暂不可用，候选内容仍已保存。",
+      "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "导入回执尚未确认，请再次采用同一候选版本，恢复原生结果。",
+      "COPILOT_CANDIDATE_TOO_LARGE": "候选 JSON 不得超过 256,000 个 UTF-8 字节。"
+    },
+    "reviewCandidate": "查看与修改候选",
+    "version": "候选版本",
+    "currentVersion": "最新保存版本：{{version}}。",
+    "validation": "校验记录与版本差异",
+    "workflowJson": "工作流 JSON",
+    "editHint": "修改经过本地校验后保存为新版本；不会调用模型、导入策略或启动交易。",
+    "saveVersion": "保存新版本",
+    "versionSaved": "候选新版本已保存。",
+    "adopt": "采用到原生策略库",
+    "adoptHint": "将当前已核对的版本导入为本地策略包，不会创建部署或订单。若采用结果尚未确认，可再次采用相同版本恢复原生回执。",
+    "confirmAdopt": "确认采用",
+    "adoptionQueued": "采用请求已受理，请在会话中查看持久化的原生结果。",
+    "adoptionBlocked": "采用需要",
+    "adopted": "已保存原生策略包 {{packageId}}、版本 {{versionId}}，未创建运行部署。",
+    "blockers": {
+      "TRADE_SIGNAL_OUTPUT_REQUIRED": "交易信号输出",
+      "DATA_SUBSCRIPTIONS_REQUIRED": "明确的数据订阅",
+      "EXPLICIT_EXIT_PROTECTION_REQUIRED": "明确的退出保护"
+    },
+    "reloadCandidate": "重新读取候选"
   }
 }
-

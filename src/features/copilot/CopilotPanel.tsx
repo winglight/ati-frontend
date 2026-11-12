@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
+import CandidateDialog from './CandidateDialog';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
@@ -13,10 +14,12 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
   const binding=useAppSelector(state=>state.license.snapshot);
   const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
+  const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at]);
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
   const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
+  const [candidateId,setCandidateId]=useState<string|null>(null),[candidateRevision,setCandidateRevision]=useState(0);
   const [nextCursor,setNextCursor]=useState<string|null>(null),[generationOpen,setGenerationOpen]=useState(false),[goal,setGoal]=useState('');
   const pending=safePending(),composerId=useId(),goalId=useId();
   function safePending(){void pendingVersion;return pendingRequests.get(key);}
@@ -28,7 +31,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     let current=true,stop:undefined|(()=>void),reading=false,readAgain=false;
     const controller=new AbortController();
     setSession(null);setRows([]);setError(null);setConnected(false);setLoading(true);setCapabilities(null);
-    setDraft(composerDrafts.get(key)||'');
+    setDraft(composerDrafts.get(key)||'');setCandidateId(null);
     const read=async(id:string)=>{
       if(reading){readAgain=true;return;}
       reading=true;
@@ -54,7 +57,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
         await read(resolved.id);
         if(!current)return;
         stop=subscribeCopilot(resolved.id,()=>tokenRef.current,resolved.cursor,{
-          event:()=>{void read(resolved.id);},
+          event:event=>{if(event.type.startsWith('candidate.'))setCandidateRevision(value=>value+1);void read(resolved.id);},
           connected:reconnected=>{if(current){setConnected(true);if(reconnected)void read(resolved.id);}},
           error:code=>{if(current){setConnected(false);setError(code);}}
         });
@@ -63,7 +66,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     })();
     return()=>{current=false;controller.abort();stop?.();requestRead.current=async()=>undefined;};
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
-  },[active,token,key,scopeKey,refreshVersion]);
+  },[active,token,key,scopeKey,refreshVersion,authorizationRevision]);
 
   const submit=useCallback(async(text:string,feature='chat')=>{
     if(!token||!session||inFlight.current||!text.trim())return;
@@ -99,10 +102,6 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
     try{await copilotRequest(`turns/${activeTurn.id}/interrupt`,token,{method:'POST'});await requestRead.current();}
     catch(error){setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
   };
-  const exportCandidate=(row:CopilotTurn)=>{
-    const url=URL.createObjectURL(new Blob([JSON.stringify(row.result,null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download=`ati-copilot-${row.id}.json`;link.click();URL.revokeObjectURL(url);
-  };
   return <section className={`${styles.panel} ${mobile?styles.mobile:''}`} aria-label={t('copilot.title')}>
     <header className={styles.header}><strong>{t('copilot.title')}</strong><span className={styles.context}>{connected?t('copilot.connected'):t('copilot.disconnected')}</span>
       <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
@@ -122,9 +121,9 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
           <p className={styles.notice}>{t('copilot.candidateHint')}</p>
-          <details><summary>{t('copilot.preview')}</summary><pre className={styles.preview}>{JSON.stringify(row.result.workflow,null,2)}</pre><pre className={styles.preview}>{JSON.stringify(row.result.attempts,null,2)}</pre></details>
-          <button type="button" className={buttons.secondaryButton} onClick={()=>exportCandidate(row)}>{t('copilot.download')}</button>
+          <button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setCandidateId(row.id);}}>{t('copilot.reviewCandidate')}</button>
         </div>}
+        {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
         {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
@@ -138,6 +137,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
       <small id={composerId+'-help'} className={styles.notice}>{t('copilot.questionHint')}</small>
       <div className={styles.actions}><button type="submit" className={buttons.primaryButton} disabled={unavailable||!draft.trim()}>{sending?t('copilot.sending'):t('copilot.send')}</button></div>
     </form>
+    <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
       <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(goal,'strategy.generate');}}>
         <label htmlFor={goalId}>{t('copilot.goal')}</label><textarea className={styles.goal} id={goalId} value={goal} maxLength={20000} onChange={event=>setGoal(event.target.value)} aria-describedby={goalId+'-help'} required/>

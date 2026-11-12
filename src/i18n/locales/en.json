@@ -751,7 +751,7 @@
           "sell": "Sell"
         },
         "position_effect": {
-            "strategy_reversal": "Strategy reversal signal",
+          "strategy_reversal": "Strategy reversal signal",
           "open": "Entry",
           "close": "Exit",
           "exit": "Exit",
@@ -2242,8 +2242,34 @@
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "The request outcome is unconfirmed. Recover history or retry the same request.",
       "COPILOT_OUTCOME_UNKNOWN": "The connection was interrupted and the result is unconfirmed. The request will not be replayed automatically.",
       "COPILOT_AUTHORIZATION_CHANGED": "Cloud binding or authorization changed. Reopen this conversation.",
-      "COPILOT_STREAM_UNAVAILABLE": "Live connection interrupted. Reconnecting."
-    }
+      "COPILOT_STREAM_UNAVAILABLE": "Live connection interrupted. Reconnecting.",
+      "COPILOT_CANDIDATE_JSON_INVALID": "Enter a valid workflow JSON object.",
+      "COPILOT_VERSION_CONFLICT": "The candidate changed. Recover its current version before saving another edit.",
+      "COPILOT_CANDIDATE_NOT_ADOPTABLE": "This candidate is incomplete or invalid and cannot be adopted.",
+      "COPILOT_CANDIDATE_REVALIDATION_REQUIRED": "The native contract changed. Save and validate a new candidate version before adopting it.",
+      "COPILOT_NATIVE_SPEC_UNAVAILABLE": "The native strategy service is unavailable. Your candidate remains saved.",
+      "COPILOT_ADOPTION_OUTCOME_UNKNOWN": "The import receipt is unconfirmed. Adopt the same candidate version again to recover the native result.",
+      "COPILOT_CANDIDATE_TOO_LARGE": "Candidate JSON must be at most 256,000 UTF-8 bytes."
+    },
+    "reviewCandidate": "Review candidate",
+    "version": "Candidate version",
+    "currentVersion": "Latest saved version: {{version}}.",
+    "validation": "Validation and changes",
+    "workflowJson": "Workflow JSON",
+    "editHint": "Edits create a new immutable version after local validation. They do not call a model, import a package, or start trading.",
+    "saveVersion": "Save new version",
+    "versionSaved": "Candidate version saved.",
+    "adopt": "Adopt into native strategy library",
+    "adoptHint": "Import this exact reviewed version as a local strategy package. No deployment or order will be created. To recover an unconfirmed import, adopt the same version again.",
+    "confirmAdopt": "Confirm adoption",
+    "adoptionQueued": "Adoption accepted. The conversation shows the durable native result.",
+    "adoptionBlocked": "Adoption requires",
+    "adopted": "Saved native package {{packageId}}, version {{versionId}}. No deployment was created.",
+    "blockers": {
+      "TRADE_SIGNAL_OUTPUT_REQUIRED": "a trading signal output",
+      "DATA_SUBSCRIPTIONS_REQUIRED": "declared data subscriptions",
+      "EXPLICIT_EXIT_PROTECTION_REQUIRED": "explicit exit protection"
+    },
+    "reloadCandidate": "Reload candidate"
   }
 }
-
