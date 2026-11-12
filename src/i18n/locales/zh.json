@@ -2297,7 +2297,13 @@
       "respond": "提交本次答复",
       "decline": "拒绝",
       "accept": "仅批准本次操作",
-      "sendHint": "消息将交给真实 Agent；它可使用已配置工具和已授权 MCP。中断对话不会撤销已经提交的业务操作。"
+      "sendHint": "消息将交给真实 Agent；它可使用已配置工具和已授权 MCP。中断对话不会撤销已经提交的业务操作。",
+      "turnSettings": "本轮交互设置",
+      "collaborationMode": "原生协作模式",
+      "defaultMode": "执行与问答",
+      "planMode": "规划与澄清",
+      "modeHint": "保存仅影响下一次发送，不会执行操作。规划模式允许原生 Agent 请求结构化用户输入；仅使用原生返回的真实模型名称。",
+      "saveMode": "保存下一轮草稿"
     }
   }
 }

@@ -111,7 +111,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
       <button type="button" className={buttons.secondaryButton} disabled={loading} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.reload')}</button></header>
     <div className={styles.context}>{t('copilot.context')}: {String(scope.instrument||scope.domain||'')}</div>
     <div className={styles.actions} role="group" aria-label={t('copilot.native.modes')}><button type="button" className={mode==='inference'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='inference'} onClick={()=>setMode('inference')}>{t('copilot.native.inference')}</button><button type="button" className={mode==='agent'?buttons.primaryButton:buttons.secondaryButton} aria-pressed={mode==='agent'} onClick={()=>setMode('agent')}>{t('copilot.native.title')}</button></div>
-    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>:<p role="status" className={styles.notice}>{t('copilot.unavailable')}</p>):<>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} scope={scope} authorized={capabilities?.authorized===true}/>:<p role="status" className={styles.notice}>{t('copilot.unavailable')}</p>):<>
     <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>{setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);}}>{t('copilot.generate')}</button>
       <span className={styles.notice}>{t('copilot.mode')}</span></div>
     <p className={styles.notice}>{t('copilot.flow')}</p>

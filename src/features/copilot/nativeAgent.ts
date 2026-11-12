@@ -3,17 +3,18 @@ import {registerSessionCache} from '@services/sessionCache';
 import {CopilotApiError,type PushEvent} from './api';
 import {CopilotSessionMap} from './sessionMap';
 
-export interface NativeSession {id:string;nativeSessionId:string|null;provider:string;deviceKey:string;writerEpoch:number;writerOwned:boolean}
+export interface NativeSession {id:string;nativeSessionId:string|null;nativeModel?:string|null;provider:string;deviceKey:string;writerEpoch:number;writerOwned:boolean}
 export interface NativePacket {id?:string|number;method:string;atiRequestToken?:string;params:Record<string,any>}
 export interface NativeReceipt {state:string;result:Record<string,any>|null;session:NativeSession}
 export interface NativeCapabilities {available:boolean;reasonCode?:string;provider?:string;deviceId?:string;workspace?:string;durableScheduler?:boolean;attachExisting?:boolean}
 export interface NativeMutation {path:string;body:{requestId:string;writerId:string;writerEpoch:number;method:string;params:Record<string,unknown>}}
 export const nativeWriters=new CopilotSessionMap<string>('ati.copilot.native-writers.v1',(value):value is string=>typeof value==='string'&&/^[0-9a-f-]{32,40}$/.test(value));
+export const nativeModes=new CopilotSessionMap<'default'|'plan'>('ati.copilot.native-modes.v1',(value):value is 'default'|'plan'=>value==='default'||value==='plan');
 export const nativePending=new CopilotSessionMap<NativeMutation>('ati.copilot.native-pending.v1',(value):value is NativeMutation=>{
  if(!value||typeof value!=='object')return false;const item=value as NativeMutation;
  return typeof item.path==='string'&&/^sessions\/[0-9a-f]{32}\/commands$/.test(item.path)&&Boolean(item.body)&&typeof item.body.requestId==='string'&&typeof item.body.writerId==='string'&&Number.isSafeInteger(item.body.writerEpoch)&&typeof item.body.method==='string'&&Boolean(item.body.params)&&typeof item.body.params==='object';
 });
-registerSessionCache(()=>{nativeWriters.clear();nativePending.clear();});
+registerSessionCache(()=>{nativeWriters.clear();nativePending.clear();nativeModes.clear();});
 export async function nativeRequest<T>(path:string,token:string,options:RequestInit={}):Promise<T>{
  const response=await fetch(resolveRequestUrl('/agent/'+path),{...options,credentials:'include',headers:{Accept:'application/json',Authorization:'Bearer '+token,'X-ATI-CSRF':'1',...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
  const value=await response.json().catch(()=>null);
@@ -25,6 +26,9 @@ export function visibleNative(packet:NativePacket){return !packet.method.include
 export function mergeNativeEvents(previous:PushEvent[],incoming:PushEvent[]){
  const rows=new Map(previous.map(row=>[row.sequence,row]));for(const row of incoming)if(visibleNative(row.payload as unknown as NativePacket))rows.set(row.sequence,row);
  return [...rows.values()].sort((a,b)=>a.sequence-b.sequence);
+}
+function nativeUserText(value:string){
+ try{const parsed=JSON.parse(value);if(parsed.schema==='ati.copilot.agent-turn/1'&&typeof parsed.userMessage==='string')return parsed.userMessage;}catch{}return value;
 }
 export function nativePresentation(rows:PushEvent[]){
  const messages=new Map<string,{role:string;text:string}>(),tools:NativePacket[]=[],pending=new Map<string,NativePacket>();let activeTurn:string|null=null;
@@ -41,7 +45,7 @@ export function nativePresentation(rows:PushEvent[]){
   }
   if(['item/started','item/completed'].includes(packet.method)){
    if(item.type==='agentMessage'&&typeof item.text==='string')messages.set(item.id,{role:'assistant',text:item.text});
-   else if(item.type==='userMessage')messages.set(item.id,{role:'user',text:(item.content||[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')});
+   else if(item.type==='userMessage')messages.set(item.id,{role:'user',text:(item.content||[]).filter((part:any)=>part.type==='text').map((part:any)=>nativeUserText(String(part.text))).join('\n')});
    else tools.push(packet);
   }else if(!['item/agentMessage/delta','serverRequest/resolved','ati/eventFiltered'].includes(packet.method))tools.push(packet);
  }

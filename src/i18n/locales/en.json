@@ -2297,7 +2297,13 @@
       "respond": "Send this response",
       "decline": "Decline",
       "accept": "Approve this operation once",
-      "sendHint": "Messages go to the real Agent with its configured tools and authorized MCP connections. Interrupting a conversation does not undo a submitted business operation."
+      "sendHint": "Messages go to the real Agent with its configured tools and authorized MCP connections. Interrupting a conversation does not undo a submitted business operation.",
+      "turnSettings": "Next turn settings",
+      "collaborationMode": "Native collaboration mode",
+      "defaultMode": "Execution and conversation",
+      "planMode": "Planning and clarification",
+      "modeHint": "Saving affects the next message only and executes nothing. Planning allows native structured user input and uses the actual model returned by the runtime.",
+      "saveMode": "Save next turn draft"
     }
   }
 }
