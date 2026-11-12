@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo,  useState, type ChangeEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import PageHeader from './components/PageHeader';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import Modal from '@components/modals/Modal';
@@ -314,12 +314,23 @@ function AuditPage() {
   const [toolboxRunResult, setToolboxRunResult] = useState<AuditToolRunResult | null>(null);
 
 
+  const requestGeneration = useRef(0);
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
   const rangeQuery = useMemo(() => buildRangeQuery(dateRange), [dateRange]);
 
+  const dataScope = JSON.stringify([token, rangeQuery]);
+  const dataReady = loadedScope === dataScope && !refreshing && !error;
+
   const loadData = useCallback(async () => {
+    const generation = ++requestGeneration.current;
+    setLoadedScope(null);
+    setSelectedIssueId(null);
+    setStageDetailModalStage(null);
+    setCollectorFailureModalOpen(false);
     if (!token) {
       setError(l('The current session is not authenticated. Sign in again.', '当前会话未认证，请重新登录'));
       setLoading(false);
+      setRefreshing(false);
       return;
     }
     setRefreshing(true);
@@ -331,21 +342,27 @@ function AuditPage() {
         fetchAuditIssues(token, rangeQuery),
         fetchAuditCollectorStats(token)
       ]);
+      if (generation !== requestGeneration.current) return;
+      setLoadedScope(dataScope);
       setFunnel(funnelResult);
       setFunnelExplain(explainResult);
       setIssues(issueItems.filter((item) => inDateRange(item.detectedAt, dateRange)));
       setCollectorStats(collectorResult);
     } catch (loadError) {
+      if (generation !== requestGeneration.current) return;
       const message = loadError instanceof Error ? loadError.message : l('Failed to load audit data', '加载审计数据失败');
       setError(message);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (generation === requestGeneration.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [dateRange, rangeQuery, token]);
+  }, [dataScope, dateRange, rangeQuery, token]);
 
   useEffect(() => {
     void loadData();
+    return () => { requestGeneration.current += 1; };
   }, [loadData]);
 
   useEffect(() => {
@@ -844,6 +861,13 @@ function AuditPage() {
           </span>
         </section>
 
+        {!dataReady ? (
+          <div role="status" className={styles.warningBanner}>
+            {refreshing
+              ? l('Loading audit data. Counts and anomaly status are not yet known.', '正在加载审计数据，数量与异常状态尚未确定。')
+              : l('Audit data unavailable. Counts and anomaly status are unknown; retry to verify.', '审计数据不可用，数量与异常状态未知；请重试核查。')}
+          </div>
+        ) : (<>
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>{l('Total Events', '总事件数')}</span>
@@ -1085,6 +1109,7 @@ function AuditPage() {
           </div>
         </section>
 
+        </>)}
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <h2>{l('Troubleshooting Toolbox', '排障工具箱')}</h2>
