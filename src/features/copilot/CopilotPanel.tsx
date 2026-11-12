@@ -14,7 +14,7 @@ export function CopilotConversation({scope,active=true,mobile=false}:{scope:Copi
   const binding=useAppSelector(state=>state.license.snapshot);
   const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
-  const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at]);
+  const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at,binding?.runtime_lease?.license_status,binding?.runtime_lease?.binding_generation,binding?.runtime_lease?.product_grant?.signature]);
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);

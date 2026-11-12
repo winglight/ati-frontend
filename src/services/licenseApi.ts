@@ -105,6 +105,10 @@ export interface LicenseSnapshot {
     last_error?: string | null;
   } | null;
   runtime_lease?: {
+    cloud_lease_id?: string | null;
+    binding_generation?: string | null;
+    license_status?: string | null;
+    product_grant?: {version:number;keyId:string;payload:string;signature:string} | null;
     user_id?: string | null;
     tenant_id?: string | null;
     is_admin?: boolean;
