@@ -7,11 +7,8 @@ import styles from './WorkspaceTable.module.css';
 import {formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName, type OrderDeploymentNames} from './orderTablePresentation';
 
 export function orderActionLabel(order:OrderItem){
-  const effect=order.positionEffect?.trim().toLowerCase();
-  const reason=order.exitReasonSemantic?.trim().toLowerCase();
-  const knownEffect=['open','entry','close','reduce','reverse','exit'].includes(effect??'')||['intent','exit'].includes(order.executionKind??'');
-  const knownReason=['take_profit','take-profit','stop_loss','stop-loss','timeout','time','session_close'].includes(reason??'');
-  return reason&&!knownReason?order.exitReasonSemantic:knownEffect||knownReason?resolveOrderActionStatus(order):order.positionEffect||'—';
+  const hasEvidence = order.positionEffect || order.executionKind || order.exitReasonSemantic || order.notes || order.ruleId || order.source === 'risk' || order.raw;
+  return hasEvidence ? resolveOrderActionStatus(order) : '—';
 }
 
 export default function WorkspaceOrdersTable({orders,onSelectSymbol,onViewDetail,onCancel,selectedDeploymentId,deploymentNames={}}:{orders:OrderItem[];onSelectSymbol:(symbol:string)=>void;onViewDetail:(order:OrderItem)=>void;onCancel?:(order:OrderItem)=>void;selectedDeploymentId?:number;deploymentNames?:OrderDeploymentNames}){
@@ -40,4 +37,5 @@ export default function WorkspaceOrdersTable({orders,onSelectSymbol,onViewDetail
     </tr>;
   })}</tbody></table>;
 }
+
 
