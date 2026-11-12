@@ -120,6 +120,7 @@ it('does not invent action or strategy reversal evidence', async () => {
     assert.equal(orderActionLabel({...order, notes: 'broker order synced'}), '—');
     assert.equal(orderActionLabel({...order, positionEffect: 'UNKNOWN'}), 'UNKNOWN');
     assert.equal(orderActionLabel({...order, positionEffect: 'OPEN', source: 'risk'}), 'Entry');
+    assert.equal(orderActionLabel({...order, executionKind: 'intent', source: 'risk'}), 'Entry');
     assert(!orderActionLabel({...order, positionEffect: 'reverse', source: 'manual'}).includes('Strategy reversal'));
   } finally {await i18n.changeLanguage(language);}
 });

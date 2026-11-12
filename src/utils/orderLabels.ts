@@ -347,6 +347,10 @@ export const resolveOrderActionStatus = (order: OrderItem, fallback?: string): s
     return labelClose;
   }
 
+  if (executionKind === 'intent' && !effectTags.some(tag => isExplicitExitTag(tag) || ['reduce', 'reverse'].includes(tag))) {
+    return labelOpen;
+  }
+
   const isRiskByNotes =
     notes.includes('risk.') ||
     notes.includes('loss_breach') ||
