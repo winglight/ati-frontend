@@ -17,6 +17,7 @@ export default function CopilotDock({id, open, onClose, className = '', children
       const height = `${Math.max(0, window.innerHeight - node.getBoundingClientRect().top)}px`;
       if (node.style.getPropertyValue('--ati-copilot-available-height') !== height) node.style.setProperty('--ati-copilot-available-height', height);
     };
+    if (window.innerWidth <= 1000) panel.current?.scrollIntoView?.({block:'nearest'});
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (panel.current?.parentElement) observer?.observe(panel.current.parentElement);
