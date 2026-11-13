@@ -26,6 +26,9 @@ try {
   assert.equal(requests.length, 1, 'restoring defaults only changes the draft');
   fireEvent.submit(view.container.querySelector('form')!);
   await waitFor(() => assert.equal(dirty, false));
+  assert(view.getByRole('dialog', { name: 'Saved' }));
+  fireEvent.click(view.getByText('OK'));
+  assert.equal(view.queryByRole('dialog'), null);
   assert(requests.every(request => request.url.includes('broker_account_id=viewed-B')));
   assert.equal(requests[1].method, 'POST');
   assert.deepEqual(requests[1].body, defaults);
@@ -44,15 +47,18 @@ try {
   assert.equal(requests.length, 1, 'must not automatically migrate');
   fireEvent.submit(missing.container.querySelector('form')!);
   assert.equal(requests.length, 1, 'blank required fields must not POST');
+  assert(missing.getByRole('dialog', { name: 'Save failed' }));
+  fireEvent.click(missing.getByText('OK'));
   fireEvent.change(emptyDrawdown, { target: { value: '4' } });
   fireEvent.change(missing.getByLabelText('Consecutive losing trades'), { target: { value: '3.5' } });
   fireEvent.change(missing.getByLabelText('Consecutive losing days'), { target: { value: '2' } });
   fireEvent.change(missing.getByLabelText('Trading halt duration (days)'), { target: { value: '1' } });
   fireEvent.submit(missing.container.querySelector('form')!);
   assert.equal(requests.length, 1, 'integer fields reject fractions');
+  fireEvent.click(missing.getByText('OK'));
   fireEvent.change(missing.getByLabelText('Consecutive losing trades'), { target: { value: '3' } });
   fireEvent.submit(missing.container.querySelector('form')!);
-  await waitFor(() => assert(!missing.queryByRole('status')));
+  await waitFor(() => assert(missing.getByRole('dialog', { name: 'Saved' })));
   assert.deepEqual(requests[1].body, { ...defaults, max_drawdown_ratio: .04 });
   assert(requests[1].url.includes('broker_account_id=unconfigured'));
   cleanup();
@@ -80,6 +86,51 @@ try {
   assert.equal((switched.getByLabelText('Maximum intraday equity drawdown (%)') as HTMLInputElement).value, '8', 'late response from A must not overwrite B');
   cleanup();
 
+  // BUG-708: visible save feedback, retry, duplicate submits and stale completions.
+  let finishSave: ((value: Response) => void) | undefined;
+  let postCount = 0;
+  let dirtyCalls = 0;
+  globalThis.fetch = async (_input, options) => {
+    if (options?.method !== 'POST') return response();
+    postCount++;
+    return new Promise<Response>(resolve => { finishSave = resolve; });
+  };
+  const feedback = render(<BrokerAccountRiskSettings accountId="feedback-A" token="test" readOnly={false} onDirtyChange={() => { dirtyCalls++; }} />);
+  await waitFor(() => assert(feedback.getByText('Save account risk')));
+  const form = feedback.container.querySelector('form')!;
+  act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+  assert.equal(postCount, 1, 'duplicate events must not write twice');
+  assert((feedback.getByText('Saving…') as HTMLButtonElement).disabled);
+  await act(async () => { finishSave?.(new Response(JSON.stringify({ detail: 'Save unavailable' }), { status: 503 })); });
+  assert(feedback.getByRole('dialog', { name: 'Save failed' }));
+  assert.equal(dirtyCalls, 0, 'failed writes must not clear dirty state');
+  fireEvent.click(feedback.getByText('OK'));
+  fireEvent.submit(form);
+  assert.equal(postCount, 2, 'failure permits retry');
+  const staleSave = finishSave;
+  feedback.rerender(<BrokerAccountRiskSettings accountId="feedback-B" token="test" readOnly={false} onDirtyChange={() => { dirtyCalls++; }} />);
+  await waitFor(() => assert(feedback.getByText('Save account risk')));
+  await act(async () => { staleSave?.(response({ ...defaults, max_drawdown_ratio: .09 })); });
+  assert.equal(feedback.queryByRole('dialog'), null, 'old account must not show success in new account');
+  assert.equal((feedback.getByLabelText('Maximum intraday equity drawdown (%)') as HTMLInputElement).value, '5');
+  assert.equal(dirtyCalls, 0);
+  fireEvent.submit(feedback.container.querySelector('form')!);
+  const closedSave = finishSave;
+  cleanup();
+  await act(async () => { closedSave?.(response()); });
+  assert.equal(document.querySelector('[role="dialog"]'), null, 'closed form must not reopen feedback');
+  assert.equal(dirtyCalls, 0);
+
+  await i18n.changeLanguage('zh');
+  globalThis.fetch = async () => response();
+  const chinese = render(<BrokerAccountRiskSettings accountId="localized" token="test" readOnly={false} onDirtyChange={() => {}} />);
+  await waitFor(() => assert(chinese.getByText('保存账户风控')));
+  fireEvent.submit(chinese.container.querySelector('form')!);
+  await waitFor(() => assert(chinese.getByRole('dialog', { name: '保存成功' })));
+  fireEvent.click(chinese.getByText('确定'));
+  cleanup();
+  await i18n.changeLanguage('en');
+
   globalThis.fetch = async () => new Response('Settings unavailable', { status: 503 });
   const failed = render(<BrokerAccountRiskSettings accountId="failed" token="test" readOnly={false} onDirtyChange={() => {}} />);
   await waitFor(() => assert(failed.getByRole('alert')));
@@ -90,3 +141,4 @@ try {
   globalThis.fetch = originalFetch;
   cleanup();
 }
+

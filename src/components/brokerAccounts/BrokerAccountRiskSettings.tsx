@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAccountRiskSettings, saveGlobalRiskSettings, RiskApiError, type GlobalRiskSettingsPayload } from '@services/riskApi';
 import { useTranslation } from '@i18n';
+import Modal from '@components/modals/Modal';
 import styles from './BrokerAccountsModal.module.css';
 
 interface Props {
@@ -32,7 +33,9 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
-  const active = useRef(false);
+  const generation = useRef(0);
+  const savePending = useRef(false);
+  const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
   const restore = useCallback((settings: GlobalRiskSettingsPayload) => {
     setValues(Object.fromEntries(fields.map(field => [field.key, settings[field.key] == null ? '' : String(Number(settings[field.key]) * (field.factor ?? 1))])));
     setWeekend(settings.weekend_force_close ?? false);
@@ -40,7 +43,10 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
 
   useEffect(() => {
     let current = true;
-    active.current = true;
+    const scope = ++generation.current;
+    savePending.current = false;
+    setSaving(false);
+    setResult(null);
     setLoaded(false);
     setError(null);
     setConfigurationRequired(false);
@@ -61,10 +67,13 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
         setLoaded(true);
       }
     });
-    return () => { current = false; active.current = false; };
+    return () => { current = false; generation.current = scope + 1; };
   }, [accountId, token, retry, restore]);
 
   const save = async () => {
+    if (savePending.current) return;
+    const scope = generation.current;
+    setResult(null);
     const invalid = fields.some(field => {
       const raw = (values[field.key] ?? '').trim();
       if (!raw) return !field.optional;
@@ -73,27 +82,35 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
         || (field.step === 1 && !Number.isInteger(value));
     });
     if (invalid) {
-      setError(l('Enter valid values for every required account risk field before saving.', '保存前请为所有必填账户风控字段输入有效数值。'));
+      const message = l('Enter valid values for every required account risk field before saving.', '保存前请为所有必填账户风控字段输入有效数值。');
+      setError(message);
+      setResult({ success: false, message });
       return;
     }
     const payload = Object.fromEntries(fields.map(field => [field.key, !(values[field.key] ?? '').trim() && field.optional ? null : Number(values[field.key]) / (field.factor ?? 1)])) as unknown as GlobalRiskSettingsPayload;
     payload.weekend_force_close = weekend;
+    savePending.current = true;
     setSaving(true);
     setError(null);
     try {
       const saved = await saveGlobalRiskSettings(token, accountId, payload);
-      if (!active.current) return;
+      if (generation.current !== scope) return;
       restore(saved);
       setConfigurationRequired(false);
       onDirtyChange(false);
+      setResult({ success: true, message: l('Account risk settings saved. Existing trading halts are unchanged.', '账户风控设置已保存，已有交易暂停状态保持不变。') });
     } catch (reason) {
-      if (active.current) setError(String(reason instanceof Error ? reason.message : reason));
+      if (generation.current === scope) {
+        const message = String(reason instanceof Error ? reason.message : reason);
+        setError(message);
+        setResult({ success: false, message });
+      }
     } finally {
-      if (active.current) setSaving(false);
+      if (generation.current === scope) { savePending.current = false; setSaving(false); }
     }
   };
 
-  return <form className={styles.form} onSubmit={event => { event.preventDefault(); if (!readOnly && loaded && !saving) void save(); }}>
+  return <><form noValidate className={styles.form} onSubmit={event => { event.preventDefault(); if (!readOnly && loaded && !saving) void save(); }}>
     <p>{l('Settings apply only to this account. Saving does not clear an existing trading halt.', '设置仅作用于当前查看的账户；保存不会解除已有交易暂停。')}</p>
     {error ? <div role="alert" className={styles.error}>{error}{!loaded ? <button type="button" onClick={() => setRetry(value => value + 1)}>{l('Retry', '重试')}</button> : null}</div> : null}
     {!loaded && !error ? <p>{l('Loading account settings…', '正在加载账户设置…')}</p> : null}
@@ -103,5 +120,11 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
       <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
       {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={!defaults || saving} onClick={() => { if (defaults) { restore(defaults); onDirtyChange(true); } }}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save account risk', '保存账户风控')}</button></div> : null}
     </> : null}
-  </form>;
+  </form>
+    <Modal open={result !== null} title={result?.success ? l('Saved', '保存成功') : l('Save failed', '保存失败')}
+      onClose={() => setResult(null)} actions={[{ label: l('OK', '确定') }]}>
+      <p role={result?.success ? 'status' : 'alert'}>{result?.message}</p>
+    </Modal>
+  </>;
 }
+
