@@ -16,6 +16,10 @@ try {
   trigger.focus(); fireEvent.click(trigger);
   assert(view.getByRole('complementary', {name:'Copilot'}));
   assert.equal(view.queryByRole('dialog'), null);
+  const panel = view.getByRole('complementary');
+  panel.getBoundingClientRect = () => ({top:108} as DOMRect);
+  fireEvent.resize(window);
+  assert.equal(panel.style.getPropertyValue('--ati-copilot-available-height'), `${window.innerHeight - 108}px`, 'Account/header space is deducted from available height');
   const input = view.getByLabelText('Draft'); input.focus();
   const nested = document.createElement('div'); nested.setAttribute('role','dialog'); document.body.append(nested);
   fireEvent.keyDown(window, {key:'Escape'}); assert(view.getByLabelText('Draft'));
