@@ -325,7 +325,9 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
           ? l('The server did not confirm the trading halt release. Check the current status below.',
             '服务器未确认已解除停牌，请查看下方当前状态。')
           : state === 'clear'
-            ? l('Trading halt released for the current account.', '已解除当前账户停牌。')
+            ? refreshed.haltRelease?.until
+              ? l(`Global halt released until ${new Date(refreshed.haltRelease.until).toLocaleString()}. Existing order limits still apply.`, `当前账户全局暂停已解除，有效至 ${new Date(refreshed.haltRelease.until).toLocaleString()}。现有单笔限额继续生效。`)
+              : l('Trading halt released for the current account.', '已解除当前账户停牌。')
             : state === 'active'
               ? l('The current account is still halted. The refreshed halt state is shown below.',
                 '当前账户仍处于停牌状态，请查看下方刷新后的状态。')
@@ -675,7 +677,7 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
         size="md"
       >
         <p>{l('Release the trading halt for the currently selected account? Risk rules can trigger a new halt later.',
-          '解除当前所选账户的停牌？风控规则之后仍可能重新触发停牌。')}</p>
+          '解除当前所选账户的自动全局暂停24小时？单笔、仓位和保护性退出限额继续生效。')}</p>
         <div className={styles.haltActions}>
           <button type="button" className={styles.secondaryButton} onClick={() => setHaltConfirmation(null)}>
             {l('Cancel', '取消')}

@@ -34,7 +34,7 @@ const live={id:'live-id',masked:'*L',status:'disabled',environment:'LIVE' as con
 let group: BrokerAccountGroup={profile_id:'ib',revision:3,execution_account_id:'paper-id',accounts:[paper,live],observed:{status:'UNKNOWN',account_id:null,environment:'UNKNOWN',environment_source:'UNKNOWN',identity_hash:'native-live-hash',masked:'*L'}};
 let reads=0;
 const writes: Array<{url:string;body:unknown;revision:string|null}>=[];
-let resetResponse={cleared:true,currentAccountRiskStillApplies:false,targetChanged:false};
+let resetResponse: {cleared:boolean;currentAccountRiskStillApplies:boolean;targetChanged:boolean;haltRelease?:{active:boolean;until:string}}={cleared:true,currentAccountRiskStillApplies:false,targetChanged:false,haltRelease:{active:true,until:'2026-11-14T02:00:00Z'}};
 let finishReset: (()=>void)|null=null;
 let delayReset=false;
 function Harness({readOnly=false,token='fixture-token'}:{readOnly?:boolean;token?:string}) {
@@ -77,6 +77,8 @@ try {
   assert(writes[0].url.includes('broker_account_id=live-id'));
   await act(async()=>{ finishReset?.(); });
   await ui.findByText(/Other accounts were not changed/);
+  assert(ui.getByText(/global halt released until/));
+  assert(ui.getByText(/Existing order and position limits still apply/));
   delayReset=false;
   // No HTTP-200 false success when a new event/changed target still applies.
   resetResponse={cleared:false,currentAccountRiskStillApplies:true,targetChanged:true};

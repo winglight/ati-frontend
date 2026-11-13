@@ -119,6 +119,7 @@ export interface GlobalHaltMetrics {
 }
 
 export interface GlobalHaltDiagnosticsResponse {
+  haltRelease?: { active: boolean; until: string | null } | null;
   haltStateHash?: string | null;
   settings_status?: string | null;
   evaluation_status?: string | null;
@@ -399,6 +400,7 @@ export const fetchGlobalHaltDiagnostics = async (
 };
 
 export interface GlobalHaltResetResponse {
+  haltRelease?: { active: boolean; until: string | null } | null;
   cleared: boolean;
   currentAccountRiskStillApplies?: boolean;
   targetChanged?: boolean;

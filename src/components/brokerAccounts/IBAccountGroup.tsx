@@ -131,7 +131,8 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
       const result = await clearGlobalHalt(token, target.id, target.scopeHash, target.haltStateHash);
       if (!alive.current || generation !== contextGeneration.current) return;
       if (result.cleared === true && result.currentAccountRiskStillApplies !== true && result.targetChanged !== true) {
-        setNotice(l(`${label(target)}: halt cleared. Other accounts were not changed. New risk events may halt again.`, `${label(target)}：已解除该账户暂停，其他账户未更改。新的风险事件仍可能再次触发。`));
+        const until = result.haltRelease?.until ? new Date(result.haltRelease.until).toLocaleString() : null;
+        setNotice(until ? l(`${label(target)}: global halt released until ${until}. Existing order and position limits still apply. Other accounts were not changed.`, `${label(target)}：全局暂停已解除，有效至 ${until}。现有单笔和仓位限额继续生效，其他账户未更改。`) : l(`${label(target)}: halt cleared. Other accounts were not changed.`, `${label(target)}：已解除暂停，其他账户未更改。`));
       } else {
         setError(l('The selected account is not confirmed clear. Its risk target changed or a new halt applies; refresh its details.', '尚未确认该账户已解除：风险目标可能变化或已有新风控触发，请刷新详情。'));
       }
@@ -225,7 +226,7 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
     <Modal open={Boolean(resetTarget)} title={l('Reset this account only', '仅重置此账户')} onClose={() => { if (!busy) setResetTarget(null); }}>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       <p>{resetTarget ? label(resetTarget) : ''}</p>
-      <p>{l('This does not switch Gateway, change account bindings, or clear another account. Identity mismatch does not prevent this reset.', '此操作不切换 Gateway、不修改账户绑定，也不解除其他账户风控。连接身份不匹配不影响此账户重置。')}</p>
+      <p>{l('Release this account’s automatic global halt for 24 hours, including across midnight and service restarts. On expiry, the existing policy is evaluated again. Order, position and protective exit limits continue to apply.', '解除该账户自动全局暂停24小时，跨午夜和服务重启仍有效。到期后按原规则重新评估；单笔、仓位和保护性退出限额继续生效。')}</p>
       <div className={styles.actions}><button type="button" disabled={busy} onClick={() => setResetTarget(null)}>{l('Cancel', '取消')}</button><button type="button" disabled={busy} onClick={() => void reset()}>{l('Confirm reset', '确认重置')}</button></div>
     </Modal>
     <Modal open={Boolean(registration)} title={l('Confirm account environment label', '确认账户环境标签')} onClose={() => { if (!busy) setRegistration(null); }}>
