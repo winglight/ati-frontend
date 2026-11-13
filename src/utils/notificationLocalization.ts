@@ -144,14 +144,30 @@ export const buildGlobalHaltLocalizedContent = (
   };
 };
 
+// Persisted market-data notifications predate localized_content. Match the
+// complete known server contract only; never rewrite arbitrary notification text.
+const localizeLegacyMarketData = (
+  notification: NotificationItem,
+  locale: 'en' | 'zh'
+): ResolvedNotificationContent | undefined => {
+  if (locale !== 'en' || notification.title !== '最新行情延迟告警') return undefined;
+  const match = notification.message.match(/^(.+) 最新价格已延迟 (\d+(?:\.\d+)?) 秒，Market Data 正在重新订阅。$/);
+  if (!match) return undefined;
+  return {
+    title: 'Latest Price Delay Alert',
+    message: `${match[1]} latest price is delayed by ${match[2]} seconds. Market Data is resubscribing.`
+  };
+};
+
 export const resolveNotificationContent = (
   notification: NotificationItem,
   language = i18n.resolvedLanguage ?? i18n.language
 ): ResolvedNotificationContent => {
   const locale = language.toLowerCase().startsWith('en') ? 'en' : 'zh';
   const localized = notification.localizedContent?.[locale];
+  const legacy = localizeLegacyMarketData(notification, locale);
   return {
-    title: localized?.title?.trim() || notification.title,
-    message: localized?.message?.trim() || notification.message
+    title: localized?.title?.trim() || legacy?.title || notification.title,
+    message: localized?.message?.trim() || legacy?.message || notification.message
   };
 };
