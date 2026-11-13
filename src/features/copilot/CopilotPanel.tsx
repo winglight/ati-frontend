@@ -11,6 +11,7 @@ import {useTranslation} from '@i18n';
 import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotApiError,chatSelections,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
+import CopilotDock from './CopilotDock';
 
 export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
@@ -197,6 +198,5 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
 }
 
 export default function CopilotPanel({open,onClose,scope}:{open:boolean;onClose:()=>void;scope:CopilotScope}){
-  const {t}=useTranslation();
-  return <Modal open={open} onClose={onClose} title={t('copilot.title')} size="xl"><CopilotConversation active={open} scope={scope}/></Modal>;
+  return <CopilotDock id="page-copilot" open={open} onClose={onClose}><CopilotConversation active={open} scope={scope} embedded/></CopilotDock>;
 }

@@ -1,4 +1,4 @@
-import {act, cleanup, render, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import {MemoryRouter} from 'react-router-dom';
@@ -31,6 +31,13 @@ try {
   const view = render(<Provider store={store}><MemoryRouter><StrategyManagementPage/></MemoryRouter></Provider>);
   await waitFor(() => assert(view.queryByText('Saved strategy 1'), 'entry reads the catalog'));
   assert(reads === 1, 'one first-screen catalog read');
+  const copilot = view.getByRole('button', {name:'Copilot'}); copilot.focus(); fireEvent.click(copilot);
+  assert(view.getByRole('complementary', {name:'Copilot'}), 'Strategy Copilot opens as a page column');
+  assert(!view.queryByRole('dialog'), 'Opening Copilot does not create a modal');
+  assert(view.getByRole('link', {name:'EE'}) && view.getByRole('link', {name:'Reports'}), 'Existing page entries remain available');
+  fireEvent.keyDown(window, {key:'Escape'});
+  assert(!view.queryByRole('complementary', {name:'Copilot'}), 'Escape closes the dock');
+  assert(document.activeElement === copilot, 'Close restores the strategy page trigger');
   packages = [...packages, definition(2)];
   await act(async () => {for (let i = 0; i < 100; i++) Socket.instances[0].message('strategy_spec.catalog', {packageKey: 'test-2'});});
   await waitFor(() => assert(view.queryByText('Saved strategy 2'), 'native adoption pushes the new definition into the unified page'));

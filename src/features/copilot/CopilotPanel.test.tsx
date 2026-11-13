@@ -55,7 +55,7 @@ try{
  assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'A live chat has no permanent reconnect button');
  const chatMenu=view.getByRole('button',{name:/Chats/});fireEvent.click(chatMenu);
  await waitFor(()=>assert(view.getByRole('menuitem',{name:'Synthetic question'})));
- fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});assert.equal(view.queryByRole('menu'),null);assert(view.getByRole('dialog'));assert.equal(document.activeElement,chatMenu);
+ fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});assert.equal(view.queryByRole('menu'),null);assert(view.getByRole('complementary'));assert.equal(document.activeElement,chatMenu);
  fireEvent.click(chatMenu);fireEvent.click(view.getByRole('menuitem',{name:'New chat'}));
  await waitFor(()=>assert(scopes[scopes.length-1]?.conversationId));
  await waitFor(()=>assert.equal(view.queryByText('Synthetic answer'),null));
@@ -69,5 +69,5 @@ try{
  await act(async()=>{setLanguage('zh');});
  assert(view.getByRole('option',{name:'普通问答'}));assert(view.getByRole('option',{name:'Agent 对话'}));
  await act(async()=>{setLanguage('en');});
- fireEvent.click(view.getByRole('dialog').parentElement!);assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
+ fireEvent.click(view.getByRole('button',{name:'Close Copilot'}));assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
 }finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

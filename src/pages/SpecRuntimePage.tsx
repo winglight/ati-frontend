@@ -8,6 +8,7 @@ import ScreenerStrategyRules from './components/ScreenerStrategyRules';
 import StrategyManagementOverview from './components/StrategyManagementOverview';
 import StrategyScreenerBindingModal from './components/StrategyScreenerBindingModal';
 import {CopilotConversation} from '@features/copilot/CopilotPanel';
+import CopilotDock from '@features/copilot/CopilotDock';
 import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -1338,17 +1339,18 @@ function StrategyManagementPage() {
   }
 
   return (
+    <div className={styles.managementWorkspace} data-copilot={copilotOpen}>
     <div className={`${pageStyles.page} ${styles.runtimeRoot}`}>
       <PageHeader
         title={l("Strategy Management", "策略管理")}
         description={l("Manage strategy definitions, Screener bindings and running instances.", "统一管理策略定义、Screener 绑定与运行实例。") }
         toolbar={<>
+          <button type="button" className="ati-copilot-trigger" aria-expanded={copilotOpen} aria-controls="strategy-copilot" onClick={() => setCopilotOpen(value => !value)}>Copilot</button>
           <Link className={styles.secondaryButton} to="/exit-engine" title={l('Exit Engine protection and positions', '退出引擎与仓位保护')}>EE</Link>
           <Link className={styles.secondaryButton} to="/reports">{l('Reports', '报表')}</Link>
           <button type="button" className={styles.secondaryButton} onClick={() => setPerformanceOpen(true)}>{l('Performance', '绩效')}</button>
         </>}
-        actions={[{label: l("Import from Studio", "导入 Studio 策略"), variant: "outline", onClick: () => {setSidebarMode("cloud"); setStudioImportOpen(true);}},
-          {label: l("Copilot generation", "Copilot 生成"), variant: "primary", onClick: () => setCopilotOpen(true)}]}
+        actions={[{label: l("Import from Studio", "导入 Studio 策略"), variant: "outline", onClick: () => {setSidebarMode("cloud"); setStudioImportOpen(true);}}]}
       />
 
       {performanceOpen && <Suspense fallback={<LoadingIndicator message={l('Loading performance…', '正在加载绩效…')}/>}>
@@ -1785,10 +1787,6 @@ function StrategyManagementPage() {
           </div>
         </details>
       </Modal>
-      <Modal open={copilotOpen} onClose={() => setCopilotOpen(false)} title={l('Copilot · Generate strategy', 'Copilot · 生成策略')} size="xl">
-        {copilotOpen && (copilotAvailable ? <CopilotConversation scope={{page: 'strategy-management'}} embedded/>
-          : <p>{l('Copilot is unavailable. Check the configured AI service in settings.', 'Copilot 暂不可用，请在设置中检查已配置的 AI 服务。')}</p>)}
-      </Modal>
       {bindingPackage && token && <StrategyScreenerBindingModal token={token} strategy={bindingPackage} onClose={() => setBindingPackage(null)}/>}
 
       <Modal open={baselineEditorOpen} onClose={() => setBaselineEditorOpen(false)} title={l('Runtime baseline', '运行基线')} subtitle={l('Changes are saved only when you choose Save Baseline.', '仅在点击保存运行基线后提交修改。')} size="lg">
@@ -2133,6 +2131,11 @@ function StrategyManagementPage() {
           </div>
         </div>
       </Modal>
+    </div>
+      <CopilotDock id="strategy-copilot" open={copilotOpen} onClose={() => setCopilotOpen(false)} className={styles.managementCopilot}>
+        {copilotAvailable ? <CopilotConversation scope={{page: 'strategy-management'}} embedded/>
+          : <p className={styles.sectionHint}>{l('Copilot is unavailable. Check the configured AI service in settings.', 'Copilot 暂不可用，请在设置中检查已配置的 AI 服务。')}</p>}
+      </CopilotDock>
     </div>
   );
 }

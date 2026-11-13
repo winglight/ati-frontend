@@ -9,7 +9,7 @@ export default function MobileCopilotPage(){
   const embedded=new URLSearchParams(location.search).get('embed')==='options'&&window.parent!==window;
   useEffect(()=>{
     if(!embedded)return;
-    const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!document.querySelector('[role=dialog]'))window.parent.postMessage({type:'ati.copilot.close'},window.location.origin);};
+    const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!document.querySelector('[role=dialog],dialog[open]'))window.parent.postMessage({type:'ati.copilot.close'},window.location.origin);};
     window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);
   },[embedded]);
   const scope=useMemo<CopilotScope>(()=>{
@@ -21,5 +21,5 @@ export default function MobileCopilotPage(){
     }catch{/* Invalid links use a real generic context, without fabricated business IDs. */}
     return {domain:'trading'};
   },[location.search]);
-  return <div>{!embedded&&<Link to="/mobile?module=more">‹ {t('copilot.back')}</Link>}<CopilotConversation scope={scope} mobile/></div>;
+  return <div style={embedded?{height:'100dvh', display:'flex', flexDirection:'column'}:undefined}>{!embedded&&<Link to="/mobile?module=more">‹ {t('copilot.back')}</Link>}<CopilotConversation scope={scope} mobile={!embedded} embedded={embedded}/></div>;
 }
