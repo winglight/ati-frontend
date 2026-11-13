@@ -33,3 +33,13 @@ export function orderExecutionTime(order: OrderItem): string | null {
   const value = clean(order.executedAt);
   return (order.filled > 0 || order.status === 'filled') && value && Number.isFinite(Date.parse(value)) ? value : null;
 }
+
+
+/** Age is based only on placement, never fills or later broker updates. */
+export function formatOrderAge(createdAt: string | null | undefined, now: number, locale: string): string {
+  const placed = createdAt ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(placed) || !Number.isFinite(now)) return '—';
+  const seconds = Math.max(0, Math.floor((now - placed) / 1000));
+  const [divisor, unit] = seconds >= 86400 ? [86400, 'day'] : seconds >= 3600 ? [3600, 'hour'] : seconds >= 60 ? [60, 'minute'] : [1, 'second'];
+  return new Intl.NumberFormat(locale, {style: 'unit', unit: String(unit), unitDisplay: locale.startsWith('zh') ? 'short' : 'long', maximumFractionDigits: 0}).format(Math.floor(seconds / Number(divisor)));
+}

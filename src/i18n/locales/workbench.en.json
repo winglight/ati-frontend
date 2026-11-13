@@ -1,4 +1,5 @@
 {
+  "已下单时间": "Order age",
   "创建策略": "Create strategy",
   "工作台": "Workspace",
   "策略": "Strategies",
@@ -365,3 +366,4 @@
   "本页活动订单": "Active orders on page",
   "盈亏数据不可用，请查看策略详情中的账本质量；不以零代替缺失数据。": "PnL unavailable. Check ledger quality in strategy details; missing data is not zero."
 }
+
