@@ -139,6 +139,31 @@ it('formats placement age at unit boundaries, missing times and clock skew', () 
   assert.equal(formatOrderAge(new Date(now + 1000).toISOString(), now, 'zh'), '0秒');
 });
 
+it('uses the same UTC server clock for placement age in Shanghai, New York and across DST', () => {
+  const before = process.env.TZ;
+  try {
+    for (const zone of ['Asia/Shanghai', 'America/New_York', 'UTC']) {
+      process.env.TZ = zone;
+      const now = Date.parse('2026-11-13T08:15:29Z');
+      for (const placed of ['2026-11-12T13:40:10', '2026-11-12T13:40:10Z',
+                            '2026-11-12T21:40:10+08:00', '2026-11-12 13:40:10.123456']) {
+        assert.equal(formatOrderAge(placed, now, 'en'), '18 hours', `${zone}: ${placed}`);
+        assert.equal(formatOrderAge(placed, now, 'zh'), '18小时', `${zone}: ${placed}`);
+      }
+      // The repeated New York wall hour never reinterprets a UTC server timestamp.
+      const afterFallback = Date.parse('2026-11-01T07:30:00Z');
+      for (const placed of ['2026-11-01T05:30:00', '2026-11-01T05:30:00Z',
+                            '2026-11-01T01:30:00-04:00']) {
+        assert.equal(formatOrderAge(placed, afterFallback, 'en'), '2 hours', `${zone}: ${placed}`);
+      }
+      assert.equal(formatOrderAge('not-a-date', now, 'en'), '—');
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});
+
 it('refreshes age locally and releases its single timer when empty or unmounted', async () => {
   const language = i18n.language;
   await i18n.changeLanguage('en');
