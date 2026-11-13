@@ -1198,4 +1198,4 @@
 .managementWorkspace{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-items:start}
 .managementCopilot{position:sticky;top:0;height:var(--ati-copilot-available-height,calc(100dvh - 84px))}
 @media(min-width:1001px){.managementWorkspace[data-copilot=true]{grid-template-columns:minmax(0,1fr) var(--ati-copilot-width,clamp(360px,30vw,460px))}}
-@media(max-width:1000px){.managementCopilot{position:fixed;top:58px;height:auto}}
+@media(max-width:1000px){.managementCopilot{position:static;height:min(680px,75dvh)}}
