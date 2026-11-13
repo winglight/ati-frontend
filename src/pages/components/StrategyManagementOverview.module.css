@@ -1,0 +1,16 @@
+.root { display: flex; flex-direction: column; gap: 18px; }
+.categories, .layers { display: flex; flex-wrap: wrap; gap: 8px; }
+.categories { border-bottom: 1px solid var(--color-border); padding-bottom: 14px; }
+.count { margin-left: 8px; color: var(--color-text-secondary); font-size: .85em; }
+.toolbar { display: flex; justify-content: space-between; gap: 16px; align-items: center; flex-wrap: wrap; }
+.search { width: min(25%, 320px); min-width: 180px; }
+.tableWrap { overflow-x: auto; }
+.tableWrap table { width: 100%; }
+.tableWrap th { white-space: nowrap; }
+.tableWrap td { vertical-align: top; }
+.secondary { display: block; color: var(--color-text-secondary); margin-top: 6px; max-width: 60ch; line-height: 1.5; }
+.empty { text-align: center; padding: 48px 20px; }
+.empty h2 { font-size: 1.1rem; }
+.empty p { color: var(--color-text-secondary); margin: 14px auto 20px; max-width: 60ch; line-height: 1.6; }
+.callout p { color: var(--color-text-secondary); margin: 10px 0 18px; line-height: 1.6; }
+@media (max-width: 700px) { .search { width: 100%; } .categories { gap: 6px; } }

@@ -3,7 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { setLanguage } from '../i18n/index.js';
-import SpecRuntimePage from './SpecRuntimePage.js';
+import StrategyManagementPage from '../features/workbench/StrategiesPage.js';
 import toastReducer from '../store/slices/toastSlice.js';
 
 const assert = (condition: unknown, message: string): void => {
@@ -55,42 +55,54 @@ const makeStore = (admin = true, demo = false) => configureStore({
 });
 const mount = (admin = true, demo = false) => {
   const store = makeStore(admin, demo);
-  const view = render(<Provider store={store}><MemoryRouter><SpecRuntimePage /></MemoryRouter></Provider>);
+  const view = render(<Provider store={store}><MemoryRouter><StrategyManagementPage /></MemoryRouter></Provider>);
   return { view, store };
 };
 
 try {
   await act(async () => { setLanguage('en'); });
   const { view, store } = mount();
+  await waitFor(() => assert(view.getByRole('heading', {name: 'Strategy Management'}), 'canonical strategy management page should load'));
+  assert(view.queryByRole('dialog') === null, 'overview must not put forms on the page or open a dialog on entry');
+  const openDetails = async (name: string) => {
+    const dialogs = view.queryAllByRole('dialog');
+    if (dialogs.length) fireEvent.click(within(dialogs[0]).getByRole('button', {name: 'Close'}));
+    const row = view.getByText(name, {selector: 'strong'}).closest('tr');
+    if (!row) throw new Error('Missing strategy row');
+    fireEvent.click(within(row).getByRole('button', {name: 'View rules'}));
+    await waitFor(() => assert(view.getByRole('dialog', {name}), 'strategy details should open in a modal'));
+    await waitFor(() => assert(view.getByRole('button', {name: 'Delete all deployments'}), 'strategy detail should finish loading'));
+  };
+  await openDetails('SPEC 1');
   await waitFor(() => assert(!view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'bulk deletion should be available after loading'));
   await waitFor(() => assert(view.getAllByRole('button', { name: 'Delete' }).length === 2, 'selected package and deployment should load'));
   const bulkDeleteButton = view.getByRole('button', { name: 'Delete all deployments' });
   assert(bulkDeleteButton.nextElementSibling === view.getAllByRole('button', { name: 'Delete' })[0], 'bulk delete must be immediately before the SPEC Delete button');
-  assert(bulkDeleteButton.closest('section')?.contains(view.getByRole('heading', { name: 'SPEC Detail' })), 'bulk delete must be in SPEC Detail, outside the overview');
+  assert(bulkDeleteButton.closest('section')?.contains(view.getByRole('heading', { name: 'Strategy details' })), 'bulk delete must be in SPEC Detail, outside the overview');
   const deleteButtons = view.getAllByRole('button', { name: 'Delete' });
   for (const button of deleteButtons) {
     fireEvent.click(button);
-    const dialog = view.getByRole('dialog');
+    const dialog = view.getAllByRole('dialog').slice(-1)[0];
     assert(document.activeElement === within(dialog).getByRole('button', { name: 'Delete' }), 'individual delete confirmation should focus Delete');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   }
   fireEvent.click(view.getByRole('button', { name: 'Delete all deployments' }));
-  let dialog = view.getByRole('dialog');
+  let dialog = view.getAllByRole('dialog').slice(-1)[0];
   assert(dialog.textContent?.includes('all 2 deployments for SPEC “SPEC 1”'), 'confirmation must name the selected SPEC and count only its deployments');
   assert(document.activeElement === within(dialog).getByRole('button', { name: 'Delete' }), 'bulk confirmation should focus Delete');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   assert(deletes.length === 0, 'Cancel must not delete anything');
 
-  fireEvent.click(view.getByRole('button', { name: /^SPEC 2 / }));
+  await openDetails('SPEC 2');
   fireEvent.click(view.getByRole('button', { name: 'Delete all deployments' }));
-  dialog = view.getByRole('dialog');
+  dialog = view.getAllByRole('dialog').slice(-1)[0];
   assert(dialog.textContent?.includes('all 1 deployments for SPEC “SPEC 2”'), 'switching SPEC must update the deletion scope');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  fireEvent.click(view.getByRole('button', { name: /^SPEC 1 / }));
+  await openDetails('SPEC 1');
 
   failId = 2;
   fireEvent.click(view.getByRole('button', { name: 'Delete all deployments' }));
-  dialog = view.getByRole('dialog');
+  dialog = view.getAllByRole('dialog').slice(-1)[0];
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
   await waitFor(() => assert(deletes.length === 2 && !view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'batch should complete despite one failure'));
   assert(deletes.join(',') === '1,2', 'batch must only delete deployments belonging to the confirmed SPEC');
@@ -98,16 +110,16 @@ try {
   await waitFor(() => assert(JSON.stringify(store.getState().toast).includes('#2:'), 'failure feedback must identify the failed deployment'));
   failId = null;
   fireEvent.click(view.getByRole('button', { name: 'Delete all deployments' }));
-  dialog = view.getByRole('dialog');
+  dialog = view.getAllByRole('dialog').slice(-1)[0];
   assert(dialog.textContent?.includes('all 1 deployments for SPEC “SPEC 1”'), 'retry should confirm only the remaining deployment in the selected SPEC');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
   await waitFor(() => assert(deployments.length === 1 && view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'bulk delete must be disabled when the selected SPEC has no deployments, even if other SPECs have deployments'));
   assert(deployments[0].deploymentId === 3 && deletes.join(',') === '1,2,2', 'retry must preserve other SPEC deployments');
-  assert(view.getAllByRole('button', { name: /^SPEC [12] / }).length === 2, 'bulk deployment deletion must preserve SPEC packages');
-  fireEvent.click(view.getByRole('button', { name: /^SPEC 2 / }));
+  assert(view.getAllByRole('button', {name: 'View rules'}).length === 2, 'bulk deployment deletion must preserve strategy definitions');
+  await openDetails('SPEC 2');
   await waitFor(() => assert(!view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'another SPEC should retain its deployments'));
   fireEvent.click(view.getByRole('button', { name: 'Delete all deployments' }));
-  dialog = view.getByRole('dialog');
+  dialog = view.getAllByRole('dialog').slice(-1)[0];
   assert(dialog.textContent?.includes('all 1 deployments for SPEC “SPEC 2”'), 'the next batch must target the newly selected SPEC');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
   await waitFor(() => assert(deployments.length === 0 && view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'deleting the second SPEC deployments should clear its list'));
@@ -116,12 +128,16 @@ try {
   deployments = [...initialDeployments];
   const nonAdmin = mount(false);
   await waitFor(() => assert(nonAdmin.view.getByText('SPEC 1'), 'non-admin view should load'));
+  fireEvent.click(nonAdmin.view.getAllByRole('button', {name: 'View rules'})[0]);
+  await waitFor(() => assert(nonAdmin.view.getByRole('button', {name: 'Delete all deployments'}), 'non-admin detail should load'));
   assert(nonAdmin.view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'bulk delete must enforce admin access');
   cleanup();
   const demo = mount(true, true);
+  await waitFor(() => assert(demo.view.getAllByRole('button', {name: 'View rules'}).length === 2, 'demo definitions should load'));
+  fireEvent.click(demo.view.getAllByRole('button', {name: 'View rules'})[0]);
   await waitFor(() => assert(!demo.view.getByRole('button', { name: 'Delete all deployments' }).hasAttribute('disabled'), 'demo view should load'));
   fireEvent.click(demo.view.getByRole('button', { name: 'Delete all deployments' }));
-  assert(demo.view.queryByRole('dialog') === null && deletes.length === 4, 'demo mode must block bulk deletion');
+  assert(demo.view.queryAllByRole('dialog').length === 1 && deletes.length === 4, 'demo mode must block bulk deletion');
 } finally {
   cleanup();
   globalThis.fetch = originalFetch;

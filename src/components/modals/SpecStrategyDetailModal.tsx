@@ -1209,8 +1209,8 @@ function SpecStrategyDetailModal({
         key: 'risk' as const,
         title: riskEESummary?.display?.risk?.title ?? 'Risk',
         meta: (
-          <a href={deployment ? `/spec-runtime?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/spec-runtime'}>
-            Open in /spec-runtime
+          <a href={deployment ? `/strategies?deploymentId=${deployment.deploymentId}&panel=risk-ee` : '/strategies'}>
+            {l('Open strategy management', '在策略管理中配置')}
           </a>
         ),
         lines: riskEESummary?.display?.risk?.lines ?? []

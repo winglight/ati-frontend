@@ -182,7 +182,7 @@ function SettingsPage() {
       <div className={styles.overviewStrip}><div><span>{wt("运行版本")}</span><strong>{info?.version ?? '—'}</strong></div><div><span>{wt("服务在线")}</span><strong>{services.filter(service => service.status === 'online').length}/{services.length}</strong></div><div><span>{wt("当前账户")}</span><strong className={styles.currentAccount}><span>{adapterName}</span><span>{accountName}</span></strong></div><div><span>{wt("更新时间")}</span><strong>{formatTimestamp(infoUpdatedAt ?? info?.timestamp)}</strong></div></div>
       <div className={styles.pageContent}>
         <nav className={styles.runtimeLinks} aria-label={wt('策略与风控')}>
-          {([['/spec-runtime','strategies',wt('策略库')],['/risk-rules','risk',wt('风控')],['/exit-engine','activity',wt('退出引擎')]] as const).map(([path,icon,label])=><Link key={path} to={path}><WorkspaceIcon name={icon}/>{label}</Link>)}
+          {([['/strategies','strategies',wt('策略管理')],['/risk-rules','risk',wt('风控')],['/exit-engine','activity',wt('退出引擎')]] as const).map(([path,icon,label])=><Link key={path} to={path}><WorkspaceIcon name={icon}/>{label}</Link>)}
         </nav>
         <section className={styles.systemSection}><h2>{wt("系统信息")}</h2>
           {infoStatus === 'failed' && info ? <div className={styles.errorBanner}>{infoError}</div> : null}

@@ -1,8 +1,14 @@
+import {subscribeWebSocket} from '@services/websocketHub';
 import DeploymentTradingSettings from './components/DeploymentTradingSettings';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from '@features/screeners/components/DeploymentRiskEEThresholdFields';
 import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
+import ScreenerStrategyRules from './components/ScreenerStrategyRules';
+import StrategyManagementOverview from './components/StrategyManagementOverview';
+import StrategyScreenerBindingModal from './components/StrategyScreenerBindingModal';
+import {CopilotConversation} from '@features/copilot/CopilotPanel';
+import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -24,10 +30,9 @@ import {
   fetchSpecDeployments,
   fetchSpecPackageDetail,
   fetchSpecPackages,
-  fetchSpecPerformanceSummary,
+  mapSpecDeploymentSummary,
   fetchLocalLlmProvider,
   fetchSpecRuntimeBaseline,
-  fetchSpecRuntimeSummary,
   fetchSpecRiskEESummary,
   importSpecBundle,
   importSpecBundleFile,
@@ -46,14 +51,12 @@ import {
   type SpecDeploymentSummary,
   type SpecPackageDetailResponse,
   type SpecPackageSummary,
-  type SpecPerformanceSummaryResponse,
   type SpecImportResponse,
   type LocalLlmProviderStatus,
   type SpecRuntimeBaseline,
   type SpecRiskEEEditablePayload,
   type SpecRiskEESummaryResponse,
   type SpecRiskEEValidationResponse,
-  type SpecRuntimeSummaryResponse,
   type SpecStrategyDocument,
   type SpecUpdateCheckItem
 } from '@services/specApi';
@@ -282,13 +285,18 @@ const buildDefaultSpecDocument = (seed: {
   }
 });
 
-function SpecRuntimePage() {
+function StrategyManagementPage() {
   useTranslation();
   const dispatch = useAppDispatch();
   const token = useAppSelector((state) => state.auth.token);
   const isAdmin = useAppSelector((state) => state.auth.user?.roles?.includes('admin') ?? false);
   const demoMode = useAppSelector((state) => Boolean(state.system.info?.demoMode));
   const [searchParams, setSearchParams] = useSearchParams();
+  const [detailsOpen, setDetailsOpen] = useState(() => Boolean(searchParams.get('deploymentId') || searchParams.get('panel')));
+  const [studioImportOpen, setStudioImportOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [bindingPackage, setBindingPackage] = useState<SpecPackageSummary | null>(null);
+  const copilotAvailable = useCopilotAvailability();
   const requestedRiskEEPanel=searchParams.get('panel')==='risk-ee';
   const [loading, setLoading] = useState(true);
   const [error, setErrorMessage] = useState<string | null>(null);
@@ -304,8 +312,6 @@ function SpecRuntimePage() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [deployments, setDeployments] = useState<SpecDeploymentSummary[]>([]);
-  const [runtimeSummary, setRuntimeSummary] = useState<SpecRuntimeSummaryResponse | null>(null);
-  const [performanceSummary, setPerformanceSummary] = useState<SpecPerformanceSummaryResponse | null>(null);
   const [runtimeBaseline, setRuntimeBaseline] = useState<SpecRuntimeBaseline | null>(null);
   const [baselineDraftText, setBaselineDraftText] = useState('{\n  "tradeCount": 0,\n  "winRate": null,\n  "profitFactor": null,\n  "maxDrawdown": null,\n  "netPnl": 0\n}');
   const [baselineDraftError, setBaselineDraftError] = useState<string | null>(null);
@@ -369,31 +375,12 @@ function SpecRuntimePage() {
     runtimeOverride: '{}'
   });
 
-  const refreshPerformanceSummary = useCallback(async (authToken: string) => {
-    const nextPerformanceSummary = await fetchSpecPerformanceSummary(authToken);
-    setPerformanceSummary(nextPerformanceSummary);
-  }, []);
-
-  const refreshOverview = useCallback(async (
-    authToken: string,
-    options: { includePerformance?: boolean } = {}
-  ) => {
-    const includePerformance = options.includePerformance ?? true;
-    const [nextPackages, nextDeployments, nextRuntimeSummary, nextPerformanceSummary] = await Promise.all([
-      fetchSpecPackages(authToken),
-      fetchSpecDeployments(authToken),
-      fetchSpecRuntimeSummary(authToken),
-      includePerformance ? fetchSpecPerformanceSummary(authToken).catch((nextError) => {
-        setError(formatLocalSpecRequestError(nextError, l('Performance summary is unavailable', '绩效摘要暂不可用')));
-        return null;
-      }) : Promise.resolve(null)
+  const refreshOverview = useCallback(async (authToken: string) => {
+    const [nextPackages, nextDeployments] = await Promise.all([
+      fetchSpecPackages(authToken), fetchSpecDeployments(authToken)
     ]);
     setPackages(nextPackages);
     setDeployments(nextDeployments);
-    setRuntimeSummary(nextRuntimeSummary);
-    if (nextPerformanceSummary) {
-      setPerformanceSummary(nextPerformanceSummary);
-    }
     setSelectedPackageId((current) => {
       if (current && nextPackages.some((item) => item.id === current)) {
         return current;
@@ -461,6 +448,42 @@ function SpecRuntimePage() {
   }, [refreshAll]);
 
   useEffect(() => {
+    if (!token) return;
+    let active = true, reading = false, pushedAgain = false, opened = false;
+    const topics = ['strategy_spec.catalog', 'strategy_spec.runtime'];
+    // Each merged read is caused by a push or one reconnect, never by a timer.
+    const readCatalog = async () => {
+      if (reading) {pushedAgain = true; return;}
+      reading = true;
+      try {const next = await fetchSpecPackages(token); if (active) setPackages(next);}
+      catch (reason) {if (active) reportSpecError(reason, l('Cannot refresh strategies', '无法更新策略目录'));}
+      finally {reading = false; if (active && pushedAgain) {pushedAgain = false; void readCatalog();}}
+    };
+    const subscription = subscribeWebSocket({name: 'strategy-management', path: '/ws/events', tokenProvider: () => token,
+      onOpen: () => {
+        if (!active) return;
+        subscription.send({action: 'subscribe', topics});
+        if (opened) {void readCatalog(); void fetchSpecDeployments(token).then(next => {if (active) setDeployments(next);}).catch(() => undefined);}
+        opened = true;
+      },
+      onMessage: raw => {
+        let event: {type?: string; event?: string; payload?: {deployment?: SpecDeploymentSummary; deleted?: boolean; deploymentId?: number}};
+        try {event = JSON.parse(raw);} catch {return;}
+        if (!active || event.type !== 'event') return;
+        if (event.event === 'strategy_spec.catalog') {void readCatalog();
+          if (event.payload?.deleted && event.payload.deploymentId) setDeployments(current => current.filter(item => item.deploymentId !== event.payload?.deploymentId));
+          return;}
+        if (event.event !== 'strategy_spec.runtime') return;
+        const updated = mapSpecDeploymentSummary(event.payload?.deployment);
+        if (!updated) return;
+        setDeployments(current => current.some(item => item.deploymentId === updated.deploymentId)
+          ? current.map(item => item.deploymentId === updated.deploymentId ? updated : item) : [...current, updated]);
+      }
+    });
+    return () => {active = false; subscription.send({action: 'unsubscribe', topics}); subscription.dispose();};
+  }, [token, reportSpecError]);
+
+  useEffect(() => {
     if (!feedback) {
       return;
     }
@@ -491,6 +514,7 @@ function SpecRuntimePage() {
     const deploymentId = Number(searchParams.get('deploymentId'));
     if (Number.isFinite(deploymentId) && deploymentId > 0) {
       setSelectedDeploymentId(deploymentId);
+      setDetailsOpen(true);
       const target = deployments.find((item) => item.deploymentId === deploymentId);
       if (target) {
         setSelectedPackageId(target.packageId);
@@ -687,22 +711,13 @@ function SpecRuntimePage() {
     () => updateItems.find((item) => item.hasUpdate) ?? null,
     [updateItems]
   );
-  const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
-  const [strategyType, setStrategyType] = useState<'all'|'studio'|'ordinary'|'screener'>('all');
-  const strategyCategory = (item: SpecPackageSummary) => item.usage==='SCREENER'?'screener':item.sourceType==='local_user'?'ordinary':'studio';
-  const filteredPackages = useMemo(
-    () => packages.filter(item => strategyType==='all'||strategyCategory(item)===strategyType),
-    [packages, strategyType]
-  );
-  const visiblePackages = useMemo(() => filteredPackages.slice(0, visibleLocalSpecCount), [filteredPackages,visibleLocalSpecCount]);
   useEffect(()=>{
-    if(!filteredPackages.some(item=>item.id===selectedPackageId))setSelectedPackageId(filteredPackages[0]?.id??null);
-  },[filteredPackages,selectedPackageId]);
+    if(!packages.some(item=>item.id===selectedPackageId))setSelectedPackageId(packages[0]?.id??null);
+  },[packages,selectedPackageId]);
   const visibleCloudWorkflows = useMemo(
     () => cloudWorkflows.slice(0, visibleCloudSpecCount),
     [cloudWorkflows, visibleCloudSpecCount]
   );
-  const localSpecsHasMore = visibleLocalSpecCount < filteredPackages.length;
   const cloudSpecsHasMore = visibleCloudSpecCount < cloudWorkflows.length;
 
   const handleSpecListScroll = useCallback((
@@ -806,7 +821,7 @@ function SpecRuntimePage() {
       setUpdateFeedbackKind('success');
       setUpdateFeedback(l(`Update complete. Imported ${response.version.versionLabel}.`, `更新成功，已导入 ${response.version.versionLabel}。`));
       setImportResult(response.importResult);
-      await refreshOverview(token, { includePerformance: false });
+      await refreshOverview(token);
       if (selectedDeploymentId != null) {
         const refreshedDeployment = await fetchSpecDeployment(token, selectedDeploymentId);
         setDeploymentDetail(refreshedDeployment);
@@ -814,9 +829,6 @@ function SpecRuntimePage() {
           item.deploymentId === refreshedDeployment.deploymentId ? refreshedDeployment : item
         )));
       }
-      void refreshPerformanceSummary(token).catch((nextError) => {
-        setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
-      });
       void fetchSpecPackageDetail(token, selectedPackageId)
         .then(setPackageDetail)
         .catch((nextError) => {
@@ -1239,7 +1251,7 @@ function SpecRuntimePage() {
       setDeployments((current) => current.map((item) => (
         item.deploymentId === updated.deploymentId ? updated : item
       )));
-      await refreshOverview(token, { includePerformance: false });
+      await refreshOverview(token);
       void fetchSpecRiskEESummary(token, updated.deploymentId)
         .then((runtimeRules) => {
           setRiskEESummary(runtimeRules);
@@ -1248,9 +1260,6 @@ function SpecRuntimePage() {
         .catch((nextError) => {
           setError(nextError instanceof Error ? nextError.message : l('Failed to refresh Risk/EE summary', '刷新 Risk/EE 摘要失败'));
         });
-      void refreshPerformanceSummary(token).catch((nextError) => {
-        setError(nextError instanceof Error ? nextError.message : l('Failed to refresh SPEC Runtime performance', '刷新 SPEC Runtime performance 失败'));
-      });
     } catch (nextError) {
       const message = formatLocalSpecRequestError(nextError, l('Failed to update deployment', '更新 deployment 失败'));
       dispatch(addToast({
@@ -1298,7 +1307,7 @@ function SpecRuntimePage() {
       const response = await applySpecRiskEEEditable(token, deploymentDetail.deploymentId, {
         kind: riskEEEditorKind,
         editable: riskEEEditorDraft,
-        note: `Updated ${riskEEEditorKind.toUpperCase()} from /spec-runtime`
+        note: `Updated ${riskEEEditorKind.toUpperCase()} from /strategies`
       });
       setDeploymentDetail(response.deployment);
       setRiskEESummary(response.summary);
@@ -1318,7 +1327,7 @@ function SpecRuntimePage() {
   }
 
   if (loading && packages.length === 0 && deployments.length === 0) {
-    return <LoadingIndicator message={l('Loading SPEC Runtime...', '正在加载 SPEC Runtime...')} />;
+    return <LoadingIndicator message={l('Loading strategies…', '正在加载策略…')} />;
   }
 
   if (error && packages.length === 0 && deployments.length === 0) {
@@ -1329,198 +1338,32 @@ function SpecRuntimePage() {
     <div className={`${pageStyles.page} ${styles.runtimeRoot}`}>
       <PageHeader
         title={l("Strategy Management", "策略管理")}
-        description={l("Manage local packages, deployments and runtime settings.", "管理本地策略包、部署与运行设置。") }
+        description={l("Manage strategy definitions, Screener bindings and running instances.", "统一管理策略定义、Screener 绑定与运行实例。") }
+        actions={[{label: l("Import from Studio", "导入 Studio 策略"), variant: "outline", onClick: () => {setSidebarMode("cloud"); setStudioImportOpen(true);}},
+          {label: l("Copilot generation", "Copilot 生成"), variant: "primary", onClick: () => setCopilotOpen(true)}]}
       />
 
-      <div className={styles.page}>
-        <section className={styles.panel}>
-          <div className={styles.statsRow}>
-            <div className={styles.statItem}>
-              <div className={styles.statLabel}>{l('Strategy definitions','策略定义')}</div>
-              <div className={styles.statValue}>{runtimeSummary?.packageCount ?? packages.length}</div>
-            </div>
-            <div className={styles.statItem}>
-              <div className={styles.statLabel}>{l('Instances','策略实例')}</div>
-              <div className={styles.statValue}>{runtimeSummary?.deploymentCount ?? deployments.length}</div>
-            </div>
-            <div className={styles.statItem}>
-              <div className={styles.statLabel}>{l('Active','运行中')}</div>
-              <div className={styles.statValue}>{activeDeploymentCount}</div>
-            </div>
-          </div>
-        </section>
+      <StrategyManagementOverview packages={packages} deployments={deployments}
+        onDetails={(item, deployment) => {
+          setSelectedPackageId(item.id); setSelectedDeploymentId(deployment?.deploymentId ?? deployments.find(instance => instance.packageId === item.id)?.deploymentId ?? null);
+          setUpdateItems([]); setDetailsOpen(true);
+        }}
+        onGenerate={() => setCopilotOpen(true)}
+        onImport={() => { setSidebarMode('cloud'); setStudioImportOpen(true); }}
+        onBind={setBindingPackage}/>
+      <Modal open={detailsOpen} onClose={() => setDetailsOpen(false)}
+        title={selectedPackage?.name ?? l('Strategy details', '策略详情')} size="xl">
+        {packageDetail && packageDetail.package.id === selectedPackageId ? <div className={styles.main}>
 
-        <div className={styles.layout}>
-          <aside className={styles.sidebar}>
-            <section className={`${styles.panel} ${styles.panelTight} ${styles.specListPanel}`}>
-              <div className={styles.segmentedBar}>
-                <button
-                  type="button"
-                  className={`${styles.segmentedButton} ${sidebarMode === 'local' ? styles.segmentedButtonActive : ''}`}
-                  onClick={() => setSidebarMode('local')}
-                >
-                  {l('Local strategies', '本地策略')}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.segmentedButton} ${sidebarMode === 'cloud' ? styles.segmentedButtonActive : ''}`}
-                  onClick={() => setSidebarMode('cloud')}
-                >
-                  {l('Import from Studio', 'Studio 导入')}
-                </button>
-              </div>
-
-              {sidebarMode === 'local' ? (
-                <>
-                  <div className={styles.sectionHeader}>
-                    <div>
-                      <h2 className={styles.sectionTitle}>{l('Strategy definitions', '策略定义')}</h2>
-                      <p className={styles.sectionHint}>{l('Select a package to view its name, description, current version, and details.', '显示名称、描述和当前版本，先选中再看右侧详情。')}</p>
-                    </div>
-                    <button type="button" className={styles.iconActionButton} onClick={() => openMutationModal('create')} aria-label="New SPEC">
-                      +
-                    </button>
-                  </div>
-                  <div className={styles.toolbar} role="tablist" aria-label={l('Strategy types','策略类型')}>
-                    {([['all',l('All','全部')],['studio',l('Studio imported','Studio 导入')],['ordinary',l('Local general','本地普通')],['screener',l('Screener dedicated','Screener 专用')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={strategyType===key} className={strategyType===key?styles.primaryButton:styles.secondaryButton} onClick={()=>setStrategyType(key)}>{label}</button>)}
-                  </div>
-                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'local')}>
-                    {visiblePackages.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`${styles.listButton} ${item.id === selectedPackageId ? styles.listButtonActive : ''}`}
-                        onClick={() => {
-                          setSelectedPackageId(item.id);
-                          setUpdateItems([]);
-                          setFeedback(null);
-                          setUpdateFeedback(null);
-                        }}
-                      >
-                        <span className={styles.listTitle}>{item.name}</span>
-                        <span className={styles.listDescription}>{item.description || l('No description provided', '未提供描述')}</span>
-                        <span className={styles.listMeta}>
-                          {item.packageType === 'ML_STRATEGY_PACKAGE' ? 'ML Strategy · ' : ''}
-                          {l('Version', '版本')} {formatObjectVersion(item.latestVersionNo)}
-                        </span>
-                      </button>
-                    ))}
-                    {filteredPackages.length === 0 ? (
-                      <div className={styles.cloudAuthNotice}>
-                        <div>
-                          {l(
-                            'No strategies match this category. Browse Studio strategies or create a local strategy with Copilot.',
-                            '该分类下暂无策略。可以浏览 Studio 策略，或通过 Copilot 创建本地策略。',
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() => setSidebarMode('cloud')}
-                        >
-                          {l('Browse Studio strategies', '浏览 Studio 策略')}
-                        </button>
-                      </div>
-                    ) : null}
-                    {localSpecsHasMore ? (
-                      <div className={styles.listPagerHint}>{l(`Showing ${visiblePackages.length} / ${packages.length}. Scroll to load more.`, `已显示 ${visiblePackages.length} / ${packages.length}，滚动到底加载下一页。`)}</div>
-                    ) : packages.length > SPEC_LIST_PAGE_SIZE ? (
-                      <div className={styles.listPagerHint}>{l(`Showing all ${packages.length}.`, `已显示全部 ${packages.length} 条。`)}</div>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className={styles.sectionHeader}>
-                    <div>
-                      <h2 className={styles.sectionTitle}>{l('Import from Studio', 'Studio 导入')}</h2>
-                      <p className={styles.sectionHint}>{l('Import directly from Cloud Studio into the local SPEC library.', '从云端studio直接导入到本地 SPEC 库。')}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.secondaryButton}
-                      onClick={() => {
-                        setCloudWorkflowsLoaded(false);
-                        if (token) {
-                          void refreshCloudWorkflows(token).catch((nextError) => {
-                            handleCloudWorkflowLoadError(nextError, l('Failed to refresh cloud workflows', '刷新云端 workflows 失败'));
-                          });
-                        }
-                      }}
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'cloud')}>
-                    {cloudWorkflowsError ? (
-                      <div className={styles.cloudAuthNotice}>
-                        <div>{cloudWorkflowsError}</div>
-                        {cloudLoginRequired ? (
-                          <button
-                            type="button"
-                            className={styles.secondaryButton}
-                            onClick={handleOpenCloudLogin}
-                          >
-                            {l('Sign In to Cloud Platform', '登录云平台')}
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {visibleCloudWorkflows.map((item) => (
-                      <div key={item.workflowId} className={styles.cloudCard}>
-                        <div className={styles.cloudCardBody}>
-                          <div className={styles.cloudTitleRow}>
-                            <span className={styles.listTitle}>{item.name}</span>
-                            <span className={styles.statusPill} data-status={item.status??'draft'}>{item.status ?? 'draft'}</span>
-                          </div>
-                          {item.description ? <div className={styles.listDescription}>{item.description}</div> : null}
-                          <div className={styles.listMeta}>
-                            {item.boundStrategyName ?? item.boundStrategyId
-                              ? `${item.boundStrategyName ?? item.boundStrategyId} · ${formatDateTime(item.updatedAt)}`
-                              : formatDateTime(item.updatedAt)}
-                          </div>
-                          {item.adapterCompatibility?.requiresSymbolChange ? (
-                            <div className={styles.listMeta}>
-                              {l(
-                                `The current adapter ${item.adapterCompatibility.adapterId} does not support all declared workflow asset classes (${item.adapterCompatibility.requestedAssetClasses.join(', ')}). Review symbols before deployment.`,
-                                `当前交易接口 ${item.adapterCompatibility.adapterId} 不支持该 workflow 声明的全部交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、')}），部署前需检查 symbol。`,
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          className={styles.primaryButton}
-                          onClick={() => void handleImportCloudWorkflow(item)}
-                          disabled={busyAction === `import-cloud-${item.workflowId}`}
-                        >
-                          Import
-                        </button>
-                      </div>
-                    ))}
-                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>{l('No cloud workflows are available to import.', '当前没有可导入的云端 workflows。')}</div> : null}
-                    {!cloudWorkflowsError && cloudSpecsHasMore ? (
-                      <div className={styles.listPagerHint}>{l(`Showing ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}. Scroll to load more.`, `已显示 ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}，滚动到底加载下一页。`)}</div>
-                    ) : !cloudWorkflowsError && cloudWorkflows.length > SPEC_LIST_PAGE_SIZE ? (
-                      <div className={styles.listPagerHint}>{l(`Showing all ${cloudWorkflows.length}.`, `已显示全部 ${cloudWorkflows.length} 条。`)}</div>
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </section>
-
-          </aside>
-
-          <main className={styles.main}>
             <section className={styles.panel}>
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>{l('Strategy details', '策略详情')}</h2>
-                  <p className={styles.sectionHint}>{l('The right pane shows the selected SPEC. Use dialogs to edit it or create deployments.', '右侧只展示当前选中的 SPEC 信息；编辑和创建 deployment 统一走弹窗。')}</p>
+                  <p className={styles.sectionHint}>{l('Review rules, versions and capabilities before configuring a run.', '查看规则、版本和运行能力，再配置运行。')}</p>
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
-                    {packageDetail?.package.usage==='SCREENER' ? <><Link className={styles.primaryButton} to="/screeners">{l('Manage Screener bindings','管理 Screener 绑定')}</Link><Link className={styles.secondaryButton} to="/reports">{l('Combination backtests','交易组合回测')}</Link></> : packageDetail?.package.latestVersionId ? (
+                    {packageDetail?.package.usage==='SCREENER' ? <><button type="button" className={styles.primaryButton} onClick={() => selectedPackage && setBindingPackage(selectedPackage)}>{l('Manage Screener bindings','管理 Screener 绑定')}</button><Link className={styles.secondaryButton} to="/reports">{l('Combination backtests','交易组合回测')}</Link></> : packageDetail?.package.latestVersionId ? (
                       <button
                         type="button"
                         className={`${styles.primaryButton} ${packageDeployments.length > 0 ? styles.createDeploymentButtonExisting : ''}`}
@@ -1570,6 +1413,7 @@ function SpecRuntimePage() {
                     </div>
                   </div>
 
+                  {packageDetail.screenerStrategy && <ScreenerStrategyRules contract={packageDetail.screenerStrategy}/>}
                   {packageDetail.agentStrategy ? (
                     <div className={localLlmProvider?.configured ? styles.feedbackSuccess : styles.feedbackError}>
                       {localLlmProvider?.configured
@@ -1842,9 +1686,99 @@ function SpecRuntimePage() {
                 <div className={styles.empty}>{l('Select a local SPEC on the left to view deployments.', '先从左侧选择一个本地 SPEC，再查看 deployment。')}</div>
               )}
             </section>
-          </main>
-        </div>
-      </div>
+
+        </div> : <LoadingIndicator message={l('Loading strategy details…', '正在读取策略详情…')}/>}
+      </Modal>
+      <Modal open={studioImportOpen} onClose={() => { setStudioImportOpen(false); setSidebarMode('local'); }}
+        title={l('Import strategies', '导入策略')} size="xl">
+                  <div className={styles.sectionHeader}>
+                    <div>
+                      <h2 className={styles.sectionTitle}>{l('Import from Studio', 'Studio 导入')}</h2>
+                      <p className={styles.sectionHint}>{l('Import directly from Cloud Studio into the local SPEC library.', '从云端studio直接导入到本地 SPEC 库。')}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => {
+                        setCloudWorkflowsLoaded(false);
+                        if (token) {
+                          void refreshCloudWorkflows(token).catch((nextError) => {
+                            handleCloudWorkflowLoadError(nextError, l('Failed to refresh cloud workflows', '刷新云端 workflows 失败'));
+                          });
+                        }
+                      }}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'cloud')}>
+                    {cloudWorkflowsError ? (
+                      <div className={styles.cloudAuthNotice}>
+                        <div>{cloudWorkflowsError}</div>
+                        {cloudLoginRequired ? (
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            onClick={handleOpenCloudLogin}
+                          >
+                            {l('Sign In to Cloud Platform', '登录云平台')}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {visibleCloudWorkflows.map((item) => (
+                      <div key={item.workflowId} className={styles.cloudCard}>
+                        <div className={styles.cloudCardBody}>
+                          <div className={styles.cloudTitleRow}>
+                            <span className={styles.listTitle}>{item.name}</span>
+                            <span className={styles.statusPill} data-status={item.status??'draft'}>{item.status ?? 'draft'}</span>
+                          </div>
+                          {item.description ? <div className={styles.listDescription}>{item.description}</div> : null}
+                          <div className={styles.listMeta}>
+                            {item.boundStrategyName ?? item.boundStrategyId
+                              ? `${item.boundStrategyName ?? item.boundStrategyId} · ${formatDateTime(item.updatedAt)}`
+                              : formatDateTime(item.updatedAt)}
+                          </div>
+                          {item.adapterCompatibility?.requiresSymbolChange ? (
+                            <div className={styles.listMeta}>
+                              {l(
+                                `The current adapter ${item.adapterCompatibility.adapterId} does not support all declared workflow asset classes (${item.adapterCompatibility.requestedAssetClasses.join(', ')}). Review symbols before deployment.`,
+                                `当前交易接口 ${item.adapterCompatibility.adapterId} 不支持该 workflow 声明的全部交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、')}），部署前需检查 symbol。`,
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.primaryButton}
+                          onClick={() => void handleImportCloudWorkflow(item)}
+                          disabled={busyAction === `import-cloud-${item.workflowId}`}
+                        >
+                          Import
+                        </button>
+                      </div>
+                    ))}
+                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>{l('No cloud workflows are available to import.', '当前没有可导入的云端 workflows。')}</div> : null}
+                    {!cloudWorkflowsError && cloudSpecsHasMore ? (
+                      <div className={styles.listPagerHint}>{l(`Showing ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}. Scroll to load more.`, `已显示 ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}，滚动到底加载下一页。`)}</div>
+                    ) : !cloudWorkflowsError && cloudWorkflows.length > SPEC_LIST_PAGE_SIZE ? (
+                      <div className={styles.listPagerHint}>{l(`Showing all ${cloudWorkflows.length}.`, `已显示全部 ${cloudWorkflows.length} 条。`)}</div>
+                    ) : null}
+                  </div>
+
+        <details className={styles.subPanel}><summary>{l('Import a local bundle / advanced creation', '导入本地策略包 / 高级创建')}</summary>
+          <p className={styles.sectionHint}>{l('These actions validate a local package. Saving does not create or start a running instance.', '这些操作会校验本地策略包。保存不会创建或启动运行实例。')}</p>
+          <div className={styles.toolbar}>
+            <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('import')}>{l('Import strategy bundle', '导入策略包')}</button>
+            <button type="button" className={styles.secondaryButton} onClick={() => openMutationModal('create')}>{l('Create from SPEC', '从 SPEC 创建')}</button>
+          </div>
+        </details>
+      </Modal>
+      <Modal open={copilotOpen} onClose={() => setCopilotOpen(false)} title={l('Copilot · Generate strategy', 'Copilot · 生成策略')} size="xl">
+        {copilotOpen && (copilotAvailable ? <CopilotConversation scope={{page: 'strategy-management'}} embedded/>
+          : <p>{l('Copilot is unavailable. Check the configured AI service in settings.', 'Copilot 暂不可用，请在设置中检查已配置的 AI 服务。')}</p>)}
+      </Modal>
+      {bindingPackage && token && <StrategyScreenerBindingModal token={token} strategy={bindingPackage} onClose={() => setBindingPackage(null)}/>}
 
       <Modal open={baselineEditorOpen} onClose={() => setBaselineEditorOpen(false)} title={l('Runtime baseline', '运行基线')} subtitle={l('Changes are saved only when you choose Save Baseline.', '仅在点击保存运行基线后提交修改。')} size="lg">
                           <div className={styles.stack}>
@@ -2192,4 +2126,4 @@ function SpecRuntimePage() {
   );
 }
 
-export default SpecRuntimePage;
+export default StrategyManagementPage;

@@ -1,3 +1,5 @@
+import ScreenerStrategyRules from '@pages/components/ScreenerStrategyRules';
+import type {ScreenerStrategyContract} from '@services/specApi';
 import {useEffect,useId,useRef,useState} from 'react';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
@@ -72,8 +74,9 @@ export default function CandidateDialog({identity,ownerKey,onClose,authorized,ca
         <div className={buttons.formGrid}><label className={buttons.field}>{t('copilot.version')}<select value={candidate.version} disabled={loading||Boolean(pending)} onChange={event=>{setLoading(true);void read(Number(event.target.value)).catch(()=>setError('COPILOT_UNAVAILABLE')).finally(()=>setLoading(false));}}>{candidate.versions.map(item=><option key={item.version} value={item.version}>v{item.version} · {t(`copilot.states.${item.state}`,{defaultValue:item.state})}</option>)}</select></label></div>
         <p className={styles.notice}>{t('copilot.candidateHint')} {t('copilot.currentVersion',{version:candidate.currentVersion})}</p>
         <details><summary>{t('copilot.validation')}</summary><pre className={styles.preview}>{JSON.stringify(candidate.validationIssues||candidate.attempts,null,2)}</pre><pre className={styles.preview}>{JSON.stringify(candidate.diff||[],null,2)}</pre></details>
-        <label htmlFor={id}>{t('copilot.workflowJson')}</label><textarea id={id} className={styles.goal} value={draft} disabled={!authorized||loading||Boolean(pending)} onChange={event=>{setDraft(event.target.value);candidateDrafts.set(key,{version:candidate.version,text:event.target.value});}} aria-describedby={id+'-help'} maxLength={240000}/>
-        <small id={id+'-help'} className={styles.notice}>{t('copilot.editHint')}</small>
+        {candidate.workflow.schemaVersion === 'ati-screener-strategy.v1' && Boolean(candidate.workflow.parameters) && Boolean(candidate.workflow.risk) && <ScreenerStrategyRules contract={candidate.workflow as unknown as ScreenerStrategyContract}/>}
+        <details><summary>{t('copilot.workflowJson')}</summary><label htmlFor={id}>{t('copilot.workflowJson')}</label><textarea id={id} className={styles.goal} value={draft} disabled={!authorized||loading||Boolean(pending)} onChange={event=>{setDraft(event.target.value);candidateDrafts.set(key,{version:candidate.version,text:event.target.value});}} aria-describedby={id+'-help'} maxLength={240000}/>
+        <small id={id+'-help'} className={styles.notice}>{t('copilot.editHint')}</small></details>
         <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={loading||pending?.sending} onClick={()=>{setLoading(true);void read().catch(()=>setError('COPILOT_UNAVAILABLE')).finally(()=>setLoading(false));}}>{t('copilot.reloadCandidate')}</button><button type="button" className={buttons.primaryButton} disabled={!authorized||loading||Boolean(pending)||candidate.version!==candidate.currentVersion} onClick={()=>void act('edit')}>{t('copilot.saveVersion')}</button>
           <button type="button" className={buttons.secondaryButton} onClick={download}>{t('copilot.download')}</button>
           <button type="button" className={buttons.secondaryButton} disabled={!authorized||!canAdopt||!candidate.adoptionEligible||loading||Boolean(pending)} onClick={event=>{event.currentTarget.focus();setConfirm(true);}}>{t('copilot.adopt')}</button></div>

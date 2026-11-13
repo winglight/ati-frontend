@@ -254,6 +254,8 @@ interface SpecStrategiesPanelProps {
   compact?: boolean;
   focused?: boolean;
   table?: boolean;
+  packageIds?: number[];
+  onManage?: () => void;
   selectedId?: number;
   detailRequest?: number;
   detailTab?: StrategyDetailTarget;
@@ -264,7 +266,7 @@ interface SpecStrategiesPanelProps {
 const noPositions: PositionItem[] = [];
 const noExitTargets: Record<string, ExitOverlayTarget> = {};
 
-function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTargets, compact = false, focused = false, table = false, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
+function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTargets, compact = false, focused = false, table = false, packageIds, onManage, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
   useWorkbenchLocale();
   const [initialDetailTab, setInitialDetailTab] = useState<StrategyDetailTarget>('overview');
   const { t } = useTranslation();
@@ -466,7 +468,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
   }, [refresh, scopeKey, getToken]);
 
   const specStrategies = useMemo<SpecStrategyCardView[]>(() => {
-    return deployments.map((deployment) => {
+    return deployments.filter(deployment => !packageIds || packageIds.includes(deployment.packageId)).map((deployment) => {
       const displayName =
         deployment.packageName?.trim() || deployment.packageKey || `SPEC #${deployment.deploymentId}`;
       const symbol = strategyCardSymbol(deployment) === '—'
@@ -496,7 +498,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
         packageSummary: null
       };
     });
-  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId, positions, exitTargets, metricsError]);
+  }, [dailyMetricsByDeploymentId, deployments, runtimeLogGroupsByDeploymentId, positions, exitTargets, metricsError, packageIds]);
 
   const strategyStats = useMemo(() => {
     const stats = new Map<number, SpecDailyMetrics>();
@@ -650,9 +652,9 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
               <option value="all">{t('spec_panel.filters.all')} ({specStrategies.length})</option>
               <option value="stopped">{wt('已停止')}</option><option value="attention">{wt('需关注')}</option>
             </select>
-            <button type="button" aria-label={wt('策略库')} onClick={() => navigate('/spec-runtime')}><WorkspaceIcon name="strategies"/></button>
+            <button type="button" aria-label={wt('策略库')} onClick={onManage ?? (() => navigate('/strategies'))}><WorkspaceIcon name="strategies"/></button>
             <button type="button" aria-label={t('settings.refresh')} onClick={() => void refresh().catch(reason => setError(String(reason)))}><WorkspaceIcon name="refresh"/></button>
-            <button type="button" aria-label={wt('创建策略')} onClick={() => navigate('/spec-runtime')}><WorkspaceIcon name="plus"/></button>
+            <button type="button" aria-label={wt('创建策略')} onClick={onManage ?? (() => navigate('/strategies'))}><WorkspaceIcon name="plus"/></button>
           </div> : <div className={styles.headerControls}>
             <div className={styles.filterGroup}>
               <div className={styles.tagGroup}>
@@ -676,9 +678,9 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
               <button type="button" className={styles.actionButton} onClick={() => navigate('/exit-engine')}>
                 EE
               </button>
-              <button type="button" className={styles.actionButton} onClick={() => navigate('/spec-runtime')}>
+              {!onManage && <button type="button" className={styles.actionButton} onClick={() => navigate('/strategies')}>
                 {t('spec_panel.actions.specs')}
-              </button>
+              </button>}
               <button
                 type="button"
                 className={styles.actionButton}
@@ -694,7 +696,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
           </div>
         }
       >
-        {compact?<nav className={styles.compactLinks} aria-label={wt('策略管理')}><button type="button" onClick={()=>navigate('/exit-engine')}>EE</button><button type="button" onClick={()=>navigate('/spec-runtime')}>Specs</button><button type="button" onClick={()=>navigate('/reports')}>Reports</button><button type="button" onClick={()=>setPerformanceOpen(true)}>Performance</button></nav>:null}
+        {compact?<nav className={styles.compactLinks} aria-label={wt('策略管理')}><button type="button" onClick={()=>navigate('/exit-engine')}>EE</button><button type="button" onClick={()=>navigate('/strategies')}>{wt('策略管理')}</button><button type="button" onClick={()=>navigate('/reports')}>Reports</button><button type="button" onClick={()=>setPerformanceOpen(true)}>Performance</button></nav>:null}
         {!compact?<input type="search" className={styles.search} aria-label={wt("搜索策略名称或品种")} placeholder={wt("搜索名称 / 品种")} value={search} onChange={(event) => setSearch(event.target.value)} />:null}
         {compact?<div className={styles.compactFilters}>{([{key:'all',label:t('spec_panel.filters.all')},{key:'running',label:t('spec_panel.filters.running')},{key:'attention',label:wt('需关注')},{key:'stopped',label:wt('已停止')}] as const).map(item=><button key={item.key} type="button" aria-pressed={statusScope===item.key} onClick={()=>setStatusScope(item.key)}>{item.label}</button>)}</div>:null}
         {focused && focusedStrategy ? <div className={styles.focusSwitcher}>

@@ -50,11 +50,10 @@ function AppShell({ children }: AppShellProps) {
   const consentStatus = useAppSelector((state) => state.auth.consentStatus);
   const canUseBusiness = isAuthenticated && (allowAnonymous || consentStatus === 'accepted');
   const screenersVisible = useAppSelector(state => state.license.snapshot?.features?.screeners?.visible === true);
-  const isSpecRuntime = location.pathname === '/spec-runtime';
+  const isStrategyManagement = location.pathname === '/strategies';
   const isMobile = ['/mobile','/m/copilot','/m/ai-settings'].includes(location.pathname.replace(/\/+$/, ''));
-  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings']];
-  const navigationGroup = location.pathname === '/spec-runtime' ? '/strategies'
-    : ['/risk-rules', '/exit-engine'].includes(location.pathname) ? '/settings' : null;
+  const navigation = [['/', wt('工作台'), 'desk'], ['/strategies', wt('策略管理'), 'strategies'], ['/orders', wt('交易'), 'orders'], ['/screeners', 'Screener', 'screeners'], ['/pnl-calendar', wt('复盘'), 'calendar'], ['/reports', wt('报表'), 'reports'], ['/audit', wt('审计'), 'risk'], ['/settings', wt('设置'), 'settings']];
+  const navigationGroup = ['/risk-rules', '/exit-engine'].includes(location.pathname) ? '/settings' : null;
   const notificationsRealtimeRef = useRef<NotificationsRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -156,7 +155,7 @@ function AppShell({ children }: AppShellProps) {
       /> : null}
       {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
       {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
-      <main className={`${styles.main} ${isSpecRuntime ? styles.specRuntimeMain : ''}`}>
+      <main className={`${styles.main} ${isStrategyManagement ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
       </main>
       <div className={styles.modalLayer}>

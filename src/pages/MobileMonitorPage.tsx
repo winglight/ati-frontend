@@ -1221,7 +1221,7 @@ function MobileMonitorPage() {
                 <button type="button" onClick={() => navigate('/risk-rules')}><WorkspaceIcon name="risk"/><strong>{l('Risk rules','风控规则')}</strong><small>{l('Protection & limits','保护与限额')}</small></button>
                 <button type="button" onClick={() => navigate('/exit-engine')}><WorkspaceIcon name="activity"/><strong>{wt('退出引擎')}</strong><small>{l('Stop loss / take profit','止损 / 止盈')}</small></button>
                 {screenersVisible ? <button type="button" onClick={() => {setStrategyWorkspace('screeners');setActiveModule('strategies');}}><WorkspaceIcon name="filter"/><strong>Screener</strong><small>{l('Market screening','市场筛选')}</small></button> : null}
-                <button type="button" onClick={() => navigate('/spec-runtime')}><WorkspaceIcon name="strategies"/><strong>{wt('策略库')}</strong><small>{l('Import / create','导入 / 创建')}</small></button>
+                <button type="button" onClick={() => navigate('/strategies')}><WorkspaceIcon name="strategies"/><strong>{wt('策略管理')}</strong><small>{l('Import / create','导入 / 创建')}</small></button>
                 <button type="button" onClick={() => openTool('logs')}><WorkspaceIcon name="orders"/><strong>{wt('系统日志')}</strong><small>{l('Query / export','查询 / 导出')}</small></button>
               </> : <>
                 <button type="button" onClick={() => openTool('accounts')}><WorkspaceIcon name="account"/><strong>{wt('账户管理')}</strong><small>{brokerLabel}</small></button>

@@ -4,6 +4,10 @@
   gap: 20px;
 }
 
+.bindingFields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+@media (max-width: 900px) { .bindingFields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .bindingFields { grid-template-columns: minmax(0, 1fr); } }
+
 .layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
@@ -376,7 +380,7 @@
 
 .fieldRow {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -1181,3 +1185,12 @@
 /* Share the workspace accent and compact read-only facts; statuses keep semantic tones. */
 .statsRow{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}.statItem{min-height:52px;border-bottom:0;padding:0 18px}.statItem:last-child{border-right:0}.statItem::after{display:none}.statusPill{background:var(--color-primary-soft);color:var(--color-primary);font-size:10px;font-weight:500;border-radius:4px;padding:2px 6px}.statusPill[data-status=error],.statusPill[data-status=failed]{color:var(--color-negative);background:#fceef0}.statusPill[data-status=running],.statusPill[data-status=published]{color:var(--color-positive);background:#eaf6f0}.statusPill[data-status=stopped],.statusPill[data-status=draft]{color:var(--color-text-secondary);background:#f0f2f5}.detailGrid{grid-template-columns:1fr}.detailColumn>.metaList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.metaRow{border-bottom:1px solid var(--color-border-subtle)}.input:focus,.select:focus,.textarea:focus,.modalTextarea:focus{border-color:var(--color-primary);box-shadow:0 0 0 2px var(--color-primary-soft)}
 @media(max-width:760px){.detailColumn>.metaList{grid-template-columns:1fr}.statItem{padding-inline:10px}}
+
+.ruleFields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.ruleFields dt { color: var(--color-text-secondary); font-size: .85rem; }
+.ruleFields dd { margin: 4px 0 0; font-weight: 600; }
+@media (max-width: 900px) { .ruleFields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .ruleFields { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 900px) { .fieldRow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .fieldRow { grid-template-columns: minmax(0, 1fr); } }

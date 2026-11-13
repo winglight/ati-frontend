@@ -137,7 +137,7 @@
   "选择经纪商与账户": "Choose a broker and account",
   "在账户栏确认当前环境、连接状态与资金；账户设置不会启动策略。": "Check the environment, connection and balances in the account bar. Account settings do not start strategies.",
   "导入策略与部署": "Import strategies and deploy",
-  "在 SPEC 管理中导入策略包，检查版本与配置，单独创建部署。": "Import a package in SPEC Management, review its version and settings, then create a deployment separately.",
+  "在策略管理中导入策略包，检查版本与配置，单独创建部署。": "Import a package in Strategy Management, review its version and settings, then create a deployment separately.",
   "检查风控与退出保护": "Review risk and exit protection",
   "确认账户阈值、资产模板和策略风险设置，再按需启动部署。": "Review account thresholds, asset templates and strategy risk settings before starting a deployment.",
   "跟踪执行与复盘": "Monitor execution and review results",

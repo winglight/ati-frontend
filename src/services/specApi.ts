@@ -60,6 +60,17 @@ export interface SpecStrategyMetadata {
   generatedAt?: string | null;
 }
 
+export interface ScreenerStrategyContract {
+  schemaVersion: 'ati-screener-strategy.v1';
+  name: string; description: string; usage: 'SCREENER';
+  pattern: 'ORB15' | 'VWAP_FIRST_PULLBACK' | 'CONSOLIDATION_BREAKOUT';
+  timeframe: '5m'; timezone: 'America/New_York'; semantics: string;
+  parameters: {entryStart: string; entryEnd: string; stopAtrBuffer: number | string; targetR: number | string;
+    riseAtr?: number | string; consolidationAtr?: number | string; breakoutVolumeMultiple?: number | string; flattenMinutesBeforeClose: number};
+  risk: {perTradeLoss: number | string; maxNotional: number | string; maxPositions: number; dailyEntries: number;
+    cooldownSeconds: number; lossCountStop: number; accountDailyLoss: number | string; maxStopAtr: number | string; maxChaseAtr: number | string};
+}
+
 export interface SpecStrategyDocument {
   apiVersion: string;
   kind: 'StrategySpec';
@@ -75,6 +86,7 @@ export interface SpecStrategyDocument {
   simulationSpec?: Record<string, unknown>;
   executionWiringSpec?: Record<string, unknown>;
   specHash?: string | null;
+  screenerStrategySpec?: ScreenerStrategyContract | null;
 }
 
 export interface SpecBundle {
@@ -128,6 +140,7 @@ export interface SpecPackageDetailResponse {
   package: SpecPackageSummary;
   agentStrategy: boolean;
   agentProviderRequired: boolean;
+  screenerStrategy?: ScreenerStrategyContract | null;
 }
 
 export interface SpecUpdateCheckItem {

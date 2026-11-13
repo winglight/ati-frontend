@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from '@components/modals/Modal';
 import { useTranslation } from '@i18n';
-import { reportRequest, type Combination } from './reportsApi';
+import { reportRequest, type Combination, type Metrics } from './reportsApi';
 import { money } from './AccountReport';
 import styles from './Reports.module.css';
 
 interface ComparisonResult {
   comparable: boolean; differences: string[]; commonDates: string[];
   excludedDates: Array<{date: string; reason: string}>;
-  items: Array<{comboId: string; strategyName: string; versionLabel: string;
+  items: Array<Metrics & {comboId: string; strategyName: string; versionLabel: string;
     completeDays: number; availableCompleteDays: number; netRealizedPnl: string | null;
     dailyRealizedMaxDrawdown: string | null; tradeCount: number; profitableDays: number; losingDays: number}>;
 }
@@ -53,9 +53,15 @@ export default function CombinationComparison({token, items}: {token: string; it
         <p>{l('commonDays',{count:result.commonDates.length})} · {result.commonDates[0]??'—'} — {result.commonDates[result.commonDates.length-1]??'—'}</p>
         {!result.comparable&&<p role="status">{result.differences.length?l('comparisonMismatch',{fields:result.differences.join(', ')}):l('noCommonDays')}</p>}
         {result.comparable&&<div className={styles.tablePanel}><table className={styles.table}><thead><tr>
-          <th>{l('strategy')}</th><th>{l('netPnl')}</th><th>{l('dailyRealizedDrawdown')}</th><th>{l('roundTrips')}</th><th>{l('profitableDays')}</th><th>{l('losingDays')}</th><th>{l('availableDays')}</th>
+          <th>{l('strategy')}</th><th>{l('netPnl')}</th><th>{l('grossPnl')}</th><th>{l('fees')}</th><th>{l('returnPercent')}</th><th>{l('maxDrawdown')}</th><th>{l('winRate')}</th><th>{l('profitFactor')}</th><th>{l('dailyRealizedDrawdown')}</th><th>{l('roundTrips')}</th><th>{l('profitableDays')}</th><th>{l('losingDays')}</th><th>{l('availableDays')}</th>
         </tr></thead><tbody>{result.items.map(item=><tr key={item.comboId}>
           <td>{item.strategyName}<small>{item.versionLabel}</small></td><td>{money(item.netRealizedPnl,items.find(i=>i.comboId===item.comboId)?.currency??null)}</td>
+          <td>{money(item.grossRealizedPnl,items.find(i=>i.comboId===item.comboId)?.currency??null)}</td>
+          <td>{money(item.fees,items.find(i=>i.comboId===item.comboId)?.currency??null)}</td>
+          <td>{item.returnPercent==null?'—':`${item.returnPercent.toFixed(2)}%`}</td>
+          <td>{money(item.maxDrawdown??null,items.find(i=>i.comboId===item.comboId)?.currency??null)}</td>
+          <td>{item.winRate==null?'—':`${(item.winRate*100).toFixed(1)}%`}</td>
+          <td>{item.profitFactor==null?'—':item.profitFactor.toFixed(2)}</td>
           <td>{money(item.dailyRealizedMaxDrawdown,items.find(i=>i.comboId===item.comboId)?.currency??null)}</td>
           <td>{item.tradeCount}</td><td>{item.profitableDays}</td><td>{item.losingDays}</td><td>{item.availableCompleteDays}</td>
         </tr>)}</tbody></table></div>}

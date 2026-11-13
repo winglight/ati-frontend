@@ -22,7 +22,6 @@ const PnLCalendarPage = lazy(() => import('@pages/pnl-calendar'));
 const AuditPage = lazy(() => import('@pages/AuditPage'));
 
 
-const SpecRuntimePage = lazy(() => import('@pages/SpecRuntimePage'));
 const SpecReportsPage = lazy(() => import('@pages/SpecReportsPage'));
 const MobileCopilotPage = lazy(() => import('@features/copilot/MobileCopilotPage'));
 const SharedAiSettingsPage = lazy(() => import('@pages/SharedAiSettingsPage'));
@@ -130,11 +129,6 @@ const baseRoutes: RouteObject[] = [
   },
 
 
-  {
-    path: '/spec-runtime',
-    element: <SpecRuntimePage />,
-    errorElement: <RouteError />
-  },
   {
     path: '/reports',
     element: <SpecReportsPage />,

@@ -5,7 +5,7 @@ import type { Period } from './PeriodNavigator';
 export interface Metrics {
   netRealizedPnl: string | null; grossRealizedPnl: string | null; fees: string | null;
   tradeCount: number; realizedTradeCount?: number; completedTradeCount?: number; fillCount?: number; filledOrderCount?: number; winRate: number | null; currency: string | null;
-  profitFactor: number | null; maxDrawdown?: string | null; sharpe?: number | null;
+  profitFactor: number | null; returnPercent?: number | null; selectedCount?: number | null; equityCurve?: Array<{at: string; equity: string}> | null; maxDrawdown?: string | null; sharpe?: number | null;
 }
 export interface ReportExclusion {
   fillId: string; reason: string;
