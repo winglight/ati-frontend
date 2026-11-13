@@ -1,7 +1,7 @@
 import DeploymentTradingSettings from './components/DeploymentTradingSettings';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from '@features/screeners/components/DeploymentRiskEEThresholdFields';
 import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
@@ -688,15 +688,21 @@ function SpecRuntimePage() {
     [updateItems]
   );
   const activeDeploymentCount = runtimeSummary?.activeDeploymentCount ?? performanceSummary?.activeDeploymentCount ?? 0;
-  const visiblePackages = useMemo(
-    () => packages.slice(0, visibleLocalSpecCount),
-    [packages, visibleLocalSpecCount]
+  const [strategyType, setStrategyType] = useState<'all'|'studio'|'ordinary'|'screener'>('all');
+  const strategyCategory = (item: SpecPackageSummary) => item.usage==='SCREENER'?'screener':item.sourceType==='local_user'?'ordinary':'studio';
+  const filteredPackages = useMemo(
+    () => packages.filter(item => strategyType==='all'||strategyCategory(item)===strategyType),
+    [packages, strategyType]
   );
+  const visiblePackages = useMemo(() => filteredPackages.slice(0, visibleLocalSpecCount), [filteredPackages,visibleLocalSpecCount]);
+  useEffect(()=>{
+    if(!filteredPackages.some(item=>item.id===selectedPackageId))setSelectedPackageId(filteredPackages[0]?.id??null);
+  },[filteredPackages,selectedPackageId]);
   const visibleCloudWorkflows = useMemo(
     () => cloudWorkflows.slice(0, visibleCloudSpecCount),
     [cloudWorkflows, visibleCloudSpecCount]
   );
-  const localSpecsHasMore = visibleLocalSpecCount < packages.length;
+  const localSpecsHasMore = visibleLocalSpecCount < filteredPackages.length;
   const cloudSpecsHasMore = visibleCloudSpecCount < cloudWorkflows.length;
 
   const handleSpecListScroll = useCallback((
@@ -1322,7 +1328,7 @@ function SpecRuntimePage() {
   return (
     <div className={`${pageStyles.page} ${styles.runtimeRoot}`}>
       <PageHeader
-        title={l("SPEC Management", "SPEC 管理")}
+        title={l("Strategy Management", "策略管理")}
         description={l("Manage local packages, deployments and runtime settings.", "管理本地策略包、部署与运行设置。") }
       />
 
@@ -1330,15 +1336,15 @@ function SpecRuntimePage() {
         <section className={styles.panel}>
           <div className={styles.statsRow}>
             <div className={styles.statItem}>
-              <div className={styles.statLabel}>Packages</div>
+              <div className={styles.statLabel}>{l('Strategy definitions','策略定义')}</div>
               <div className={styles.statValue}>{runtimeSummary?.packageCount ?? packages.length}</div>
             </div>
             <div className={styles.statItem}>
-              <div className={styles.statLabel}>Deployments</div>
+              <div className={styles.statLabel}>{l('Instances','策略实例')}</div>
               <div className={styles.statValue}>{runtimeSummary?.deploymentCount ?? deployments.length}</div>
             </div>
             <div className={styles.statItem}>
-              <div className={styles.statLabel}>Active</div>
+              <div className={styles.statLabel}>{l('Active','运行中')}</div>
               <div className={styles.statValue}>{activeDeploymentCount}</div>
             </div>
           </div>
@@ -1353,14 +1359,14 @@ function SpecRuntimePage() {
                   className={`${styles.segmentedButton} ${sidebarMode === 'local' ? styles.segmentedButtonActive : ''}`}
                   onClick={() => setSidebarMode('local')}
                 >
-                  Local SPECs
+                  {l('Local strategies', '本地策略')}
                 </button>
                 <button
                   type="button"
                   className={`${styles.segmentedButton} ${sidebarMode === 'cloud' ? styles.segmentedButtonActive : ''}`}
                   onClick={() => setSidebarMode('cloud')}
                 >
-                  Cloud SPECs
+                  {l('Import from Studio', 'Studio 导入')}
                 </button>
               </div>
 
@@ -1368,12 +1374,15 @@ function SpecRuntimePage() {
                 <>
                   <div className={styles.sectionHeader}>
                     <div>
-                      <h2 className={styles.sectionTitle}>SPEC Packages</h2>
+                      <h2 className={styles.sectionTitle}>{l('Strategy definitions', '策略定义')}</h2>
                       <p className={styles.sectionHint}>{l('Select a package to view its name, description, current version, and details.', '显示名称、描述和当前版本，先选中再看右侧详情。')}</p>
                     </div>
                     <button type="button" className={styles.iconActionButton} onClick={() => openMutationModal('create')} aria-label="New SPEC">
                       +
                     </button>
+                  </div>
+                  <div className={styles.toolbar} role="tablist" aria-label={l('Strategy types','策略类型')}>
+                    {([['all',l('All','全部')],['studio',l('Studio imported','Studio 导入')],['ordinary',l('Local general','本地普通')],['screener',l('Screener dedicated','Screener 专用')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={strategyType===key} className={strategyType===key?styles.primaryButton:styles.secondaryButton} onClick={()=>setStrategyType(key)}>{label}</button>)}
                   </div>
                   <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'local')}>
                     {visiblePackages.map((item) => (
@@ -1396,12 +1405,12 @@ function SpecRuntimePage() {
                         </span>
                       </button>
                     ))}
-                    {packages.length === 0 ? (
+                    {filteredPackages.length === 0 ? (
                       <div className={styles.cloudAuthNotice}>
                         <div>
                           {l(
-                            'No local SPEC is installed. Start with SMC Generic State Machine from Cloud SPECs.',
-                            '本地还没有导入 SPEC。建议先从 Cloud SPECs 导入 SMC Generic State Machine。',
+                            'No strategies match this category. Browse Studio strategies or create a local strategy with Copilot.',
+                            '该分类下暂无策略。可以浏览 Studio 策略，或通过 Copilot 创建本地策略。',
                           )}
                         </div>
                         <button
@@ -1409,7 +1418,7 @@ function SpecRuntimePage() {
                           className={styles.secondaryButton}
                           onClick={() => setSidebarMode('cloud')}
                         >
-                          {l('Browse Cloud SPECs', '查看 Cloud SPECs')}
+                          {l('Browse Studio strategies', '浏览 Studio 策略')}
                         </button>
                       </div>
                     ) : null}
@@ -1424,7 +1433,7 @@ function SpecRuntimePage() {
                 <>
                   <div className={styles.sectionHeader}>
                     <div>
-                      <h2 className={styles.sectionTitle}>Cloud SPECs</h2>
+                      <h2 className={styles.sectionTitle}>{l('Import from Studio', 'Studio 导入')}</h2>
                       <p className={styles.sectionHint}>{l('Import directly from Cloud Studio into the local SPEC library.', '从云端studio直接导入到本地 SPEC 库。')}</p>
                     </div>
                     <button
@@ -1506,12 +1515,12 @@ function SpecRuntimePage() {
             <section className={styles.panel}>
               <div className={styles.sectionHeader}>
                 <div>
-                  <h2 className={styles.sectionTitle}>SPEC Detail</h2>
+                  <h2 className={styles.sectionTitle}>{l('Strategy details', '策略详情')}</h2>
                   <p className={styles.sectionHint}>{l('The right pane shows the selected SPEC. Use dialogs to edit it or create deployments.', '右侧只展示当前选中的 SPEC 信息；编辑和创建 deployment 统一走弹窗。')}</p>
                 </div>
                 {selectedPackage ? (
                   <div className={styles.toolbar}>
-                    {packageDetail?.package.latestVersionId ? (
+                    {packageDetail?.package.usage==='SCREENER' ? <><Link className={styles.primaryButton} to="/screeners">{l('Manage Screener bindings','管理 Screener 绑定')}</Link><Link className={styles.secondaryButton} to="/reports">{l('Combination backtests','交易组合回测')}</Link></> : packageDetail?.package.latestVersionId ? (
                       <button
                         type="button"
                         className={`${styles.primaryButton} ${packageDeployments.length > 0 ? styles.createDeploymentButtonExisting : ''}`}

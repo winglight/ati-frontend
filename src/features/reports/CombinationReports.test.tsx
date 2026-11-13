@@ -142,7 +142,9 @@ try {
   assert(unavailable.getByRole('dialog', { name:'历史计算失败' }).textContent?.includes('Input source unavailable'), 'Replan failure opens the system error dialog');
   fireEvent.keyDown(window, { key:'Escape' });
   assert(!unavailable.queryByRole('dialog', { name:'历史计算失败' }) && unavailable.queryByRole('dialog'), 'Escape closes only replan error and preserves report');
+  const retryWrites = writes;
   fireEvent.click(unavailable.getByRole('button', { name:'计算 / 更新历史' }));
+  await waitFor(() => assert(writes === retryWrites + 1, 'Unknown receipt retries the original calculation after checking status'));
   assert(bodies[bodies.length - 1].requestId === firstIntent.requestId, 'Network/server retry reuses the same idempotent intent');
   await act(async () => finishReplan?.(new Response(JSON.stringify({comboId:combination.comboId,eligibleDays:1,skipped:[],jobs:[],reused:true}))));
   await waitFor(() => assert(!(unavailable.getByRole('button', { name:'计算 / 更新历史' }) as HTMLButtonElement).disabled, 'Successful retry releases replan lock'));

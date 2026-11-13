@@ -49,6 +49,7 @@ export interface CombinationDaysPage {
   items: CombinationDay[]; page: number; pageSize: number; total: number;
 }
 export interface Combination extends Metrics {
+  versionId?: number; dailyRealizedMaxDrawdown?: string | null; profitableDays?: number; losingDays?: number;
   instrumentSpecPolicy?: 'historical-only' | 'verified-current-fallback';
   comboId: string; screenerId: string; screenerName: string; packageId: number; strategyName: string;
   versionLabel: string; autoUpdate: boolean; autoUpdateAvailable: boolean; autoUpdateUnavailableReason?: string; revision: number; dataState: string;
@@ -74,7 +75,7 @@ export interface InitialBackfillResult {
 }
 export interface ReportOptions {
   screeners: Array<{ screenerId: string; name: string }>;
-  strategies: Array<{ packageId: number; name: string; versionLabel: string; autoUpdateAvailable?: boolean; autoUpdateUnavailableReason?: string }>;
+  strategies: Array<{ packageId: number; versionId?: number; name: string; versionLabel: string; autoUpdateAvailable?: boolean; autoUpdateUnavailableReason?: string }>;
 }
 export class ReportRequestError extends Error {
   constructor(message:string,public readonly status:number,public readonly code?:string){super(message);this.name="ReportRequestError";}

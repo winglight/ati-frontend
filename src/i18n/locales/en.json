@@ -2182,7 +2182,10 @@
         "OPERATION_CONFLICT": "The report changed. Reload it and try again.",
         "REPORT_INSTRUMENT_REFERENCE_UNAVAILABLE": "The bound broker could not supply reference specifications. Retry when this read is available.",
         "REPORT_INSTRUMENT_REFERENCE_INVALID": "The broker reference did not establish an exact instrument and positive minimum increment.",
-        "REPORT_INSTRUMENT_POLICY_INVALID": "The contract specification policy is invalid."
+        "REPORT_INSTRUMENT_POLICY_INVALID": "The contract specification policy is invalid.",
+        "STRATEGY_SPEC_UPSTREAM_TIMEOUT": "Timed out waiting for the strategy service. The outcome is unknown; retry with the original request ID.",
+        "STRATEGY_SPEC_UPSTREAM_UNAVAILABLE": "The strategy service is unreachable. Keep the original request ID when retrying.",
+        "REPORT_SCREENER_PORTFOLIO_RUNTIME_REQUIRED": "This Screener strategy requires multi-instrument portfolio execution. Isolated per-symbol replay cannot enforce its portfolio risk rules."
       },
       "instrumentPolicySettings": "Contract specification settings",
       "instrumentPolicyLabel": "Specification source",
@@ -2191,7 +2194,23 @@
       "instrumentPolicyHelp": "Missing historical specifications may be queried from the currently bound broker. The report records the actual query time, minimum price increment and source; historical validity is not attested. Historical candidates, selection times and market data remain unchanged.",
       "instrumentPolicySaveHelp": "Saving applies to future calculations and does not start one. Existing results retain their own specification evidence.",
       "saveInstrumentPolicy": "Save settings",
-      "instrumentReferenceEvidence": "{{symbol}} · replay-time broker reference · minimum increment {{tick}} · queried {{at}}; historical validity not attested."
+      "instrumentReferenceEvidence": "{{symbol}} · replay-time broker reference · minimum increment {{tick}} · queried {{at}}; historical validity not attested.",
+      "compare": "Compare side by side",
+      "selectAll": "Select all",
+      "clearSelection": "Clear",
+      "selectedCount": "{{count}} selected",
+      "comparisonHelp": "Compare common complete sessions with matching selection evidence and execution costs. Missing data is not zero PnL. Drawdown uses daily realized closes, not intraday equity.",
+      "compareSelected": "Compare selected combinations",
+      "commonDays": "{{count}} common complete sessions",
+      "comparisonMismatch": "Incompatible comparison inputs: {{fields}}. Use the same screening definition and execution configuration.",
+      "noCommonDays": "No common complete sessions with matching selection evidence.",
+      "dailyRealizedDrawdown": "Daily realized close drawdown",
+      "profitableDays": "Profitable days",
+      "losingDays": "Losing days",
+      "availableDays": "Available complete days",
+      "grossPnl": "Gross PnL",
+      "fees": "Fees",
+      "winRate": "Trade win rate"
     },
     "tabs": {
       "label": "Report type",
@@ -2337,6 +2356,11 @@
       "selectedCount": "{{count}} selected",
       "customAnswer": "Additional or custom answer"
     },
-    "numericFacts": "Values resolved from this evidence"
+    "numericFacts": "Values resolved from this evidence",
+    "strategyUsage": "Strategy usage",
+    "usageAuto": "Infer from description",
+    "usageGeneral": "Local general strategy",
+    "usageScreener": "Screener strategy",
+    "usageHelp": "Screener selection provides the asset. Evaluate through Trading System combination backtests. Saving a draft does not enable automated trading."
   }
 }

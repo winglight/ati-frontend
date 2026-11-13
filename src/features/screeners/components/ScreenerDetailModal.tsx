@@ -1,3 +1,4 @@
+import ScreenerStrategyBindings from './ScreenerStrategyBindings';
 import { candidateColumns as buildCandidateColumns } from '../candidateFields';
 import { deploymentLaunch } from './deploymentLaunch';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from './DeploymentRiskEEThresholdFields';
@@ -40,9 +41,9 @@ import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
 import { zonedLocalDateTimeToUtc } from '../formatBrowserDateTime';
 
-export type ScreenerDetailTab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions';
+export type ScreenerDetailTab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions' | 'strategies';
 type Tab = ScreenerDetailTab;
-const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions'];
+const TAB_KEYS: Tab[] = ['overview', 'results', 'logs', 'configuration', 'actions', 'strategies'];
 const EMPTY_RUNTIME_EVENTS: Array<Record<string, unknown>> = [];
 const LAST_DEPLOYMENT_STRATEGY_KEY = 'ati.deployment.lastStrategyPackageId';
 const readLastDeploymentStrategy = (): number => {
@@ -81,7 +82,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const dispatch = useAppDispatch();
   const itemId = item?.definition.id ?? null;
   const itemTimezone = item?.definition.timezone ?? 'America/New_York';
-  const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, t(`screeners.detail.tabs.${key}`)]);
+  const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, key==='strategies'?'交易策略':t(`screeners.detail.tabs.${key}`)]);
   const [tab, setTab] = useState<Tab>(createMode ? 'configuration' : initialTab ?? 'overview');
   const [definition, setDefinition] = useState<ScreenerDefinition | null>(null);
   const [capability, setCapability] = useState<ScreenerCapabilityProfile | null>(null);
@@ -656,6 +657,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
           }} />
         )
       ) : <div className={styles.empty}>{loading ? t('screeners.detail.capabilityLoading') : t('screeners.detail.capabilityUnavailable')}</div> : null}
+      {tab === 'strategies' && token && itemId ? <ScreenerStrategyBindings token={token} screenerId={itemId}/> : null}
       {tab === 'actions' ? (
         <div className={styles.actionPanel}>
           <section className={styles.actionCard}>

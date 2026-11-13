@@ -36,6 +36,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
   const [contextId,setContextId]=useState<string|null>(null);
   const [candidateId,setCandidateId]=useState<string|null>(null),[candidateRevision,setCandidateRevision]=useState(0);
+  const [strategyUsage,setStrategyUsage]=useState<'AUTO'|'GENERAL'|'SCREENER'>('AUTO');
   const [nextCursor,setNextCursor]=useState<string|null>(null),[generationOpen,setGenerationOpen]=useState(false),[goal,setGoal]=useState('');
   const pending=safePending(),composerId=useId(),goalId=useId();
   function safePending(){void pendingVersion;return pendingRequests.get(key);}
@@ -89,7 +90,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     const atKey=key;
     let queued=pendingRequests.get(atKey);
     if(!queued){
-      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey)}}};
+      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey),...(feature==='strategy.generate'?{strategyUsage}: {})}}};
       pendingRequests.set(atKey,queued);
     }
     inFlight.current=true;setSending(true);setError(null);setPendingVersion(value=>value+1);
@@ -103,7 +104,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       if(error instanceof CopilotApiError&&error.status<500)pendingRequests.delete(atKey);
       if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
     }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
-  },[token,session,key,scopeKey]);
+  },[token,session,key,scopeKey,strategyUsage]);
 
   const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
   const unavailable=!capabilities?.authorized||!session||loading||sending||Boolean(activeTurn)||Boolean(pending);
@@ -184,6 +185,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
       <form className={styles.composer} onSubmit={event=>{event.preventDefault();void submit(goal,'strategy.generate');}}>
+        <label>{t('copilot.strategyUsage')}<select value={strategyUsage} onChange={event=>setStrategyUsage(event.target.value as typeof strategyUsage)} aria-describedby={goalId+'-usage-help'}>
+          <option value="AUTO">{t('copilot.usageAuto')}</option><option value="GENERAL">{t('copilot.usageGeneral')}</option><option value="SCREENER">{t('copilot.usageScreener')}</option>
+        </select></label><p id={goalId+'-usage-help'} className={styles.notice}>{t('copilot.usageHelp')}</p>
         <label htmlFor={goalId}>{t('copilot.goal')}</label><textarea className={styles.goal} id={goalId} value={goal} maxLength={20000} onChange={event=>setGoal(event.target.value)} aria-describedby={goalId+'-help'} required/>
         <p id={goalId+'-help'} className={styles.notice}>{t('copilot.goalHint')}</p>
         <button type="submit" className={buttons.primaryButton} disabled={sending||!goal.trim()}>{t('copilot.generateDraft')}</button>

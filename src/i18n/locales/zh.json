@@ -2182,7 +2182,10 @@
         "OPERATION_CONFLICT": "报告已更新，请重新加载后重试。",
         "REPORT_INSTRUMENT_REFERENCE_UNAVAILABLE": "当前绑定券商暂未返回参考规格，读取恢复后可重试。",
         "REPORT_INSTRUMENT_REFERENCE_INVALID": "券商参考规格未能确认所选合约身份及有效的最小报价单位。",
-        "REPORT_INSTRUMENT_POLICY_INVALID": "合约规格策略无效。"
+        "REPORT_INSTRUMENT_POLICY_INVALID": "合约规格策略无效。",
+        "STRATEGY_SPEC_UPSTREAM_TIMEOUT": "等待策略服务响应超时；请求结果尚不确定，请保留原请求编号重试恢复。",
+        "STRATEGY_SPEC_UPSTREAM_UNAVAILABLE": "暂时无法连接策略服务；请求结果尚不确定，请保留原请求编号重试。",
+        "REPORT_SCREENER_PORTFOLIO_RUNTIME_REQUIRED": "该专用策略需要多标的组合执行上下文；当前逐股汇总回测不能执行其组合风控。"
       },
       "instrumentPolicySettings": "合约规格设置",
       "instrumentPolicyLabel": "规格来源",
@@ -2191,7 +2194,23 @@
       "instrumentPolicyHelp": "缺少历史规格时，可向当前绑定券商查询。报告会记录实际查询时间、最小报价单位和来源，并标记历史适用性未经证明。历史候选名单、选入时点和行情保持原始记录。",
       "instrumentPolicySaveHelp": "保存仅影响后续计算，不会启动计算；既有结果保留自身的规格证据。",
       "saveInstrumentPolicy": "保存设置",
-      "instrumentReferenceEvidence": "{{symbol}} · 计算时券商参考规格 · 最小报价单位 {{tick}} · 查询时间 {{at}}；历史适用性未经证明。"
+      "instrumentReferenceEvidence": "{{symbol}} · 计算时券商参考规格 · 最小报价单位 {{tick}} · 查询时间 {{at}}；历史适用性未经证明。",
+      "compare": "横向对比",
+      "selectAll": "全选",
+      "clearSelection": "清空",
+      "selectedCount": "已选 {{count}} 项",
+      "comparisonHelp": "按共同完整交易日比较，并核对筛选证据及执行成本。缺失数据不按零收益计算；回撤按每日已实现净收益收盘计算，不代表盘中权益回撤。",
+      "compareSelected": "比较所选组合",
+      "commonDays": "共同完整交易日：{{count}} 天",
+      "comparisonMismatch": "比较条件不一致：{{fields}}。请使用相同筛选定义和执行配置。",
+      "noCommonDays": "尚无筛选证据一致的共同完整交易日。",
+      "dailyRealizedDrawdown": "日末已实现收益最大回撤",
+      "profitableDays": "盈利天数",
+      "losingDays": "亏损天数",
+      "availableDays": "各自完整天数",
+      "grossPnl": "毛收益",
+      "fees": "费用",
+      "winRate": "交易胜率"
     },
     "tabs": {
       "label": "报表类型",
@@ -2337,6 +2356,11 @@
       "selectedCount": "已选 {{count}} 项",
       "customAnswer": "补充或自定义答案"
     },
-    "numericFacts": "本次证据中的数值"
+    "numericFacts": "本次证据中的数值",
+    "strategyUsage": "策略用途",
+    "usageAuto": "按描述识别",
+    "usageGeneral": "本地普通策略",
+    "usageScreener": "Screener 专用策略",
+    "usageHelp": "专用策略由筛选入选事件提供标的，使用交易系统的交易组合回测。保存草稿不会启用自动交易。"
   }
 }

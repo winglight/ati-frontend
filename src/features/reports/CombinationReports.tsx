@@ -6,6 +6,7 @@ import { money, tone } from './AccountReport';
 import { mergeCombination, newerCombination, reconcileCombinationList } from './combinationUpdates';
 import styles from './Reports.module.css';
 import CombinationDaysTable from './CombinationDaysTable';
+import CombinationComparison from './CombinationComparison';
 
 export default function CombinationReports({ token, refreshVersion=0, updates }: { token: string; refreshVersion?: number; updates?: Combination[] }) {
   const { t } = useTranslation();
@@ -90,7 +91,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
   async function save() {
     if(formError||submitting.current||busy||!options||!selectedStrategy||!options.screeners.some(screener=>screener.screenerId===screenerId))return;submitting.current=true;setBusy(true);setFormError(null);
     try {
-      const pair={screenerId,packageId:Number(packageId),autoUpdate:auto&&autoUpdateAvailable};
+      const pair={screenerId,packageId:Number(packageId),versionId:selectedStrategy.versionId,autoUpdate:auto&&autoUpdateAvailable};
       const preview=await reportRequest<{snapshotToken:string}>('/combinations/preview',token,undefined,pair);
       const result=await reportRequest<{combination:Combination;created:boolean}>('/combinations',token,undefined,{...pair,snapshotToken:preview.snapshotToken});
       setCreating(false);setSelected(result.combination);setReload(v=>v+1);
@@ -100,9 +101,15 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     if(submitting.current||busy||loading||error||formError||!item.autoUpdateAvailable)return;
     submitting.current=true;setBusy(true);setFormError(null);
     let request=calculationRequests.current.get(item.comboId);
+    const recovering=Boolean(request);
     if(!request){request={requestId:crypto.randomUUID(),expectedRevision:item.revision};calculationRequests.current.set(item.comboId,request);}
     try {
-      const result=await reportRequest<CalculationResult>(`/combinations/${encodeURIComponent(item.comboId)}/calculate`,token,undefined,request);
+      let result:CalculationResult|undefined;
+      if(recovering){
+        const receipt=await reportRequest<{state:'COMMITTED'|'UNKNOWN';result:CalculationResult|null}>(`/combinations/${encodeURIComponent(item.comboId)}/calculations/${encodeURIComponent(request.requestId)}`,token);
+        if(receipt.state==='COMMITTED'&&receipt.result)result=receipt.result;
+      }
+      if(!result)result=await reportRequest<CalculationResult>(`/combinations/${encodeURIComponent(item.comboId)}/calculate`,token,undefined,request);
       calculationRequests.current.delete(item.comboId);
       setCalculationResults(current=>({...current,[item.comboId]:result}));
       if(result.combination)acceptCombination(result.combination);
@@ -128,11 +135,11 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     finally{submitting.current=false;setBusy(false);}
   }
   return <>
-    <div className={styles.toolbar}><h2>{label('heading')}</h2><button className={styles.primary} onClick={()=>{setFormError(null);setCreating(true);}}>{label('new')}</button></div>
+    <div className={styles.toolbar}><h2>{label('heading')}</h2><CombinationComparison token={token} items={items}/><button className={styles.primary} onClick={()=>{setFormError(null);setCreating(true);}}>{label('new')}</button></div>
     <div className={styles.toolbar}><input className={styles.searchInput} aria-label={label('search')} type="search" placeholder={label('searchPlaceholder')} value={search} onChange={e=>setSearch(e.target.value)}/><span className={styles.muted}>{label('independent')}</span></div>
     {error&&<div className={styles.notice} role="alert">{error}<button onClick={()=>setReload(v=>v+1)}>{label('retry')}</button></div>}
     <section className={`${styles.panel} ${styles.tablePanel}`} aria-busy={loading}>
-      {loading?<div className={styles.empty}>{label('loading')}</div>:<table className={styles.table}><thead><tr><th>{label('combination')}</th><th><button onClick={()=>{setSort('pnl');setAscending(sort==='pnl'?!ascending:false);}}>{label('netPnl')}</button></th><th>Sharpe</th><th><button onClick={()=>{setSort('days');setAscending(sort==='days'?!ascending:false);}}>{label('backtestDays')}</button></th><th>{label('roundTrips')}</th><th>{label('coverageTarget')}</th><th>{label('dataState')}</th><th>{label('autoUpdate')}</th><th/></tr></thead><tbody>{sorted.map(c=><tr key={c.comboId}><td><strong>{c.screenerName}</strong><small>→ {c.strategyName} · {c.versionLabel}</small></td><td className={tone(c.netRealizedPnl)}>{money(c.netRealizedPnl,c.currency)}</td><td>{c.sharpe==null?'—':c.sharpe.toFixed(2)}</td><td>{label('days', { count: c.lifetimeBacktestDays })}</td><td>{c.lifetimeBacktestDays?c.tradeCount:'—'}</td><td>{label('coverageDays', { complete: c.completeDays, target: c.targetDays })}<small>{c.historyStart??'—'} — {c.targetDate??'—'}</small>{Boolean(c.excludedDays)&&<small>{label('excludedDays', { count: c.excludedDays })}</small>}</td><td>{stateLabel(c.dataState)}</td><td><input type="checkbox" checked={c.autoUpdate} disabled={busy||(!c.autoUpdateAvailable&&!c.autoUpdate)} title={c.autoUpdateAvailable?undefined:replayReason(c.autoUpdateUnavailableReason)} aria-label={label('autoUpdateLabel', { name: c.screenerName })} onChange={()=>void toggle(c)}/></td><td><button onClick={()=>setSelected(c)}>{label('viewReport')}</button></td></tr>)}</tbody></table>}
+      {loading?<div className={styles.empty}>{label('loading')}</div>:<table className={styles.table}><thead><tr><th>{label('combination')}</th><th><button onClick={()=>{setSort('pnl');setAscending(sort==='pnl'?!ascending:false);}}>{label('netPnl')}</button></th><th>{label('grossPnl')}</th><th>{label('fees')}</th><th>{label('dailyRealizedDrawdown')}</th><th>{label('winRate')}</th><th>Sharpe</th><th><button onClick={()=>{setSort('days');setAscending(sort==='days'?!ascending:false);}}>{label('backtestDays')}</button></th><th>{label('roundTrips')}</th><th>{label('coverageTarget')}</th><th>{label('dataState')}</th><th>{label('autoUpdate')}</th><th/></tr></thead><tbody>{sorted.map(c=><tr key={c.comboId}><td><strong>{c.screenerName}</strong><small>→ {c.strategyName} · {c.versionLabel}</small></td><td className={tone(c.netRealizedPnl)}>{money(c.netRealizedPnl,c.currency)}</td><td>{money(c.grossRealizedPnl,c.currency)}</td><td>{money(c.fees,c.currency)}</td><td>{money(c.dailyRealizedMaxDrawdown??null,c.currency)}</td><td>{c.winRate==null?'—':`${(c.winRate*100).toFixed(1)}%`}</td><td>{c.sharpe==null?'—':c.sharpe.toFixed(2)}</td><td>{label('days', { count: c.lifetimeBacktestDays })}</td><td>{c.lifetimeBacktestDays?c.tradeCount:'—'}</td><td>{label('coverageDays', { complete: c.completeDays, target: c.targetDays })}<small>{c.historyStart??'—'} — {c.targetDate??'—'}</small>{Boolean(c.excludedDays)&&<small>{label('excludedDays', { count: c.excludedDays })}</small>}</td><td>{stateLabel(c.dataState)}</td><td><input type="checkbox" checked={c.autoUpdate} disabled={busy||(!c.autoUpdateAvailable&&!c.autoUpdate)} title={c.autoUpdateAvailable?undefined:replayReason(c.autoUpdateUnavailableReason)} aria-label={label('autoUpdateLabel', { name: c.screenerName })} onChange={()=>void toggle(c)}/></td><td><button onClick={()=>setSelected(c)}>{label('viewReport')}</button></td></tr>)}</tbody></table>}
       {!loading&&!error&&!sorted.length&&<div className={styles.empty}>{items.length?label('noMatches'):label('noCombinations')}</div>}
     </section>
     <Modal dialogRef={createDialog} open={creating} onClose={()=>{if(!busy)setCreating(false);}} title={label('createTitle')} size="lg" actions={[{label:busy?label('saving'):label('create'),variant:'secondary',onClick:()=>void save()}]}>

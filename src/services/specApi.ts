@@ -15,6 +15,7 @@ export interface SpecPackageSummary {
   packageType: string;
   lifecycleStatus: string;
   sourceType: string;
+  usage?: 'GENERAL' | 'SCREENER';
   latestVersionId?: number | null;
   latestVersionNo?: number | null;
   latestVersionLabel?: string | null;
@@ -50,6 +51,7 @@ export interface SpecVersionSummary {
 }
 
 export interface SpecStrategyMetadata {
+  usage?: 'GENERAL' | 'SCREENER' | null;
   workflowId: string;
   name: string;
   schemaVersion: string;
