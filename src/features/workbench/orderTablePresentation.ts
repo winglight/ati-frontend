@@ -1,4 +1,5 @@
 import type {OrderItem} from '@features/dashboard/types';
+import {normalizeServerTimestampToUtc} from '@utils/timezone';
 
 export type OrderDeploymentNames = Readonly<Record<number, string>>;
 
@@ -37,7 +38,8 @@ export function orderExecutionTime(order: OrderItem): string | null {
 
 /** Age is based only on placement, never fills or later broker updates. */
 export function formatOrderAge(createdAt: string | null | undefined, now: number, locale: string): string {
-  const placed = createdAt ? Date.parse(createdAt) : NaN;
+  const normalized = normalizeServerTimestampToUtc(createdAt);
+  const placed = normalized ? Date.parse(normalized) : NaN;
   if (!Number.isFinite(placed) || !Number.isFinite(now)) return '—';
   const seconds = Math.max(0, Math.floor((now - placed) / 1000));
   const [divisor, unit] = seconds >= 86400 ? [86400, 'day'] : seconds >= 3600 ? [3600, 'hour'] : seconds >= 60 ? [60, 'minute'] : [1, 'second'];
