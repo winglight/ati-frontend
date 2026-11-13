@@ -17,3 +17,6 @@
 .orderStrategy{display:flex;align-items:center;gap:5px;max-width:190px}
 .orderStrategyName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orderDeployment{flex-shrink:0}
+
+
+.ordersTable .orderId{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}

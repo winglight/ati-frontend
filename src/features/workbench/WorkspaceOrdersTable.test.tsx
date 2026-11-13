@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {it} from 'node:test';
-import {cleanup, fireEvent, render, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, within} from '@testing-library/react';
 import i18n from '@i18n';
 import type {OrderItem} from '@features/dashboard/types';
 import WorkspaceOrdersTable, {orderActionLabel} from './WorkspaceOrdersTable';
-import {formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName} from './orderTablePresentation';
+import {formatOrderAge, formatOrderNumber, orderDeploymentId, orderExecutionTime, orderStrategyName} from './orderTablePresentation';
 
 const order: OrderItem = {
   id: 'fixture', adapterId: 'fixture', symbol: 'QQQ', side: 'sell', type: 'limit',
@@ -54,7 +54,9 @@ it('shows compact columns, actual strategy plus deployment, distinct fill/placem
     const table = view.getByRole('table', {name: 'Account orders'});
     const headers = within(table).getAllByRole('columnheader').map(cell => cell.textContent);
     for (const name of ['Symbol/side', 'Fill/Qty', 'Fees', 'Action/reason', 'Filled at', 'Strategy', 'Placed at']) assert(headers.includes(name));
+    assert.deepEqual(headers.slice(0, 3), ['ID', 'Order age', 'Symbol/side']);
     const rows = table.querySelectorAll('tbody tr');
+    assert.equal(rows[0].children[0].textContent, 'fixture');
     assert(rows[0].textContent?.includes('Actual QQQ strategy#43'));
     assert(!table.textContent?.includes('spec-deployment:'));
     assert(!table.textContent?.includes('Wrong strategy'));
@@ -102,11 +104,11 @@ it('shows specific exit evidence ahead of generic CLOSE and exit tags in both la
       ];
       for (const [fields, expected] of cases) {
         const view = render(<WorkspaceOrdersTable orders={[{...order, ...fields}]} onSelectSymbol={() => {}} onViewDetail={() => {}}/>);
-        assert(view.container.querySelector('tbody tr')?.children[7].textContent?.includes(expected), JSON.stringify(fields));
+        assert(view.container.querySelector('tbody tr')?.children[9].textContent?.includes(expected), JSON.stringify(fields));
         cleanup();
       }
       const view = render(<WorkspaceOrdersTable orders={[{...order, positionEffect: 'CLOSE', source: 'risk'}]} onSelectSymbol={() => {}} onViewDetail={() => {}}/>);
-      assert(!view.container.querySelector('tbody tr')?.children[7].textContent?.includes(stopLoss), 'Unknown exits must not invent a stop loss');
+      assert(!view.container.querySelector('tbody tr')?.children[9].textContent?.includes(stopLoss), 'Unknown exits must not invent a stop loss');
       cleanup();
     }
   } finally {cleanup(); await i18n.changeLanguage(language);}
@@ -123,4 +125,48 @@ it('does not invent action or strategy reversal evidence', async () => {
     assert.equal(orderActionLabel({...order, executionKind: 'intent', source: 'risk'}), 'Entry');
     assert(!orderActionLabel({...order, positionEffect: 'reverse', source: 'manual'}).includes('Strategy reversal'));
   } finally {await i18n.changeLanguage(language);}
+});
+
+
+it('formats placement age at unit boundaries, missing times and clock skew', () => {
+  const now = Date.parse('2026-11-13T12:00:00Z');
+  for (const [seconds, zh, en] of [[2,'2秒','2 seconds'], [59,'59秒','59 seconds'], [60,'1分钟','1 minute'], [180,'3分钟','3 minutes'], [3599,'59分钟','59 minutes'], [3600,'1小时','1 hour'], [86399,'23小时','23 hours'], [86400,'1天','1 day']] as const) {
+    const placed = new Date(now - seconds * 1000).toISOString();
+    assert.equal(formatOrderAge(placed, now, 'zh'), zh);
+    assert.equal(formatOrderAge(placed, now, 'en'), en);
+  }
+  for (const invalid of [null, undefined, '', 'invalid']) assert.equal(formatOrderAge(invalid, now, 'en'), '—');
+  assert.equal(formatOrderAge(new Date(now + 1000).toISOString(), now, 'zh'), '0秒');
+});
+
+it('refreshes age locally and releases its single timer when empty or unmounted', async () => {
+  const language = i18n.language;
+  await i18n.changeLanguage('en');
+  const originalNow = Date.now, originalSet = window.setInterval, originalClear = window.clearInterval;
+  let now = Date.parse(order.createdAt!) + 2000;
+  let tick: (() => void) | undefined;
+  let started = 0, cleared = 0;
+  Date.now = () => now;
+  window.setInterval = ((callback: () => void) => { tick = callback; started++; return 123; }) as typeof window.setInterval;
+  window.clearInterval = (() => {cleared++;}) as typeof window.clearInterval;
+  try {
+    const props = {onSelectSymbol: () => {}, onViewDetail: () => {}};
+    const view = render(<WorkspaceOrdersTable orders={[order]} {...props}/>);
+    assert(view.getByText('2 seconds'));
+    now += 1000;
+    act(() => tick?.());
+    assert(view.getByText('3 seconds'));
+    view.rerender(<WorkspaceOrdersTable orders={[{...order, updatedAt: new Date(now).toISOString()}]} {...props}/>);
+    assert(view.getByText('3 seconds'));
+    assert.equal(started, 1);
+    view.rerender(<WorkspaceOrdersTable orders={[]} {...props}/>);
+    assert.equal(cleared, 1);
+    view.rerender(<WorkspaceOrdersTable orders={[order]} {...props}/>);
+    assert.equal(started, 2);
+    view.unmount();
+    assert.equal(cleared, 2);
+  } finally {
+    cleanup(); Date.now = originalNow; window.setInterval = originalSet; window.clearInterval = originalClear;
+    await i18n.changeLanguage(language);
+  }
 });
