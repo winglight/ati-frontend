@@ -55,6 +55,7 @@ export interface WebSocketSubscription {
 interface ManagedSubscriber extends SubscriberHandlers {
   id: number;
   topics: Set<string>;
+  topicWires: Map<string, string>;
 }
 
 interface WebSocketEnvelope {
@@ -121,7 +122,7 @@ class ManagedWebSocket {
   subscribe(handlers: SubscriberHandlers): WebSocketSubscription {
     this.log('registering subscriber', this.nextSubscriberId);
     const id = this.nextSubscriberId++;
-    const managed: ManagedSubscriber = { id, ...handlers, topics: new Set<string>() };
+    const managed: ManagedSubscriber = { id, ...handlers, topics: new Set<string>(), topicWires: new Map() };
     this.subscribers.set(id, managed);
     this.ensureConnection();
     if (this.isOpen()) {
@@ -441,9 +442,20 @@ class ManagedWebSocket {
 
   private removeSubscriber(id: number) {
     this.log('removing subscriber', id);
+    const removed = this.subscribers.get(id);
     this.subscribers.delete(id);
     if (!this.subscribers.size) {
       this.teardown();
+    } else if (removed) {
+      // Removing an offscreen quote listener must release its native symbol
+      // without disturbing another view of that symbol on this shared socket.
+      const unused = [...removed.topicWires].filter(([topic]) =>
+        topic.startsWith('market.price.latest-') &&
+        ![...this.subscribers.values()].some(subscriber => subscriber.topics.has(topic))
+      ).map(([, wireTopic]) => wireTopic);
+      if (unused.length) {
+        this.send({ action: 'unsubscribe', topics: unused });
+      }
     }
   }
 
@@ -476,19 +488,26 @@ class ManagedWebSocket {
     }
     const payload = this.coerceRecord(message);
     const action = this.normalizeString(payload?.action);
-    const topics = this.normalizeTopics(payload?.topics);
+    const symbol = this.normalizeString(payload?.symbol)?.toUpperCase();
+    const topics = Array.isArray(payload?.topics) ? payload.topics.filter(
+      (topic): topic is string => typeof topic === 'string' && Boolean(topic.trim())
+    ) : [];
     if (!action || !topics.length) {
       return;
     }
-    if (action === 'subscribe') {
-      for (const topic of topics) {
-        subscriber.topics.add(topic);
+    for (const rawTopic of topics) {
+      let wireTopic = rawTopic.trim();
+      if (symbol && /^market\.(price\.latest|ticker|bar|indicators|dom|depth)$/.test(wireTopic)) {
+        wireTopic = `${wireTopic}-${symbol}`;
       }
-      return;
-    }
-    if (action === 'unsubscribe') {
-      for (const topic of topics) {
+      const topic = this.normalizeTopic(wireTopic);
+      if (!topic) continue;
+      if (action === 'subscribe') {
+        subscriber.topics.add(topic);
+        subscriber.topicWires.set(topic, wireTopic);
+      } else if (action === 'unsubscribe') {
         subscriber.topics.delete(topic);
+        subscriber.topicWires.delete(topic);
       }
     }
   }
@@ -572,15 +591,6 @@ class ManagedWebSocket {
   private normalizeTopic(value: string): string | null {
     const normalized = value.trim().toLowerCase();
     return normalized || null;
-  }
-
-  private normalizeTopics(value: unknown): string[] {
-    if (!Array.isArray(value)) {
-      return [];
-    }
-    return value
-      .map((topic) => (typeof topic === 'string' ? this.normalizeTopic(topic) : null))
-      .filter((topic): topic is string => Boolean(topic));
   }
 
   private isOpen(): boolean {

@@ -156,6 +156,24 @@ try {
   assert(countMessages(accountMessages) === 2, 'non-event messages should still be delivered to account subscriber');
   assert(countMessages(riskMessages) === 1, 'non-event messages should still be delivered to risk subscriber');
 
+  const quote = (symbol: string) => {
+    const subscription = subscribeWebSocket({name:`watch-${symbol}`, path:'/ws/events', tokenProvider:()=>null,
+      onOpen:()=>subscription.send({action:'subscribe',topics:['market.price.latest'],symbol})});
+    return subscription;
+  };
+  const firstAapl = quote('AAPL');
+  const secondAapl = quote('AAPL');
+  const msft = quote('MSFT');
+  await Promise.resolve();
+  assert(FakeWebSocket.instances.length === 1, 'watch symbols must share the existing push connection');
+  const unsubscriptions = () => socket.sent.map(raw=>JSON.parse(raw)).filter(value=>value.action==='unsubscribe');
+  firstAapl.dispose();
+  assert(!unsubscriptions().some(value=>value.topics.includes('market.price.latest-AAPL')), 'another visible quote still owns AAPL');
+  msft.dispose();
+  assert(unsubscriptions().some(value=>value.topics.includes('market.price.latest-MSFT')), 'hidden symbol must release its exact native topic');
+  secondAapl.dispose();
+  assert(unsubscriptions().some(value=>value.topics.includes('market.price.latest-AAPL')), 'last AAPL view must release its topic');
+  assert(socket.readyState === FakeWebSocket.OPEN, 'unrelated subscribers must retain the shared connection');
   accountSubscription.dispose();
   riskSubscription.dispose();
 } finally {
