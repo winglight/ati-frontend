@@ -2226,6 +2226,7 @@
     "reload": "Reconnect",
     "context": "Current context",
     "generate": "Generate strategy candidate",
+    "generateStrategy": "Generate strategy",
     "mode": "AI question and answer",
     "flow": "Choose a feature → enter a question or strategy requirements → review evidence and results. Candidates require separate adoption and never start automatically.",
     "unavailable": "Copilot is unavailable. Check the service and cloud authorization, then retry.",
@@ -2309,8 +2310,8 @@
     "capturedAt": "Retrieval completed",
     "native": {
       "modes": "Conversation mode",
-      "inference": "AI analysis",
-      "title": "Native Agent",
+      "inference": "Q&A",
+      "title": "Agent chat",
       "hint": "Connect to the real native session on the selected device. Desktop chat attachment and native scheduling are available only when the runtime explicitly supports them.",
       "session": "Native session",
       "unavailable": "Native session unavailable",

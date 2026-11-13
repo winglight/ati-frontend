@@ -1,7 +1,5 @@
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
-import CopilotMenu from './CopilotMenu';
 import {useChatScroll} from './useChatScroll';
-import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
 import {CopilotApiError,composerDrafts,subscribePush,type PushEvent,type CopilotScope} from './api';
@@ -9,15 +7,16 @@ import {nativeRequest,nativeWriters,nativePending,nativeModes,mergeNativeEvents,
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 
-export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange,onStrategyRequest}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean)=>void;onStrategyRequest?:()=>void}){
+export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void}){
  const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
  const [session,setSession]=useState<NativeSession|null>(null),[caps,setCaps]=useState<NativeCapabilities|null>(null),[rows,setRows]=useState<PushEvent[]>([]);
  const [error,setError]=useState<string|null>(null),[sending,setSending]=useState(false),[revision,setRevision]=useState(0),[connected,setConnected]=useState(false);
+ const [connectionError,setConnectionError]=useState<string|null>(null);
  const [liveRequests,setLiveRequests]=useState<NativePacket[]>([]),[draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[review,setReview]=useState<NativePacket|null>(null),[answers,setAnswers]=useState<Record<string,string>>({}),[selections,setSelections]=useState<Record<string,string[]>>({});
  const [nativeActive,setNativeActive]=useState<string|null>(null);
  const [settings,setSettings]=useState(false),[turnMode,setTurnMode]=useState<'default'|'plan'>(()=>nativeModes.get(key)||'default'),[modeDraft,setModeDraft]=useState<'default'|'plan'>(()=>nativeModes.get(key)||'default');
  const [older,setOlder]=useState<number|null>(null),[reload,setReload]=useState(0);
- useEffect(()=>{onConnectionChange?.(connected);return()=>onConnectionChange?.(false);},[connected,onConnectionChange]);
+ useEffect(()=>{onConnectionChange?.(connected,Boolean(connectionError));return()=>onConnectionChange?.(false,false);},[connected,connectionError,onConnectionChange]);
  const sendingTurn=useRef(false);
  const scroll=useChatScroll(rows);
  const live=useRef({key,token,authorized});live.current={key,token,authorized};
@@ -27,7 +26,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const replace=(value:NativeSession)=>{rowRef.current=value;setSession(value);};
  useEffect(()=>{
   let current=true,stop:undefined|(()=>void),reading=false,dirty=false;const controller=new AbortController();
-  rowRef.current=null;setSession(null);setRows([]);setError(null);setCaps(null);setLiveRequests([]);setReview(null);setDraft(composerDrafts.get(key)||'');
+  rowRef.current=null;setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setCaps(null);setLiveRequests([]);setReview(null);setDraft(composerDrafts.get(key)||'');
   const state=async()=>{
    if(reading){dirty=true;return;}reading=true;
    try{
@@ -37,7 +36,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
      const result=await nativeRequest<NativeReceipt>(`sessions/${row.id}/commands`,token,{method:'POST',signal:controller.signal,body:JSON.stringify({requestId:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method:'session.read',params:{}})});
      if(current&&result.state==='completed'){setLiveRequests(result.result?.pendingRequests||[]);setNativeActive(result.result?.turns?.find((turn:{id:string;status:string})=>turn.status==='inProgress')?.id||null);replace(result.session);}
     }else setLiveRequests([]);
-   }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
+   }catch(error){if(current&&!controller.signal.aborted)setConnectionError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
    finally{reading=false;if(dirty&&current){dirty=false;void state();}}
   };
   refresh.current=state;
@@ -49,9 +48,9 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
     if(!current)return;setRows(history.items);setOlder(history.nextCursor);await state();if(!current)return;
     stop=subscribePush(`/agent/sessions/${resolved.id}/events`,()=>live.current.token,history.items[history.items.length-1]?.sequence||0,{
      event:event=>{if(!current)return;setRows(previous=>mergeNativeEvents(previous,[event]));const method=(event.payload as unknown as NativePacket).method;if(method?.endsWith('requestApproval')||method==='item/tool/requestUserInput'||method==='serverRequest/resolved'||method==='turn/completed')void state();},
-     hint:()=>{if(current)void state();},connected:reconnected=>{if(current){setConnected(true);if(reconnected)void state();}},error:code=>{if(current){setConnected(false);setError(code);}}
+     hint:()=>{if(current)void state();},connected:reconnected=>{if(current){setConnected(true);setConnectionError(null);if(reconnected)void state();}},error:code=>{if(current){setConnected(false);setConnectionError(code);}}
     });
-   }catch(error){if(current&&!controller.signal.aborted)setError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
+   }catch(error){if(current&&!controller.signal.aborted)setConnectionError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
   })();
   return()=>{current=false;controller.abort();stop?.();refresh.current=async()=>undefined;};
  },[key,token,contextKey,authorized,reload,writer]);
@@ -100,6 +99,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const tools=view.tools.filter(packet=>['item/started','item/completed','item/commandExecution/outputDelta','item/fileChange/outputDelta','item/mcpToolCall/progress'].includes(packet.method));
  return <section className={`${styles.panel} ${styles.nativePanel}`} aria-label={t('copilot.native.title')}>
   {caps&&!caps.available&&<p role="status" className={styles.error}>{t(`copilot.errors.${caps.reasonCode}`,{defaultValue:caps.reasonCode||t('copilot.native.unavailable')})}</p>}
+  {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:connectionError})}<button type="button" className={styles.textButton} onClick={()=>setReload(value=>value+1)}>{t('copilot.retryConnection')}</button></div>}
   {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:error})}</p>}
   {session&&!session.writerOwned&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={!authorized||!caps?.available||sending||Boolean(pending)} onClick={()=>void execute('writer.takeover',{nextEpoch:session.writerEpoch+1})}>{t('copilot.native.takeover')}</button></div>}
   {pending&&<div className={styles.actions}><p className={styles.notice}>{t('copilot.pending')}</p><button type="button" className={buttons.secondaryButton} disabled={sending||!authorized||!caps?.available} onClick={()=>void execute(pending.body.method,pending.body.params)}>{t('copilot.retrySame')}</button></div>}
@@ -114,11 +114,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
    <label className={styles.srOnly} htmlFor={id}>{t('copilot.question')}</label><textarea id={id} placeholder={t('copilot.placeholder',{context:String(scope?.instrument||'ATI')})} maxLength={20000} value={draft} disabled={!allowed||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
    <small id={id+'-help'} className={styles.srOnly}>{t('copilot.native.sendHint')}</small>
    <div className={styles.composerBar}>
-    <CopilotMenu above label={<span aria-label={t('copilot.more')}><WorkspaceIcon name="plus" size={17}/></span>}>{close=><>
-     {onStrategyRequest&&<button type="button" role="menuitem" onClick={()=>{close();onStrategyRequest();}}>{t('copilot.generate')}</button>}
-     <button type="button" role="menuitem" onClick={()=>{close();setModeDraft(turnMode);setSettings(true);}}>{t('copilot.native.turnSettings')}</button>
-     <button type="button" role="menuitem" onClick={()=>{close();setReload(value=>value+1);}}>{t('copilot.refreshStatus')}</button>
-    </>}</CopilotMenu>
+    <button type="button" className={styles.textButton} onClick={event=>{event.currentTarget.focus();setModeDraft(turnMode);setSettings(true);}}>{t('copilot.native.turnSettings')}</button>
     {composerControls||<span className={styles.nativeModel}>{session?.nativeModel||caps?.provider||'Agent'}</span>}
     {activeTurn?<button type="button" className={styles.sendButton} aria-label={t('copilot.interrupt')} title={t('copilot.interrupt')} disabled={!allowed} onClick={()=>void execute('turn.interrupt',{turnId:activeTurn})}>■</button>:<button type="submit" className={styles.sendButton} aria-label={t('copilot.send')} title={t('copilot.send')} disabled={!allowed||!draft.trim()}>↑</button>}
    </div>

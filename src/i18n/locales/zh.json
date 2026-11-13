@@ -2226,6 +2226,7 @@
     "reload": "重新连接",
     "context": "当前上下文",
     "generate": "生成策略候选",
+    "generateStrategy": "生成策略",
     "mode": "AI 问答模式",
     "flow": "选择当前功能 → 输入问题或策略要求 → 查看证据与结果。策略候选需要另行采用，不会自动运行。",
     "unavailable": "Copilot 暂不可用，请检查服务与云端授权后重试。",
@@ -2309,8 +2310,8 @@
     "capturedAt": "读取完成时间",
     "native": {
       "modes": "对话模式",
-      "inference": "AI 分析",
-      "title": "原生 Agent",
+      "inference": "普通问答",
+      "title": "Agent 对话",
       "hint": "连接所选设备上的真实原生会话。已有桌面对话附着和原生定时调度仅在运行时明确支持时开放。",
       "session": "原生会话",
       "unavailable": "原生会话暂不可用",
