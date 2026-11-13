@@ -3,6 +3,7 @@ import type {
   ScreenerCapabilityProfile,
   ScreenerCandidateCalendar,
   ScreenerDefinition,
+  ScreenerDefinitionSummary,
   ScreenerPage,
   ScreenerSummaryItem
 } from '@features/screeners/types';
@@ -42,6 +43,20 @@ const unwrapDefinition = (value: unknown): ScreenerDefinition => {
   return (record.definition ?? record) as ScreenerDefinition;
 };
 
+// Definition-list rows are compact repository summaries, not full definitions.
+const definitionSummary = (value: unknown): ScreenerDefinitionSummary => {
+  if (!value || typeof value !== 'object') {
+    throw new ScreenersApiError('screeners_invalid_response');
+  }
+  const row = value as Record<string, unknown>;
+  const id = row.id ?? row.screener_id;
+  if (typeof id !== 'string' || !id.trim() || id === 'undefined' || id === 'null'
+      || (row.id != null && row.screener_id != null && row.id !== row.screener_id)) {
+    throw new ScreenersApiError('screeners_invalid_response');
+  }
+  return { ...row, id } as unknown as ScreenerDefinitionSummary;
+};
+
 export const fetchScreenerSummaries = async (
   signal?: AbortSignal,
   options?: {summaryOnly?: boolean; definitionsOnly?: boolean}
@@ -49,8 +64,8 @@ export const fetchScreenerSummaries = async (
   // The gateway summary aggregates runtime reads sequentially. The workspace
   // needs only the selector first; fetch the selected atomic dashboard separately.
   if (options?.definitionsOnly) {
-    const definitions = await request<{ items: ScreenerDefinition[] }>('/screeners/definitions', { signal });
-    return { items: definitions.items.map(definition => ({ definition, runtime: null })) };
+    const definitions = await request<{ items: unknown[] }>('/screeners/definitions', { signal });
+    return { items: definitions.items.map(row => ({ definition: definitionSummary(row), runtime: null })) };
   }
   const snapshot = await request<{ items: ScreenerSummaryItem[] }>('/screeners/summary' + (options?.summaryOnly ? '?view=mobile' : ''), { signal });
   if (options?.summaryOnly) return snapshot;
@@ -87,9 +102,11 @@ export const fetchScreenerConditions = (
 
 export const fetchScreenerDashboardSnapshot = (
   id: string, signal?: AbortSignal
-): Promise<Record<string, unknown>> => request(
-  `/screeners/definitions/${encodeURIComponent(id)}/runtime/dashboard`, { signal }
-);
+): Promise<Record<string, unknown>> => {
+  // Reject corrupt selection state before it can become a literal URL segment.
+  const validId = definitionSummary({ id }).id;
+  return request(`/screeners/definitions/${encodeURIComponent(validId)}/runtime/dashboard`, { signal });
+};
 
 export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerCapabilityProfile> =>
   request('/screeners/adapters/current/capability', { signal });
@@ -249,3 +266,4 @@ export const cancelScreenerPreview = (
   `/screeners/previews/${encodeURIComponent(runId)}/cancel`,
   { method: 'POST', signal, keepalive: true }
 );
+

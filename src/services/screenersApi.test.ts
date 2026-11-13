@@ -90,3 +90,72 @@ it('BUG646 selector bootstrap bypasses the sequential summary and does not prefe
     assert.equal(result.items[0].runtime, null, 'unknown runtime is not fabricated as stopped or zero');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+it('BUG728 maps real compact definition rows before requesting the selected dashboard', async () => {
+  const { fetchScreenerDashboardSnapshot } = await import('./screenersApi.js');
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async input => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    urls.push(path);
+    return new Response(JSON.stringify(path.endsWith('/definitions') ? {items: [
+      {screener_id: 'first', name: 'First', revision: 2, timezone: 'America/New_York', adapterBinding: {bindingId: 'broker'}},
+      {screener_id: 'hidden', name: 'Hidden'}
+    ]} : {screenerId: 'first'}), {status: 200});
+  };
+  try {
+    const result = await fetchScreenerSummaries(undefined, {definitionsOnly: true});
+    assert.deepEqual(result.items.map(item => item.definition.id), ['first', 'hidden']);
+    assert.equal(result.items[0].definition.timezone, 'America/New_York');
+    assert.equal(result.items[0].definition.adapterBinding?.bindingId, 'broker');
+    await fetchScreenerDashboardSnapshot(result.items[0].definition.id);
+    assert.deepEqual(urls, ['/screeners/definitions', '/screeners/definitions/first/runtime/dashboard']);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+it('BUG728 rejects missing and conflicting definition identities instead of creating undefined selection', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const row of [{name: 'Missing'}, {screener_id: ''}, {id: 'undefined'}, {id: 'a', screener_id: 'b'}]) {
+      globalThis.fetch = async () => new Response(JSON.stringify({items: [row]}), {status: 200});
+      await assert.rejects(fetchScreenerSummaries(undefined, {definitionsOnly: true}), /screeners_invalid_response/);
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+it('BUG728 never sends a dashboard request for corrupt selected identity', async () => {
+  const {fetchScreenerDashboardSnapshot} = await import('./screenersApi.js');
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return new Response('{}'); };
+  try {
+    for (const id of [undefined, null, '', 'undefined', 'null']) {
+      assert.throws(() => fetchScreenerDashboardSnapshot(id as unknown as string), /screeners_invalid_response/);
+    }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+it('BUG728 real selector thunk stores canonical IDs and loads only the chosen dashboard', async () => {
+  const {configureStore} = await import('@reduxjs/toolkit');
+  const {default: reducer} = await import('../store/slices/screenersSlice.js');
+  const {loadScreenerSummaries, loadScreenerDashboard} = await import('../store/thunks/screeners.js');
+  const store = configureStore({reducer: {screeners: reducer}});
+  const originalFetch = globalThis.fetch;
+  const paths: string[] = [];
+  globalThis.fetch = async input => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    paths.push(path);
+    return new Response(JSON.stringify(path.endsWith('/definitions') ? {items: [
+      {screener_id: 'selected', name: 'Selected'}, {screener_id: 'other', name: 'Other'}
+    ]} : {}), {status: 200});
+  };
+  try {
+    await store.dispatch(loadScreenerSummaries({definitionsOnly: true}));
+    assert.deepEqual(store.getState().screeners.order, ['selected', 'other']);
+    assert.equal(store.getState().screeners.itemsById.undefined, undefined);
+    await store.dispatch(loadScreenerDashboard(store.getState().screeners.order[0]));
+    assert.deepEqual(paths, ['/screeners/definitions', '/screeners/definitions/selected/runtime/dashboard']);
+  } finally { globalThis.fetch = originalFetch; }
+});
