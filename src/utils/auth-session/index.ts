@@ -52,6 +52,7 @@ export class BrowserSession {
   private disabled = false;
   private needsRecovery = true;
   private recoveryNotice: string | null = null;
+  private recoveryFailure: { error: unknown } | null = null;
   private inFlight: { generation: number; promise: Promise<string> } | null = null;
   private listeners = new Set<(event: SessionEvent) => void>();
   private order = 0;
@@ -96,6 +97,7 @@ export class BrowserSession {
     if (!event || !['login', 'logout'].includes(event.type) || !Number.isFinite(event.order) || (this.latestEvent && compareEvents(event, this.latestEvent) <= 0)) return;
     this.order = event.order;
     this.latestEvent = event;
+    this.recoveryFailure = null;
     this.generation += 1;
     this.token = null;
     this.needsRecovery = true;
@@ -105,6 +107,8 @@ export class BrowserSession {
     if (event.type === 'login') void this.recover().catch(() => undefined);
   }
   async recoverExplicitly(): Promise<string> {
+    this.syncIntent();
+    this.recoveryFailure = null;
     const generation = this.generation;
     const token = await this.recover();
     this.current(generation);
@@ -120,9 +124,15 @@ export class BrowserSession {
   }
   recover(failedToken?: string | null): Promise<string> {
     clearLegacyBrowserCredentials();
+    // Storage intent can arrive before BroadcastChannel/storage notifications.
+    this.syncIntent();
     if (this.disabled) return Promise.reject(new AuthApiError('登录已结束，请重新登录', 401));
     const generation = this.generation;
     if (this.inFlight?.generation === generation) return this.inFlight.promise;
+    // An ambiguous refresh may already have rotated its HttpOnly cookie. Do not
+    // let background HTTP/WS consumers repeatedly retry a failed rotation.
+    // Only the recovery UI or a new authenticated login intent grants a retry.
+    if (this.recoveryFailure) return Promise.reject(this.recoveryFailure.error);
     if (failedToken && failedToken === this.token) this.needsRecovery = true;
     if (!this.needsRecovery && this.token && !isJwtExpired(this.token) && (failedToken === undefined || failedToken !== this.token)) {
       return Promise.resolve(this.token);
@@ -150,7 +160,8 @@ export class BrowserSession {
           this.disabled = true;
           this.emit({ type: 'ended' });
         } else {
-          this.emit({ type: 'unavailable', message: '暂时无法恢复会话，请检查网络后重试。' });
+          this.recoveryFailure = { error };
+          this.requireRecovery('暂时无法恢复会话，请检查网络后重试。');
         }
         throw error;
       }
@@ -184,6 +195,7 @@ export class BrowserSession {
         this.current(generation);
         this.disabled = false;
         this.logoutPending = false;
+        this.recoveryFailure = null;
         this.recoveryNotice = null;
         this.token = result.accessToken;
         this.needsRecovery = false;

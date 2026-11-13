@@ -40,7 +40,7 @@ for (const status of [0, 503, 429, 403, 409]) {
   await session.recover(a).catch(() => undefined);
   assert(session.getToken() === a, `${status} must not clear access or principal`);
   assert(events[events.length - 1]?.type === 'unavailable', `${status} must provide recoverable UI state`);
-  fail = false; await session.recover();
+  fail = false; await session.recoverExplicitly();
   assert(calls === 3, 'Manual retry after transient failure really retries even if JWT clock is not expired');
 }
 
