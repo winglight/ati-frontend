@@ -1,3 +1,4 @@
+import CoverageNotes from './CoverageNotes';
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import CopilotMenu from './CopilotMenu';
 import {useChatScroll} from './useChatScroll';
@@ -157,7 +158,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       {timeline.map(row=><article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
-        {row.result&&row.feature==='chat'&&<><div className={styles.answer}>{String(row.result.answer||'')}</div>{Array.isArray(row.result.missingInputs)&&row.result.missingInputs.length>0&&<p className={styles.notice}>{t('copilot.missingInputs')}: {row.result.missingInputs.map(String).join(', ')}</p>}</>}
+        {row.result&&row.feature==='chat'&&<><div className={styles.answer}>{String(row.result.answer||'')}</div><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
         {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display||'')}</li>;})}</ul></details>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>

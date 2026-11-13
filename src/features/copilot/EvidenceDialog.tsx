@@ -4,6 +4,7 @@ import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
 import {copilotRequest,CopilotApiError} from './api';
 import styles from './CopilotPanel.module.css';
+import CoverageNotes from './CoverageNotes';
 
 interface Evidence {contextHash:string;capturedAt:string;atomicSnapshot:false;missingInputs:string[];parts:Array<{id:string;kind:string;source:string;nativePath:string;payloadHash:string;capturedAt:string;data:unknown;limitations:string[]}>}
 export default function EvidenceDialog({identity,onClose}:{identity:string|null;onClose:()=>void}){
@@ -23,7 +24,7 @@ export default function EvidenceDialog({identity,onClose}:{identity:string|null;
       <p className={styles.notice}>{t('copilot.evidenceHint')}</p>
       <p className={styles.notice}>{t('copilot.capturedAt')}: <time dateTime={value.capturedAt}>{new Date(value.capturedAt).toLocaleString()}</time></p>
       <code className={styles.answer}>{value.contextHash}</code>
-      {value.missingInputs.length>0&&<p className={styles.notice}>{t('copilot.missingInputs')}: {value.missingInputs.join(', ')}</p>}
+      <CoverageNotes missingInputs={value.missingInputs}/>
       {value.parts.map(part=><details key={part.id} className={styles.turn}><summary>{part.kind} · {part.source}</summary>
         <p className={styles.notice}>{part.nativePath}</p><code className={styles.answer}>{part.id}</code>
         {part.limitations.map((limitation,index)=><p key={index} className={styles.notice}>{limitation}</p>)}
