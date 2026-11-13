@@ -64,6 +64,10 @@ try {
   const { view, store } = mount();
   await waitFor(() => assert(view.getByRole('heading', {name: 'Strategy Management'}), 'canonical strategy management page should load'));
   assert(view.queryByRole('dialog') === null, 'overview must not put forms on the page or open a dialog on entry');
+  assert(view.getByRole('link', {name: 'EE'}).getAttribute('href') === '/exit-engine', 'EE keeps its original entry on the merged page');
+  assert(view.getByRole('link', {name: 'Reports'}).getAttribute('href') === '/reports', 'Reports keeps its original entry on the merged page');
+  assert(view.getByRole('button', {name: 'Performance'}), 'native performance entry remains available from either layer');
+  assert(!view.container.querySelector('a[href="/spec-runtime"]'), 'only the retired Specs page entry is removed');
   const openDetails = async (name: string) => {
     const dialogs = view.queryAllByRole('dialog');
     if (dialogs.length) fireEvent.click(within(dialogs[0]).getByRole('button', {name: 'Close'}));

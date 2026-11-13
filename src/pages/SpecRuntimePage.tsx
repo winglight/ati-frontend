@@ -1,7 +1,7 @@
 import {subscribeWebSocket} from '@services/websocketHub';
 import DeploymentTradingSettings from './components/DeploymentTradingSettings';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from '@features/screeners/components/DeploymentRiskEEThresholdFields';
-import { useCallback, useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, lazy, Suspense, type UIEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import ScreenerStrategyRules from './components/ScreenerStrategyRules';
@@ -64,6 +64,8 @@ import { resolveDeploymentDefaults } from '@utils/specRuntimeDefaults';
 import { buildDemoModeToast } from '@utils/demoMode';
 import { resolveSpecRuntimeBlockingError } from '@utils/specRuntimeError';
 import i18n, { useTranslation } from '@i18n';
+
+const SpecPerformanceModal = lazy(() => import('@features/dashboard/components/SpecPerformanceModal'));
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -295,6 +297,7 @@ function StrategyManagementPage() {
   const [detailsOpen, setDetailsOpen] = useState(() => Boolean(searchParams.get('deploymentId') || searchParams.get('panel')));
   const [studioImportOpen, setStudioImportOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
   const [bindingPackage, setBindingPackage] = useState<SpecPackageSummary | null>(null);
   const copilotAvailable = useCopilotAvailability();
   const requestedRiskEEPanel=searchParams.get('panel')==='risk-ee';
@@ -1339,10 +1342,18 @@ function StrategyManagementPage() {
       <PageHeader
         title={l("Strategy Management", "策略管理")}
         description={l("Manage strategy definitions, Screener bindings and running instances.", "统一管理策略定义、Screener 绑定与运行实例。") }
+        toolbar={<>
+          <Link className={styles.secondaryButton} to="/exit-engine" title={l('Exit Engine protection and positions', '退出引擎与仓位保护')}>EE</Link>
+          <Link className={styles.secondaryButton} to="/reports">{l('Reports', '报表')}</Link>
+          <button type="button" className={styles.secondaryButton} onClick={() => setPerformanceOpen(true)}>{l('Performance', '绩效')}</button>
+        </>}
         actions={[{label: l("Import from Studio", "导入 Studio 策略"), variant: "outline", onClick: () => {setSidebarMode("cloud"); setStudioImportOpen(true);}},
           {label: l("Copilot generation", "Copilot 生成"), variant: "primary", onClick: () => setCopilotOpen(true)}]}
       />
 
+      {performanceOpen && <Suspense fallback={<LoadingIndicator message={l('Loading performance…', '正在加载绩效…')}/>}>
+        <SpecPerformanceModal open onClose={() => setPerformanceOpen(false)}/>
+      </Suspense>}
       <StrategyManagementOverview packages={packages} deployments={deployments}
         onDetails={(item, deployment) => {
           setSelectedPackageId(item.id); setSelectedDeploymentId(deployment?.deploymentId ?? deployments.find(instance => instance.packageId === item.id)?.deploymentId ?? null);

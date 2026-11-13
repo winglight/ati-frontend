@@ -35,8 +35,8 @@ export default function StrategyManagementOverview(props: Props) {
     && `${item.name} ${item.description ?? ''}`.toLowerCase().includes(query.toLowerCase())), [props.packages, category, query]);
   const packageIds = new Set(matching.map(item => item.id));
   const instances = props.deployments.filter(item => packageIds.has(item.packageId));
-  const engine = (item: SpecPackageSummary) => item.packageType === 'ML_STRATEGY_PACKAGE' ? 'ML'
-    : item.packageType.includes('AGENT') ? 'Agent' : l('Rules / package capabilities', '规则 / 策略包能力');
+  const engine = (item: SpecPackageSummary) => item.usage === 'SCREENER' ? l('Rules', '规则') : item.packageType === 'ML_STRATEGY_PACKAGE' ? 'ML'
+    : item.packageType.includes('AGENT') ? 'Agent' : l('See engine details', '引擎信息见详情');
   const status = (value: string) => ({running: l('Running', '运行中'), stopped: l('Stopped', '已停止'),
     starting: l('Warming up', '预热中'), failed: l('Needs attention', '需处理'), draft: l('Draft', '草稿')})[value] ?? value;
   return <div className={layout.root}>
@@ -62,7 +62,7 @@ export default function StrategyManagementOverview(props: Props) {
         {layer === 'definitions' ? <table className={styles.table}>
           <thead><tr><th>{l('Strategy / source', '策略 / 来源')}</th><th>{l('Type / engine', '交易类型 / 引擎')}</th><th>{l('Version / status', '版本 / 状态')}</th><th>{l('Actions', '操作')}</th></tr></thead>
           <tbody>{matching.map(item => <tr key={item.id}>
-            <td><strong>{item.name}</strong><small className={layout.secondary}>{item.description || l('No description', '未提供描述')}</small>
+            <td><strong>{item.name}</strong><small className={`${layout.secondary} ${layout.description}`}>{item.description || l('No description', '未提供描述')}</small>
               <small className={layout.secondary}>{strategyCategory(item) === 'studio' ? 'ATI Strategy Studio' : l('Locally created', '本地创建')}</small></td>
             <td><span className={styles.statusPill}>{labels[strategyCategory(item)]}</span><small className={layout.secondary}>{engine(item)}</small>
               <small className={layout.secondary}>{item.usage === 'SCREENER' ? l('Dynamic candidates · combination backtest', '动态筛选候选 · 交易组合回测') : l('Declared instruments', '策略声明标的')}</small></td>
