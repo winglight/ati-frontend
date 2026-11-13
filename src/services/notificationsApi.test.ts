@@ -61,3 +61,13 @@ assert(
   globalHaltLocalizedContent?.zh?.message?.includes('回撤率 5.42% ≥ 阈值 5.00%'),
   'Global halt should retain a Chinese localized message'
 );
+
+const stalePrice = mapNotificationRecord({ id: 'stale-price', title: '最新行情延迟告警', message: 'UUUU 最新价格已延迟 5.3 秒，Market Data 正在重新订阅。' });
+assert(resolveNotificationContent(stalePrice, 'en-US').title === 'Latest Price Delay Alert', 'Persisted stale-price title must be English');
+assert(resolveNotificationContent(stalePrice, 'en-US').message === 'UUUU latest price is delayed by 5.3 seconds. Market Data is resubscribing.', 'Persisted stale-price message must retain symbol and delay');
+assert(resolveNotificationContent(stalePrice, 'zh-CN').message === stalePrice.message, 'Chinese message must remain unchanged');
+assert(resolveNotificationContent({ ...stalePrice, message: 'Custom message' }, 'en').message === 'Custom message', 'Unknown messages must not be rewritten');
+assert(resolveNotificationContent({ ...stalePrice, title: 'Custom title' }, 'en').message === stalePrice.message, 'Unknown titles must not trigger legacy translation');
+assert(resolveNotificationContent({ ...stalePrice, localizedContent: { en: { title: 'Structured title', message: 'Structured message' } } }, 'en').message === 'Structured message', 'Explicit localized content must take precedence');
+assert(resolveNotificationContent({ ...stalePrice, localizedContent: { en: { title: 'Structured title', message: ' ' } } }, 'en').message.includes('5.3 seconds'), 'Blank localized fields must use known legacy translation');
+assert(resolveNotificationContent({ ...stalePrice, message: 'BRK B 最新价格已延迟 12 秒，Market Data 正在重新订阅。' }, 'en').message.startsWith('BRK B latest price is delayed by 12 seconds.'), 'Symbols with spaces and integer delay must be preserved');
