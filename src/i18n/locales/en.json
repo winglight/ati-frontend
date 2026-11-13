@@ -2284,6 +2284,9 @@
       "outcome_unknown": "Outcome unconfirmed"
     },
     "errors": {
+      "COPILOT_OUTPUT_EVIDENCE_INVALID": "The answer cited evidence outside this captured snapshot and was rejected. Review the evidence and send a new question.",
+      "COPILOT_OUTPUT_INVALID": "The AI returned an invalid answer format. Please send the question again.",
+      "COPILOT_REQUEST_FAILED": "The AI request failed. Check the configured AI provider and try again.",
       "COPILOT_DISABLED": "Copilot is disabled in this deployment.",
       "COPILOT_SESSION_BUSY": "This conversation still has a request in progress.",
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "The request outcome is unconfirmed. Recover history or retry the same request.",

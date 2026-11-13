@@ -2284,6 +2284,9 @@
       "outcome_unknown": "结果待确认"
     },
     "errors": {
+      "COPILOT_OUTPUT_EVIDENCE_INVALID": "回答引用了本次快照之外的证据，已拒绝该结果。请查看本次证据后重新提问。",
+      "COPILOT_OUTPUT_INVALID": "AI 返回的回答格式无效，请重新提问。",
+      "COPILOT_REQUEST_FAILED": "AI 请求失败，请检查已配置的 AI 服务后重试。",
       "COPILOT_DISABLED": "本次部署未启用 Copilot。",
       "COPILOT_SESSION_BUSY": "当前会话仍有请求处理中。",
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "请求结果尚未确认，请恢复记录或重试同一请求。",
