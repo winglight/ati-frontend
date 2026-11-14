@@ -51,6 +51,12 @@ try {
   assert.equal(document.activeElement,trigger,'ESC restores trigger focus');
   fireEvent.click(trigger);
   assert.equal((view.getByLabelText(/^Pricing plan/) as HTMLSelectElement).value,'LITE','unsaved draft survives close');
+  fireEvent.click(view.getByLabelText(/^Pricing plan/));
+  assert(document.querySelector('[role="dialog"]'),'content click keeps modal open');
+  fireEvent.click(document.querySelector('[role="presentation"]')!);
+  await waitFor(()=>assert.equal(document.querySelector('[role="dialog"]'),null));
+  assert.equal(document.activeElement,trigger,'outside click restores focus');
+  fireEvent.click(trigger);
   fireEvent.submit(document.querySelector('form')!);
   await waitFor(()=>assert(view.getByRole('alert').textContent?.includes('network loss')));
   const first=requests.find(r=>r.method==='PATCH')!;
