@@ -6,7 +6,7 @@ import i18n from '@i18n';
 
 await i18n.changeLanguage('en');
 const config: IBOptionFeeConfig = {
-  schema_version: 'ibkr-us-options-profile.v1', source_version: 'official-fixture', plan: 'PRO',
+  schema_version: 'ibkr-us-options-profile.v1', source_version: 'official-fixture', plan: 'UNKNOWN',
   monthly_contracts: null, routing: 'SMART', direct_venue: null, customer_class: 'UNKNOWN', tax_rate: null,
   introducer_per_contract: null, introducer_per_order: null, basis: 'ESTIMATE'
 };
@@ -17,7 +17,7 @@ const profile: BrokerAccountProfile = {
 };
 const settings = { configured:false,profile_id:'ibkr_paper',profile_revision:7,connection_revision:3,
   config:null,config_hash:null,default_draft:config,catalog:{source_version:'official-fixture',observed_date:'2026-11-14',orf_effective_from:'2026-11-01',occ_per_contract:'0.025',cat_per_contract:'0.0003',orf_per_contract:{BOX:'0.022'},
-  options:{plan:['PRO','LITE'],routing:['SMART','DIRECT'],customer_class:['UNKNOWN','PUBLIC_CUSTOMER'],venues:[{value:'BOX',label:'BOX'}]}} };
+  options:{plan:['UNKNOWN','PRO','LITE'],routing:['SMART','DIRECT'],customer_class:['UNKNOWN','PUBLIC_CUSTOMER'],venues:[{value:'BOX',label:'BOX'}]}} };
 const originalFetch = globalThis.fetch;
 const requests: Array<{ method:string; headers:Headers; body:string }> = [];
 let fail = true;
@@ -40,6 +40,8 @@ try {
   trigger.focus(); fireEvent.click(trigger);
   await waitFor(()=>assert(view.getByLabelText(/^Pricing plan/)));
   assert.equal(requests.length,1);
+  assert.equal((view.getByLabelText(/^Pricing plan/) as HTMLSelectElement).value,'UNKNOWN','SDK unknown draft stays unknown');
+  assert(view.getByRole('option',{name:'Unknown (account plan unverified)'}));
   assert(view.getByText('Official fee components and effective dates'));
   assert(view.getByText('OCC'));
   assert(view.getByText('0.025 USD/contract'));
@@ -101,3 +103,38 @@ try {
   await waitFor(()=>assert.equal(document.querySelector('[role="dialog"]'),null));
   assert.equal(requests.filter(r=>r.method==='PATCH').length,3,'remount does not duplicate the pending write');
 } finally { globalThis.fetch=originalFetch; cleanup(); }
+
+// Saved unknown assumptions remain explicit in Chinese and round-trip without inferred zeros/Pro.
+await i18n.changeLanguage('zh');
+let unknownSaves=0;
+const unknownRequests: Array<Record<string, unknown>>=[];
+let persistedUnknown=config;
+const unknownProfile={...profile,revision:8,config:{...profile.config,ib_options_fees:config}};
+try {
+  globalThis.fetch=async (_input,options)=>{
+    if(options?.method==='PATCH'){
+      const payload=JSON.parse(String(options.body));unknownRequests.push(payload);persistedUnknown=payload.config;
+      return new Response(JSON.stringify({...unknownProfile,revision:9}));
+    }
+    return new Response(JSON.stringify({...settings,configured:true,profile_revision:8,connection_revision:3,config:persistedUnknown}));
+  };
+  const view=render(<IBOptionsFeeSettings profile={unknownProfile} actorKey="unknown-roundtrip" token="fixture-current" readOnly={false} onSaved={async()=>{unknownSaves++;}}/>);
+  assert(view.getByText(/已保存估算方案.*未知（账户计划未确认）/));
+  fireEvent.click(view.getByText('配置期权费用'));
+  await waitFor(()=>assert(view.getByLabelText(/^费率计划/)));
+  assert.equal((view.getByLabelText(/^费率计划/) as HTMLSelectElement).value,'UNKNOWN');
+  assert(view.getByRole('option',{name:'未知（账户计划未确认）'}));
+  fireEvent.change(view.getByLabelText(/^路由/),{target:{value:'DIRECT'}});
+  const venue=view.getByLabelText(/^直连交易所/) as HTMLSelectElement;
+  assert.equal(venue.value,'');assert.equal(venue.required,false,'unknown DIRECT venue is valid configuration');
+  assert.equal(document.querySelector('form')!.checkValidity(),true,'unknown settings do not force invented venue facts');
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(()=>assert.equal(unknownSaves,1));
+  assert.deepEqual(unknownRequests[0],{config:{...config,routing:'DIRECT',direct_venue:null}});
+  assert.equal((unknownRequests[0].config as IBOptionFeeConfig).plan,'UNKNOWN');
+  assert.equal((unknownRequests[0].config as IBOptionFeeConfig).tax_rate,null);
+  fireEvent.click(view.getByText('配置期权费用'));
+  await waitFor(()=>assert.equal((view.getByLabelText(/^费率计划/) as HTMLSelectElement).value,'UNKNOWN'));
+  assert.equal((view.getByLabelText(/^路由/) as HTMLSelectElement).value,'DIRECT');
+  assert.equal((view.getByLabelText(/^直连交易所/) as HTMLSelectElement).value,'');
+} finally {globalThis.fetch=originalFetch;cleanup();await i18n.changeLanguage('en');}

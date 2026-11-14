@@ -19,6 +19,9 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
   const l = (en: string, zh: string) => english ? en : zh;
   // Actor is only an in-memory recovery partition; authorization still uses the current token.
   const scope = JSON.stringify([actorKey, profile.profile_id]);
+  const savedFees = profile.config?.ib_options_fees;
+  const savedPlan = savedFees && typeof savedFees === 'object' && 'plan' in savedFees && typeof savedFees.plan === 'string' ? savedFees.plan : null;
+  const planLabel = (value: string) => value === 'UNKNOWN' ? l('Unknown (account plan unverified)', '未知（账户计划未确认）') : value;
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState<IBOptionFeeSettings | null>(null);
   const [draft, setDraft] = useState<IBOptionFeeConfig | null>(null);
@@ -104,7 +107,7 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
   };
   return <section>
     <strong>{l('IB US options fee assumptions', 'IB 美国期权费用假设')}</strong>
-    <p>{profile.config?.ib_options_fees ? l('Saved estimate assumptions', '已保存估算方案') : l('Not configured; defaults are an unsaved draft', '尚未配置；默认值仅为未保存草稿')}</p>
+    <p>{savedFees ? l('Saved estimate assumptions', '已保存估算方案') : l('Not configured; defaults are an unsaved draft', '尚未配置；默认值仅为未保存草稿')}{savedFees ? <> · {l('Pricing plan', '费率计划')}: {planLabel(savedPlan ?? 'UNKNOWN')}</> : null}</p>
     <button type="button" className={styles.secondaryButton} onClick={() => setOpen(true)}>
       {l('Configure options fees', '配置期权费用')}
     </button>
@@ -117,11 +120,11 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
             <option value={settings.catalog.source_version}>{settings.catalog.source_version}</option></select>
             <small id="ib-fee-source-help">{l('Installed official fee table; no manual hashes.', '使用已安装的官网费表版本。')}</small></label>
           <label>{l('Pricing plan', '费率计划')}<select disabled={locked} value={draft.plan} onChange={e => change('plan', e.target.value as IBOptionFeeConfig['plan'])} aria-describedby="ib-fee-plan-help">
-            {settings.catalog.options.plan.map(value => <option key={value}>{value}</option>)}</select><small id="ib-fee-plan-help">{l('Assumed plan; verify in IB account settings.', '这是估算假设，请参考 IB 账户实际设置。')}</small></label>
+            {settings.catalog.options.plan.map(value => <option key={value} value={value}>{planLabel(value)}</option>)}</select><small id="ib-fee-plan-help">{l('Unknown remains unknown; only choose Pro or Lite when the account plan is known.', '未确认时保留未知；仅在已知账户计划时选择 Pro 或 Lite。')}</small></label>
           <label>{l('Monthly contracts', '当月合约量')}<input type="number" min="0" step="1" disabled={locked} value={draft.monthly_contracts ?? ''} placeholder={l('Unknown', '未知')} onChange={e => change('monthly_contracts', e.target.value === '' ? null : Number(e.target.value))} aria-describedby="ib-fee-volume-help" /><small id="ib-fee-volume-help">{l('Contracts per month, not groups; blank is unknown.', '单位：张/月，并非组合数；留空为未知。')}</small></label>
           <label>{l('Routing', '路由')}<select disabled={locked} value={draft.routing} onChange={e => { change('routing', e.target.value as IBOptionFeeConfig['routing']); change('direct_venue', null); }} aria-describedby="ib-fee-route-help">
             {settings.catalog.options.routing.map(value => <option key={value}>{value}</option>)}</select><small id="ib-fee-route-help">{l('Assumed route for estimating exchange fees.', '估算交易所费用所用的路由假设。')}</small></label>
-          <label>{l('Direct venue', '直连交易所')}<select disabled={locked || draft.routing !== 'DIRECT'} value={draft.direct_venue ?? ''} onChange={e => change('direct_venue', e.target.value || null)} required={draft.routing === 'DIRECT'} aria-describedby="ib-fee-venue-help"><option value="">{l('Select a venue', '选择交易所')}</option>{settings.catalog.options.venues.map(value => <option key={value.value} value={value.value}>{value.label}</option>)}</select><small id="ib-fee-venue-help">{l('Required for DIRECT; SMART execution venue may remain unknown.', 'DIRECT 必填；SMART 实际成交场所可能未知。')}</small></label>
+          <label>{l('Direct venue', '直连交易所')}<select disabled={locked || draft.routing !== 'DIRECT'} value={draft.direct_venue ?? ''} onChange={e => change('direct_venue', e.target.value || null)} aria-describedby="ib-fee-venue-help"><option value="">{l('Unknown / not observed', '未知／尚未确认')}</option>{settings.catalog.options.venues.map(value => <option key={value.value} value={value.value}>{value.label}</option>)}</select><small id="ib-fee-venue-help">{l('Unknown may be saved for DIRECT. Fee estimates retain missing venue conditions; SMART does not fix a venue.', 'DIRECT 场所未知时仍可保存，估费保留缺项；SMART 不固定交易所。')}</small></label>
           <label>{l('Customer classification', '客户分类')}<select disabled={locked} value={draft.customer_class} onChange={e => change('customer_class', e.target.value)} aria-describedby="ib-fee-customer-help">{settings.catalog.options.customer_class.map(value => <option key={value} value={value}>{labels[value] ?? value}</option>)}</select><small id="ib-fee-customer-help">{l('Affects exchange charges; unknown stays incomplete.', '影响交易所费用；未知时保留费用缺项。')}</small></label>
           <label>{l('Tax rate (fraction)', '税率（小数比率）')}<input type="number" min="0" max="1" step="any" disabled={locked} value={draft.tax_rate ?? ''} placeholder={l('Unknown', '未知')} onChange={e => change('tax_rate', e.target.value || null)} aria-describedby="ib-fee-tax-help" /><small id="ib-fee-tax-help">{l('0.09 = 9%; blank is unknown, 0 means explicitly no tax.', '0.09 表示 9%；留空为未知，0 表示明确不适用。')}</small></label>
           <label>{l('Introducer fee / contract (USD)', '介绍商费用（美元/张）')}<input type="number" min="0" step="any" disabled={locked} value={draft.introducer_per_contract ?? ''} placeholder={l('Unknown', '未知')} onChange={e => change('introducer_per_contract', e.target.value || null)} aria-describedby="ib-fee-introducer-contract-help" /><small id="ib-fee-introducer-contract-help">{l('Additional amount per contract; blank is unknown.', '每张合约的附加费用；留空为未知。')}</small></label>

@@ -186,7 +186,7 @@ export const deleteBrokerAccount = (
 export interface IBOptionFeeConfig {
   schema_version: 'ibkr-us-options-profile.v1';
   source_version: string;
-  plan: 'PRO' | 'LITE';
+  plan: 'PRO' | 'LITE' | 'UNKNOWN';
   monthly_contracts: number | null;
   routing: 'SMART' | 'DIRECT';
   direct_venue: string | null;
@@ -224,7 +224,7 @@ export interface IBOptionFeeSettings {
     exchange_condition_examples?: Array<{ venue: string; symbol: string; customer_class: string; penny: boolean;
       order_kind: string; auction: string; counterparty_class: string; venue_routed: boolean;
       remove_per_contract: string | null; add_per_contract: string | null; reason_codes: string[]; source: string }>;
-    options: { plan: Array<'PRO' | 'LITE'>; routing: Array<'SMART' | 'DIRECT'>;
+    options: { plan: Array<IBOptionFeeConfig['plan']>; routing: Array<'SMART' | 'DIRECT'>;
       customer_class: string[]; venues: Array<{ value: string; label: string; orf_rate?: string }> };
   };
 }
