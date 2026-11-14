@@ -71,3 +71,10 @@ assert(resolveNotificationContent({ ...stalePrice, title: 'Custom title' }, 'en'
 assert(resolveNotificationContent({ ...stalePrice, localizedContent: { en: { title: 'Structured title', message: 'Structured message' } } }, 'en').message === 'Structured message', 'Explicit localized content must take precedence');
 assert(resolveNotificationContent({ ...stalePrice, localizedContent: { en: { title: 'Structured title', message: ' ' } } }, 'en').message.includes('5.3 seconds'), 'Blank localized fields must use known legacy translation');
 assert(resolveNotificationContent({ ...stalePrice, message: 'BRK B 最新价格已延迟 12 秒，Market Data 正在重新订阅。' }, 'en').message.startsWith('BRK B latest price is delayed by 12 seconds.'), 'Symbols with spaces and integer delay must be preserved');
+
+const unknownStalePrice = { ...stalePrice, message: 'VX 最新价格已延迟 None 秒，Market Data 正在重新订阅。' };
+assert(resolveNotificationContent(unknownStalePrice, 'en').title === 'Latest Price Delay Alert', 'Legacy None delay alerts must have an English title');
+assert(resolveNotificationContent(unknownStalePrice, 'en').message === 'VX latest price delay is unknown. Market Data is resubscribing.', 'An unknown historical delay must remain unknown in English');
+assert(resolveNotificationContent(unknownStalePrice, 'zh').message === unknownStalePrice.message, 'The original Chinese unknown-delay evidence must remain unchanged');
+assert(resolveNotificationContent({ ...unknownStalePrice, localizedContent: { en: { title: 'Source title', message: 'Source message' } } }, 'en').message === 'Source message', 'Explicit source translations must still win for unknown delay');
+assert(resolveNotificationContent({ ...unknownStalePrice, message: 'VX 最新价格已延迟 unavailable 秒，Market Data 正在重新订阅。' }, 'en').title === stalePrice.title, 'Unrecognized historical message contracts must not be rewritten');

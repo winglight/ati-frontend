@@ -151,11 +151,13 @@ const localizeLegacyMarketData = (
   locale: 'en' | 'zh'
 ): ResolvedNotificationContent | undefined => {
   if (locale !== 'en' || notification.title !== '最新行情延迟告警') return undefined;
-  const match = notification.message.match(/^(.+) 最新价格已延迟 (\d+(?:\.\d+)?) 秒，Market Data 正在重新订阅。$/);
+  const match = notification.message.match(/^(.+) 最新价格已延迟 (\d+(?:\.\d+)?|None) 秒，Market Data 正在重新订阅。$/);
   if (!match) return undefined;
   return {
     title: 'Latest Price Delay Alert',
-    message: `${match[1]} latest price is delayed by ${match[2]} seconds. Market Data is resubscribing.`
+    message: match[2] === 'None'
+      ? `${match[1]} latest price delay is unknown. Market Data is resubscribing.`
+      : `${match[1]} latest price is delayed by ${match[2]} seconds. Market Data is resubscribing.`
   };
 };
 
