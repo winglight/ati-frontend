@@ -5,7 +5,7 @@ import { BrokerProfilesApiError, configureIBOptionFees, fetchIBOptionFeeSettings
   type BrokerAccountProfile, type IBOptionFeeConfig, type IBOptionFeeSettings } from '@services/brokerProfilesApi';
 import styles from './BrokerAccountsModal.module.css';
 
-interface Props { profile: BrokerAccountProfile; token: string; readOnly: boolean; onSaved: () => Promise<void> }
+interface Props { profile: BrokerAccountProfile; actorKey: string; token: string; readOnly: boolean; onSaved: () => Promise<void> }
 interface Pending { key: string; revision: number; config: IBOptionFeeConfig; running: boolean }
 // Closing or unmounting the modal must not replace an uncertain request's key/body.
 const pendingRequests = new Map<string, Pending>();
@@ -13,11 +13,12 @@ type RequestUpdate = { busy: boolean; pending: boolean; error?: string; complete
 const requestListeners = new Map<string, Set<(update: RequestUpdate) => void>>();
 const notifyRequest = (scope: string, update: RequestUpdate) => requestListeners.get(scope)?.forEach(listener => listener(update));
 
-export default function IBOptionsFeeSettings({ profile, token, readOnly, onSaved }: Props) {
+export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnly, onSaved }: Props) {
   const { i18n } = useTranslation();
   const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (en: string, zh: string) => english ? en : zh;
-  const scope = `${token}:${profile.profile_id}`;
+  // Actor is only an in-memory recovery partition; authorization still uses the current token.
+  const scope = JSON.stringify([actorKey, profile.profile_id]);
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState<IBOptionFeeSettings | null>(null);
   const [draft, setDraft] = useState<IBOptionFeeConfig | null>(null);
@@ -26,13 +27,21 @@ export default function IBOptionsFeeSettings({ profile, token, readOnly, onSaved
   const [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(Boolean(pendingRequests.get(scope)));
   const mounted = useRef(true);
+  const savedCallback = useRef(onSaved); savedCallback.current = onSaved;
   const generation = useRef(0);
   useEffect(() => {
     const listener = (update: RequestUpdate) => {
       setBusy(update.busy); setUncertain(update.pending);
       if (update.error) setError(update.error);
-      if (update.completed) { setDirty(false); setOpen(false); }
+      if (update.completed) {
+        setDirty(false); setOpen(false);
+        void savedCallback.current().catch(reason => {
+          if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason));
+        });
+      }
     };
+    setBusy(Boolean(pendingRequests.get(scope)?.running));
+    setUncertain(Boolean(pendingRequests.get(scope)));
     const listeners = requestListeners.get(scope) ?? new Set();
     listeners.add(listener); requestListeners.set(scope, listeners);
     return () => { listeners.delete(listener); if (!listeners.size) requestListeners.delete(scope); };
@@ -72,7 +81,7 @@ export default function IBOptionsFeeSettings({ profile, token, readOnly, onSaved
       pendingRequests.delete(scope);
       notifyRequest(scope, { busy: false, pending: false, completed: true });
       if (mounted.current) { setUncertain(false); setDirty(false); setOpen(false); }
-      await onSaved();
+
     } catch (reason) {
       const unresolved = !(reason instanceof BrokerProfilesApiError)
         || reason.status >= 500 || reason.code === 'BROKER_PROFILE_OPERATION_IN_PROGRESS';

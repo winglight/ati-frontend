@@ -33,10 +33,10 @@ try {
     if(held)return new Promise<Response>(resolve=>{release=resolve;});
     return new Response(JSON.stringify({...profile,revision:8,config:{...profile.config,ib_options_fees:config}}));
   };
-  const props={profile,token:'fee-profile-fixture',readOnly:false,onSaved:async()=>{saves++;}};
-  const view=render(<IBOptionsFeeSettings {...props}/>);
+  const props={profile,actorKey:'fixture-actor-a',token:'fee-profile-fixture',readOnly:false,onSaved:async()=>{saves++;}};
+  let view=render(<IBOptionsFeeSettings {...props}/>);
   assert.equal(requests.length,0,'summary does not read provider or poll');
-  const trigger=view.getByText('Configure options fees');
+  let trigger=view.getByText('Configure options fees');
   trigger.focus(); fireEvent.click(trigger);
   await waitFor(()=>assert(view.getByLabelText(/^Pricing plan/)));
   assert.equal(requests.length,1);
@@ -66,6 +66,9 @@ try {
   assert.equal(body.config.tax_rate,null); assert.equal(body.config.monthly_contracts,null);
   assert.equal(body.config.plan,'LITE'); assert.equal(body.config.basis,'ESTIMATE');
   fireEvent.click(view.getByText('Close'));
+  view.unmount();
+  view=render(<IBOptionsFeeSettings {...props} token="fee-refreshed"/>);
+  trigger=view.getByText('Configure options fees');
   fireEvent.click(trigger);
   fail=false;
   fireEvent.click(view.getByText('Retry original request'));
@@ -74,6 +77,7 @@ try {
   assert.equal(second.body,first.body);
   assert.equal(second.headers.get('Idempotency-Key'),first.headers.get('Idempotency-Key'));
   assert.equal(second.headers.get('If-Match'),first.headers.get('If-Match'));
+  assert.equal(second.headers.get('Authorization'),'Bearer fee-refreshed','token refresh uses current credentials and original request identity');
   assert.equal(document.querySelector('[role="dialog"]'),null);
 
   // A parent close can unmount the entire settings subtree while its request is in flight.
@@ -83,7 +87,13 @@ try {
   fireEvent.submit(document.querySelector('form')!);
   await waitFor(()=>assert(release));
   view.unmount();
-  const resumed=render(<IBOptionsFeeSettings {...props}/>);
+  const other=render(<IBOptionsFeeSettings {...props} actorKey="different-actor" token="other-user-token"/>);
+  fireEvent.click(other.getByText('Configure options fees'));
+  await waitFor(()=>assert(other.getByLabelText(/^Pricing plan/)));
+  assert.equal(other.queryByText('Retry original request'),null,'another user cannot inherit a pending request');
+  assert.equal(requests.filter(r=>r.method==='PATCH').length,3);
+  other.unmount();
+  const resumed=render(<IBOptionsFeeSettings {...props} token="fee-refreshed-again"/>);
   fireEvent.click(resumed.getByText('Configure options fees'));
   assert(resumed.getByText(/The exact request is retained/));
   release!(new Response(JSON.stringify({...profile,revision:8})));
