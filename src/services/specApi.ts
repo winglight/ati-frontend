@@ -795,6 +795,7 @@ export interface SpecDeploymentDetailResponse {
   deployment: SpecDeploymentSummary;
   runtimeLogGroups: SpecRuntimeLogGroupsResponse;
   performance: SpecPerformanceDetailResponse;
+  performanceError?: { status: number; detail: unknown };
   byDayPerformance: SpecPerformanceDetailResponse;
   riskEESummary: SpecRiskEESummaryResponse;
   bundle: SpecBundle;

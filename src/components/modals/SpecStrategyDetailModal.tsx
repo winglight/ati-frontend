@@ -942,7 +942,17 @@ function SpecStrategyDetailModal({
           setRuntimeLogGroups((current) => runtimePushRevision.current === pushRevisionAtStart ? groups : mergeRuntimeLogGroups(groups, current));
         }
         if (detailResponse.riskEESummary) setRiskEESummary(detailResponse.riskEESummary);
-        if (detailResponse.performance) setPerformance({ selectionKey: performanceSelectionKey, data: detailResponse.performance });
+        if (detailResponse.performanceError) {
+          setPerformance(null);
+          const detail = detailResponse.performanceError.detail;
+          const code = typeof detail === 'string' ? detail :
+            detail && typeof detail === 'object' && 'code' in detail ? String(detail.code) : '';
+          setPerformanceError(l('Performance and current positions are unavailable.', '绩效和当前持仓数据不可用。') +
+            (code ? ` (${code})` : ''));
+        } else if (detailResponse.performance) {
+          setPerformance({ selectionKey: performanceSelectionKey, data: detailResponse.performance });
+          setPerformanceError(null);
+        }
         if (detail.deploymentValidation?.agentStrategy === true && isAdmin) {
           void fetchLocalLlmProvider(token)
             .then((provider) => {
@@ -966,6 +976,13 @@ function SpecStrategyDetailModal({
       })
       .catch((nextError) => {
         if (!active) {
+          return;
+        }
+        if (activeDeploymentDetail && (tab === 'performance' || tab === 'trades')) {
+          setPerformance(null);
+          setPerformanceError(nextError instanceof Error ? nextError.message :
+            l('Performance is unavailable.', '绩效数据不可用。'));
+          setDetailLoadState({ selectionKey: detailSelectionKey, status: 'loaded' });
           return;
         }
         setDetailLoadState({
@@ -1364,6 +1381,10 @@ function SpecStrategyDetailModal({
               tabIndex={0} ref={panelRef} className={styles.tabPanel}>
               {tab === 'overview' && (
                 <>
+                  {performanceError ? <div className={styles.errorBanner} role="alert">
+                    {performanceError} <button type="button" className={styles.headerButton}
+                      onClick={() => setDetailRetry((revision) => revision + 1)}>{l('Retry', '重试')}</button>
+                  </div> : null}
                   <div className={styles.keyMetrics}>
                     <DetailMetric label={l('Today’s net realized PnL', '今日净已实现盈亏')} value={formatSignedNumber(realizedToday)}
                       hint={dailyMetric?.deploymentId === deploymentId ? dailyMetric.tradingDate ? `${dailyMetric.tradingDate} · ${l('New York market day · includes fees', '纽约市场日 · 含手续费')}` : undefined : undefined} />

@@ -73,6 +73,28 @@ it('keeps failures distinct from empty data and supports explicit retry',async()
     await waitFor(()=>assert(view.queryByRole('tab',{name:'Overview'})));
   });
 });
+it('keeps configuration accessible when the current account performance read is rejected',async()=>{
+  await harness(async({pending,view})=>{
+    const response = {...detail(44), performance:undefined,
+      performanceError:{status:409,detail:{code:'ACCOUNT_SCOPE_CHANGED'}}};
+    await act(async()=>pending[0].respond(response));
+    await waitFor(()=>assert(view.queryByRole('tab',{name:'Configuration'})));
+    assert(view.getByRole('alert').textContent?.includes('ACCOUNT_SCOPE_CHANGED'));
+    assert(view.getAllByText('Current positions unavailable').length > 0);
+    assert.equal(view.queryByText('Flat'),null);
+    fireEvent.click(view.getByRole('tab',{name:'Performance'}));
+    await waitFor(()=>assert.equal(pending.length,2));
+    await act(async()=>pending[1].respond({detail:{code:'ACCOUNT_SCOPE_CHANGED'}},409));
+    await waitFor(()=>assert(view.queryByRole('tab',{name:'Configuration'})));
+    assert.equal(view.queryByText('Unable to load deployment details. Subscription and runtime status are unavailable.'),null);
+    fireEvent.click(view.getByRole('tab',{name:'Configuration'}));
+    await waitFor(()=>assert.equal(pending.length,3));
+    assert.equal(pending[2].section,'configuration');
+    await act(async()=>pending[2].respond(detail(44)));
+    assert(view.getByText('CURRENT'));
+    assert.equal(pending.length,3,'no timer retries or mutation');
+  });
+});
 it('ignores late success and failure after switching deployment or version',async()=>{
   await harness(async({pending,view,show})=>{
     show(45);await waitFor(()=>assert.equal(pending.length,2));
