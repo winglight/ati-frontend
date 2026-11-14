@@ -58,3 +58,10 @@
   .profile, .selected { min-height: 56px; }
   .form input, .form select { min-height: 44px; font-size: 16px; }
 }
+
+.feeForm > p, .feeForm > [role="alert"] { grid-column: 1 / -1; }
+
+.feeCatalog { grid-column: 1 / -1; font-size: 12px; }
+.feeCatalog table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.feeCatalog th, .feeCatalog td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--color-border-subtle); }
+.feeCatalog caption { text-align: left; font-weight: 600; padding: 8px 0; }

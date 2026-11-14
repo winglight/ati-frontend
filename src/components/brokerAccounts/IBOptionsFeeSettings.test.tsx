@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import IBOptionsFeeSettings from './IBOptionsFeeSettings';
+import type { BrokerAccountProfile, IBOptionFeeConfig } from '@services/brokerProfilesApi';
+import i18n from '@i18n';
+
+await i18n.changeLanguage('en');
+const config: IBOptionFeeConfig = {
+  schema_version: 'ibkr-us-options-profile.v1', source_version: 'official-fixture', plan: 'PRO',
+  monthly_contracts: null, routing: 'SMART', direct_venue: null, customer_class: 'UNKNOWN', tax_rate: null,
+  introducer_per_contract: null, introducer_per_order: null, basis: 'ESTIMATE'
+};
+const profile: BrokerAccountProfile = {
+  profile_id:'ibkr_paper',adapter_type:'ibkr_paper',display_name:'IB',environment:'PAPER',
+  management_mode:'deployment_singleton',enabled:true,installed:true,configured:true,active:true,
+  lifecycle_status:'ready',configuration_status:'valid',config:{stock_fee:'preserved'},revision:7,credentials:{configured:true}
+};
+const settings = { configured:false,profile_id:'ibkr_paper',profile_revision:7,connection_revision:3,
+  config:null,config_hash:null,default_draft:config,catalog:{source_version:'official-fixture',observed_date:'2026-11-14',orf_effective_from:'2026-11-01',occ_per_contract:'0.025',cat_per_contract:'0.0003',orf_per_contract:{BOX:'0.022'},
+  options:{plan:['PRO','LITE'],routing:['SMART','DIRECT'],customer_class:['UNKNOWN','PUBLIC_CUSTOMER'],venues:[{value:'BOX',label:'BOX'}]}} };
+const originalFetch = globalThis.fetch;
+const requests: Array<{ method:string; headers:Headers; body:string }> = [];
+let fail = true;
+let saves = 0;
+let release: ((value: Response) => void) | null = null;
+let held = false;
+try {
+  globalThis.fetch = async (_input, options) => {
+    const method=options?.method??'GET';
+    requests.push({method,headers:new Headers(options?.headers),body:String(options?.body??'')});
+    if(method==='GET')return new Response(JSON.stringify(settings));
+    if(fail)throw new TypeError('fixture network loss after request');
+    if(held)return new Promise<Response>(resolve=>{release=resolve;});
+    return new Response(JSON.stringify({...profile,revision:8,config:{...profile.config,ib_options_fees:config}}));
+  };
+  const props={profile,token:'fee-profile-fixture',readOnly:false,onSaved:async()=>{saves++;}};
+  const view=render(<IBOptionsFeeSettings {...props}/>);
+  assert.equal(requests.length,0,'summary does not read provider or poll');
+  const trigger=view.getByText('Configure options fees');
+  trigger.focus(); fireEvent.click(trigger);
+  await waitFor(()=>assert(view.getByLabelText(/^Pricing plan/)));
+  assert.equal(requests.length,1);
+  assert(view.getByText('Official fee components and effective dates'));
+  assert(view.getByText('OCC'));
+  assert(view.getByText('0.025 USD/contract'));
+  assert.equal((view.getByLabelText(/^Tax rate \(fraction\)/) as HTMLInputElement).value,'');
+  assert.equal((view.getByLabelText(/^Monthly contracts/) as HTMLInputElement).value,'');
+  fireEvent.change(view.getByLabelText(/^Pricing plan/),{target:{value:'LITE'}});
+  fireEvent.keyDown(document,{key:'Escape'});
+  await waitFor(()=>assert.equal(document.querySelector('[role="dialog"]'),null));
+  assert.equal(document.activeElement,trigger,'ESC restores trigger focus');
+  fireEvent.click(trigger);
+  assert.equal((view.getByLabelText(/^Pricing plan/) as HTMLSelectElement).value,'LITE','unsaved draft survives close');
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(()=>assert(view.getByRole('alert').textContent?.includes('network loss')));
+  const first=requests.find(r=>r.method==='PATCH')!;
+  assert.equal(first.headers.get('If-Match'),'"7"');
+  assert(first.headers.get('Idempotency-Key'));
+  const body=JSON.parse(first.body);
+  assert.equal(body.config.tax_rate,null); assert.equal(body.config.monthly_contracts,null);
+  assert.equal(body.config.plan,'LITE'); assert.equal(body.config.basis,'ESTIMATE');
+  fireEvent.click(view.getByText('Close'));
+  fireEvent.click(trigger);
+  fail=false;
+  fireEvent.click(view.getByText('Retry original request'));
+  await waitFor(()=>assert.equal(saves,1));
+  const second=requests.filter(r=>r.method==='PATCH')[1];
+  assert.equal(second.body,first.body);
+  assert.equal(second.headers.get('Idempotency-Key'),first.headers.get('Idempotency-Key'));
+  assert.equal(second.headers.get('If-Match'),first.headers.get('If-Match'));
+  assert.equal(document.querySelector('[role="dialog"]'),null);
+
+  // A parent close can unmount the entire settings subtree while its request is in flight.
+  held=true;
+  fireEvent.click(trigger);
+  await waitFor(()=>assert(view.getByLabelText(/^Pricing plan/)));
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(()=>assert(release));
+  view.unmount();
+  const resumed=render(<IBOptionsFeeSettings {...props}/>);
+  fireEvent.click(resumed.getByText('Configure options fees'));
+  assert(resumed.getByText(/The exact request is retained/));
+  release!(new Response(JSON.stringify({...profile,revision:8})));
+  await waitFor(()=>assert.equal(saves,2));
+  await waitFor(()=>assert.equal(document.querySelector('[role="dialog"]'),null));
+  assert.equal(requests.filter(r=>r.method==='PATCH').length,3,'remount does not duplicate the pending write');
+} finally { globalThis.fetch=originalFetch; cleanup(); }
