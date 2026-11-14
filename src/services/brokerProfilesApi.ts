@@ -181,3 +181,54 @@ export const deleteBrokerAccount = (
     }
   }
 );
+
+export interface IBOptionFeeConfig {
+  schema_version: 'ibkr-us-options-profile.v1';
+  source_version: string;
+  plan: 'PRO' | 'LITE';
+  monthly_contracts: number | null;
+  routing: 'SMART' | 'DIRECT';
+  direct_venue: string | null;
+  customer_class: string;
+  tax_rate: string | null;
+  introducer_per_contract: string | null;
+  introducer_per_order: string | null;
+  basis: 'ESTIMATE';
+}
+export interface IBOptionFeeSettings {
+  configured: boolean;
+  profile_id: string;
+  profile_revision: number;
+  connection_revision: number;
+  config: IBOptionFeeConfig | null;
+  config_hash: string | null;
+  default_draft: IBOptionFeeConfig;
+  catalog: {
+    source_version: string;
+    observed_date: string;
+    currency?: string;
+    commission_source?: string;
+    orf_source?: string;
+    orf_effective_from?: string;
+    orf_per_contract?: Record<string, string>;
+    commission_minimum_per_order_per_leg?: string;
+    direct_per_contract?: string;
+    pro_tiers?: Array<{ through: number | null; premium_below_005?: string; premium_below_010?: string; other?: string; all?: string }>;
+    lite_first_1000_per_contract?: string;
+    occ_per_contract?: string;
+    cat_per_contract?: string;
+    sec_sell_notional_rate?: string;
+    taf_holiday?: { from_date: string; through_date: string; sell_contract_rate: string };
+    options: { plan: Array<'PRO' | 'LITE'>; routing: Array<'SMART' | 'DIRECT'>;
+      customer_class: string[]; venues: Array<{ value: string; label: string; orf_rate?: string }> };
+  };
+}
+export const fetchIBOptionFeeSettings = (token: string, profileId: string): Promise<IBOptionFeeSettings> =>
+  request(`/runtime/broker-accounts/${encodeURIComponent(profileId)}/option-fees`, token);
+
+export const configureIBOptionFees = (token: string, profileId: string, revision: number,
+  config: IBOptionFeeConfig, idempotencyKey: string): Promise<BrokerAccountProfile> =>
+  request(`/runtime/broker-accounts/${encodeURIComponent(profileId)}/option-fees`, token, {
+    method: 'PATCH', headers: { 'If-Match': `"${revision}"`, 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ config })
+  });
