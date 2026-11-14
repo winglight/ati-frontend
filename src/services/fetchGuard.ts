@@ -399,7 +399,6 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}|optional-price:${originalHeaders.get(OPTIONAL_LATEST_PRICE_HEADER) === 'true'}`;
     const authorization = originalHeaders.get('Authorization');
     const suppliedToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const currentToken = tokenGeneration === generation ? browserSession.getToken() : null;
     const usesBrowserSession = isBrowserSessionApiRequest(url) && (!authorization
       || Boolean(tokenGeneration === generation && suppliedToken && sessionTokens.has(suppliedToken)));
 
@@ -430,9 +429,10 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       requestHeaders.delete(OPTIONAL_LATEST_PRICE_HEADER);
       requestInit = { ...init, headers: requestHeaders };
     }
-    if (usesBrowserSession && currentToken) {
+    if (usesBrowserSession) {
       // Every protected first send needs access Bearer auth: the HttpOnly cookie
-      // is refresh-only. Join any renewal before sending, including for writes.
+      // is refresh-only. Cold bootstrap also has no in-memory token yet.
+      // Join recovery before the first send, including writes; never probe unauthenticated.
       const token = await browserSession.recover();
       if (generation !== browserSession.getGeneration()) throw new SessionSupersededError();
       requestHeaders.set('Authorization', `Bearer ${token}`);
@@ -584,4 +584,5 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     return response;
   };
 };
+
 
