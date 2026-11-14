@@ -28,6 +28,7 @@ export interface BrokerAccountProfile {
   configuration_status: string;
   config?: Record<string, unknown>;
   revision: number;
+  connection_revision?: number;
   credentials: { configured: boolean };
   broker_account?: {
     id: string;
@@ -219,6 +220,10 @@ export interface IBOptionFeeSettings {
     cat_per_contract?: string;
     sec_sell_notional_rate?: string;
     taf_holiday?: { from_date: string; through_date: string; sell_contract_rate: string };
+    venue_schedules?: Array<{ venue: string; official_url: string; observed_date: string; retrieval_status: string }>;
+    exchange_condition_examples?: Array<{ venue: string; symbol: string; customer_class: string; penny: boolean;
+      order_kind: string; auction: string; counterparty_class: string; venue_routed: boolean;
+      remove_per_contract: string | null; add_per_contract: string | null; reason_codes: string[]; source: string }>;
     options: { plan: Array<'PRO' | 'LITE'>; routing: Array<'SMART' | 'DIRECT'>;
       customer_class: string[]; venues: Array<{ value: string; label: string; orf_rate?: string }> };
   };
