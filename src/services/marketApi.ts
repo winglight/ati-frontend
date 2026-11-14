@@ -1,5 +1,5 @@
 import i18n from '@i18n';
-import { OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
+import { OPTIONAL_LATEST_BAR_HEADER, OPTIONAL_LATEST_PRICE_HEADER } from './optionalMarketSnapshot';
 import { registerSessionCache, getCacheGeneration } from './sessionCache';
 import type {
   MarketAvailability,
@@ -254,8 +254,10 @@ const fetchJson = async <T>(path: string, token: string, init?: RequestInit): Pr
   };
 
   if (isCoalescableGetRequest(init)) {
-    const optional = new Headers(init?.headers).get(OPTIONAL_LATEST_BAR_HEADER) === 'true';
-    return coalesceGetJsonRequest<T>(`${buildGetRequestCoalesceKey(url, token)}|optional-latest:${optional}`, execute);
+    const headers = new Headers(init?.headers);
+    const optional = headers.get(OPTIONAL_LATEST_BAR_HEADER) === 'true';
+    const optionalPrice = headers.get(OPTIONAL_LATEST_PRICE_HEADER) === 'true';
+    return coalesceGetJsonRequest<T>(`${buildGetRequestCoalesceKey(url, token)}|optional-latest:${optional}|optional-price:${optionalPrice}`, execute);
   }
   return execute();
 };
@@ -834,7 +836,7 @@ export const loadMarketSnapshot = async (
 
     if (params.requireRealtime) {
       try {
-        realtimeTicker = await fetchLatestPrice(token, params.symbol);
+        realtimeTicker = await fetchLatestPrice(token, params.symbol, { optional: true });
       } catch (error) {
         if (!(error instanceof MarketApiError) || (error.status !== 404 && error.status !== 503)) {
           throw error;
@@ -1724,7 +1726,8 @@ export const stopMarketSubscription = async (
 
 export const fetchLatestPrice = async (
   token: string,
-  symbol: string
+  symbol: string,
+  options: { optional?: boolean } = {}
 ): Promise<MarketTickerSnapshot | null> => {
   const normalizedSymbol = normalizeTrimmedString(symbol);
   if (!normalizedSymbol) {
@@ -1743,7 +1746,7 @@ export const fetchLatestPrice = async (
   const raw = await fetchJson<Record<string, unknown>>(
     `/market/price/latest?${new URLSearchParams({ symbol: normalizedSymbol }).toString()}`,
     token,
-    { method: 'GET' }
+    { method: 'GET', ...(options.optional ? { headers: { [OPTIONAL_LATEST_PRICE_HEADER]: 'true' } } : {}) }
   );
   if (!raw || typeof raw !== 'object') {
     return null;

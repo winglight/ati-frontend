@@ -1,5 +1,5 @@
 import i18n from '@i18n';
-import { isOptionalLatestBarCacheMiss, OPTIONAL_LATEST_BAR_HEADER } from './optionalMarketSnapshot';
+import { isOptionalLatestBarCacheMiss, isOptionalLatestPriceCacheMiss, OPTIONAL_LATEST_BAR_HEADER, OPTIONAL_LATEST_PRICE_HEADER } from './optionalMarketSnapshot';
 import { requireEulaConsent } from '@store/slices/authSlice';
 import { checkCurrentEula } from '@store/thunks/auth';
 import { addToast } from '@store/slices/toastSlice';
@@ -396,7 +396,7 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const requestBody = isAuthRequest(url) ? '[authentication request redacted]' : truncate(safeStringify(init?.body ?? ''));
     const generation = browserSession.getGeneration();
     const originalHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}`;
+    const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}|optional-price:${originalHeaders.get(OPTIONAL_LATEST_PRICE_HEADER) === 'true'}`;
     const authorization = originalHeaders.get('Authorization');
     const suppliedToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const currentToken = tokenGeneration === generation ? browserSession.getToken() : null;
@@ -425,8 +425,9 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     // This is client-only presentation metadata, not a backend API header.
     // Strip it before transport (including auth retries) so cross-origin
     // deployments do not require a new CORS allow-header or receive UI flags.
-    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER)) {
+    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER) || requestHeaders.has(OPTIONAL_LATEST_PRICE_HEADER)) {
       requestHeaders.delete(OPTIONAL_LATEST_BAR_HEADER);
+      requestHeaders.delete(OPTIONAL_LATEST_PRICE_HEADER);
       requestInit = { ...init, headers: requestHeaders };
     }
     if (usesBrowserSession && currentToken) {
@@ -472,7 +473,8 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const responsePayload = parseJsonRecord(responseBody);
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
-    if (isOptionalLatestBarCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)) {
+    if (isOptionalLatestBarCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)
+      || isOptionalLatestPriceCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)) {
       clearFailure(key);
       return response;
     }
