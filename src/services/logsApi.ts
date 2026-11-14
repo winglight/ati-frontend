@@ -74,6 +74,7 @@ export interface LogsFiltersPayload {
 }
 
 export interface LogsResponsePayload {
+  query_status?: { complete?: boolean; indexing?: boolean; coverage?: string; error?: string | null };
   entries?: LogEntryPayload[] | null;
   pagination?: LogsPaginationPayload | null;
   available_levels?: string[] | null;
@@ -98,6 +99,8 @@ export interface LogEntry {
 }
 
 export interface LogQueryResult {
+  totalKnown?: boolean;
+  indexFailed?: boolean;
   entries: LogEntry[];
   page: number;
   pageSize: number;
@@ -119,6 +122,7 @@ export interface LogQueryResult {
 }
 
 export interface LogQueryParams {
+  requestId?: string;
   page?: number;
   pageSize?: number;
   levels?: string[];
@@ -219,6 +223,7 @@ const buildQuery = (params: LogQueryParams): string => {
   if (params.module) {
     searchParams.set('module', params.module);
   }
+  if (params.requestId?.trim()) searchParams.set('request_id', params.requestId.trim());
   applyFilterParams(searchParams, params);
   const query = searchParams.toString();
   return query ? `?${query}` : '';
@@ -309,6 +314,8 @@ export const fetchLogs = async (params: LogQueryParams = {}): Promise<LogQueryRe
 
   return {
     entries: normalizedEntries,
+    totalKnown: payload.query_status?.complete !== false && typeof pagination.total === 'number',
+    indexFailed: Boolean(payload.query_status?.error),
     page: typeof pagination.page === 'number' && pagination.page > 0 ? pagination.page : params.page ?? 1,
     pageSize:
       typeof pagination.page_size === 'number' && pagination.page_size > 0

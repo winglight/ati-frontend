@@ -1,6 +1,5 @@
 import { LogDetails, LogDetailsScope } from '@components/logs/LogDetails';
-import { useLogsStream } from '../../hooks/useLogsStream';
-import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import styles from './LogsModal.module.css';
 import { DEFAULT_LOG_LEVELS, expandLevels, sortLevels } from '../../utils/logLevels';
@@ -8,10 +7,8 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { fetchLogs } from '@store/thunks/logs';
 import { useTranslation } from '@i18n';
 import { displayLogLevel } from '@utils/runtimeDisplayLabels';
-import { matchesLogModule } from '@utils/logModules';
 import {
   resetFilters,
-  setAutoTail,
   setDateRange,
   setLevels,
   setModule,
@@ -67,7 +64,6 @@ const fromInputValue = (value: string): string | null => {
   return parsed.toISOString();
 };
 
-const normalize = (value: string | null | undefined): string => value?.trim() ?? '';
 
 const resolveRange = (
   range: 'today' | 'week' | 'custom',
@@ -141,7 +137,6 @@ function LogsModal({ open, onClose }: LogsModalProps) {
     }
   }, [dispatch, logsState.status, open]);
 
-  useLogsStream(open);
 
   useEffect(() => {
     if (!open) {
@@ -209,78 +204,9 @@ function LogsModal({ open, onClose }: LogsModalProps) {
     return logsState.hasNext ? logsState.page + 1 : Math.max(logsState.page, 1);
   }, [logsState.hasNext, logsState.page, logsState.pageSize, logsState.total]);
 
-  const filteredEntries = useMemo(() => {
-    const moduleTokens =
-      logsState.filters.module && logsState.filters.module !== 'all'
-        ? logsState.filters.module
-            .split(',')
-            .map((token) => token.trim().toLowerCase())
-            .filter(Boolean)
-        : [];
-    const requestTerm = normalize(logsState.filters.requestId).toLowerCase();
-    const searchTerm = normalize(logsState.filters.search).toLowerCase();
-    const levelFilter = expandLevels(logsState.filters.levels);
-
-    return logsState.entries.filter((entry) => {
-      if (moduleTokens.length > 0) {
-        if (!matchesLogModule(entry, moduleTokens)) {
-          return false;
-        }
-      }
-      if (requestTerm) {
-        const request = normalize(entry.requestId).toLowerCase();
-        if (!request.includes(requestTerm)) {
-          return false;
-        }
-      }
-      if (searchTerm) {
-        const haystack = [entry.message, entry.raw, entry.logger, entry.requestId]
-          .map((item) => normalize(item).toLowerCase())
-          .join('\n');
-        if (!haystack.includes(searchTerm)) {
-          return false;
-        }
-      }
-      if (levelFilter.length > 0) {
-        const level = (entry.level ?? 'INFO').toUpperCase();
-        if (!levelFilter.includes(level)) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [logsState.entries, logsState.filters]);
-
-  const sortedEntries = useMemo(
-    () => [...filteredEntries].sort((a, b) => a.sequence - b.sequence),
-    [filteredEntries]
-  );
-
-  useEffect(() => {
-    if (!open || !logsState.autoTail) {
-      return;
-    }
-    const container = logStreamRef.current;
-    if (container) {
-      container.scrollTop = container.scrollHeight;
-    }
-  }, [sortedEntries, logsState.autoTail, open]);
-
-  const statusText = useMemo(() => {
-    if (logsState.streamStatus === 'failed') {
-      return logsState.streamError ?? t('logs.modal.status.failed');
-    }
-    if (logsState.streamStatus === 'connecting') {
-      return t('logs.modal.status.connecting');
-    }
-    if (logsState.streamStatus === 'active') {
-      return t('logs.modal.status.active');
-    }
-    if (logsState.status === 'loading') {
-      return t('logs.modal.status.loading');
-    }
-    return t('logs.modal.status.ready');
-  }, [logsState.status, logsState.streamError, logsState.streamStatus, t]);
+  const statusText = logsState.status === 'loading' ? t('logs.modal.status.loading')
+    : logsState.indexFailed ? t('logs.modal.status.index_failed')
+    : logsState.totalKnown === false ? t('logs.modal.status.indexing') : t('logs.modal.status.ready');
 
   const loading = logsState.status === 'loading';
 
@@ -316,6 +242,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
         end: end ?? undefined,
         levels: expandedLevels.length ? expandedLevels : undefined,
         search: trimmedSearch || undefined,
+        requestId: trimmedRequest,
         module: selectedModule
       })
     );
@@ -351,7 +278,6 @@ function LogsModal({ open, onClose }: LogsModalProps) {
       applyDebounceRef.current = null;
     }
     dispatch(resetFilters());
-    dispatch(setAutoTail(false));
     setModuleSelect('all');
     setRangeSelect('today');
     setLevelSelect('all');
@@ -367,16 +293,9 @@ function LogsModal({ open, onClose }: LogsModalProps) {
       return;
     }
     dispatch(setPage(next));
-    if (next !== 1 && logsState.autoTail) {
-      dispatch(setAutoTail(false));
-    }
     void dispatch(fetchLogs({ page: next }));
   };
 
-  const handleToggleTail = (event: ChangeEvent<HTMLInputElement>) => {
-    const enabled = event.target.checked;
-    dispatch(setAutoTail(enabled));
-  };
 
   return (
     <Modal open={open} onClose={onClose} title={t('logs.modal.title')} size="lg">
@@ -508,6 +427,7 @@ function LogsModal({ open, onClose }: LogsModalProps) {
             <button
               type="button"
               className={styles.pageButton}
+              disabled={loading || logsState.page <= 1}
               onClick={() => handlePageChange(logsState.page - 1)}
             >
               {t('logs.modal.pagination.prev')}
@@ -515,24 +435,21 @@ function LogsModal({ open, onClose }: LogsModalProps) {
             <button
               type="button"
               className={styles.pageButton}
+              disabled={loading || logsState.totalKnown === false || !logsState.hasNext}
               onClick={() => handlePageChange(logsState.page + 1)}
             >
               {t('logs.modal.pagination.next')}
             </button>
           </div>
-          <label className={styles.tailToggle}>
-            <input
-              type="checkbox"
-              checked={logsState.autoTail}
-              onChange={handleToggleTail}
-            />
-            <span className={styles.tailLabel}>{t('logs.modal.tail.auto_follow')}</span>
-          </label>
+          <button type="button" className={styles.secondaryButton}
+            disabled={loading} onClick={() => void dispatch(fetchLogs({ page: logsState.page }))}>
+            {t('logs.modal.actions.refresh')}
+          </button>
           <div className={styles.status}>{statusText}</div>
         </div>
         <LogDetailsScope key={detailScopeKey} token={detailToken}>
         <div className={styles.logStream} ref={logStreamRef}>
-          {sortedEntries.map((entry) => {
+          {logsState.entries.map((entry) => {
             const level = (entry.level ?? 'INFO').toUpperCase();
             return (
               <div
@@ -551,15 +468,15 @@ function LogsModal({ open, onClose }: LogsModalProps) {
               </div>
             );
           })}
-          {!sortedEntries.length && !loading ? (
-            <div className={styles.empty}>{t('logs.modal.empty')}</div>
+          {!logsState.entries.length && !loading ? (
+            <div className={styles.empty}>{t(logsState.totalKnown === false ? 'logs.modal.empty_preview' : 'logs.modal.empty')}</div>
           ) : null}
           {loading ? <div className={styles.loading}>{t('logs.modal.loading')}</div> : null}
         </div>
         </LogDetailsScope>
         <div className={styles.metaRow}>
           <div className={styles.pageInfo}>
-            {t('logs.modal.meta.page_info', { page: logsState.page, total: totalPages })}
+            {t('logs.modal.meta.page_info', { page: logsState.page, total: logsState.totalKnown === false ? '—' : totalPages })}
           </div>
           <div className={styles.metaDetails}>
             {logsState.sourcePaths.length > 0 ? (

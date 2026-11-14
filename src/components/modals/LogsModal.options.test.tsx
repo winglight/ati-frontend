@@ -13,10 +13,13 @@ import { matchesLogModule } from '@utils/logModules';
 const originalFetch = globalThis.fetch;
 const entry: LogEntry = { sequence: 1, logId: 'option-entry', timestamp: new Date().toISOString(), level: 'INFO', message: 'option fixture event', module: 'options_service', logger: 'uvicorn.error', requestId: null, context: {}, raw: null };
 const payload = { entries: [{ ...entry, log_id: entry.logId }], available_modules: ['options_service', 'broker_runner', 'custom-module'], filters: {}, pagination: { page: 1, page_size: 100, total: 1 } };
-const response = () => new Response(JSON.stringify(payload), { status: 200 });
 const delay = () => new Promise(resolve => setTimeout(resolve, 400));
 const calls: string[] = [];
-globalThis.fetch = async input => { calls.push(String(input)); return response(); };
+globalThis.fetch = async input => {
+  calls.push(String(input));
+  const module = new URL(String(input), 'http://localhost').searchParams.get('module');
+  return new Response(JSON.stringify({ ...payload, entries: module === 'broker_runner' ? [] : payload.entries }), { status: 200 });
+};
 try {
   assert.equal(matchesLogModule(entry, ['options_service']), true, 'source module must win over unrelated logger');
   assert.equal(matchesLogModule({ ...entry, logger: 'broker_runner' }, ['broker_runner']), false, 'source module must prevent false logger match');
@@ -30,7 +33,11 @@ try {
   let streamed: LogEntry[] = [];
   await assert.rejects(subscribeLogs({ module: 'options_service' }, 'test-token', new AbortController().signal, data => { streamed = data.entries; }), /disconnected/);
   assert.equal(streamed[0].module, 'options_service');
-  globalThis.fetch = async input => { calls.push(String(input)); return response(); };
+  globalThis.fetch = async input => {
+  calls.push(String(input));
+  const module = new URL(String(input), 'http://localhost').searchParams.get('module');
+  return new Response(JSON.stringify({ ...payload, entries: module === 'broker_runner' ? [] : payload.entries }), { status: 200 });
+};
 
   await i18n.changeLanguage('en');
   const initial = logsReducer(undefined, { type: 'init' });
@@ -73,7 +80,7 @@ try {
   const liveStore = configureStore({ reducer: { logs: logsReducer, auth: (state = { token: 'test-token' }) => state }, preloadedState: { logs: { ...initial, status: 'succeeded' as const, autoTail: true, entries: [entry], filters: { ...initial.filters, module: 'options_service' } } } });
   const live = (open = true) => <StrictMode><Provider store={liveStore}><LogsModal open={open} onClose={() => {}} /></Provider></StrictMode>;
   const liveView = render(live());
-  assert.ok(streams.length > 0);
+  assert.equal(streams.length, 0, 'a saved auto-tail preference must not open an incremental stream');
   liveView.rerender(live(false));
   await act(async () => {
     for (const stream of streams) {
@@ -83,7 +90,15 @@ try {
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   assert.equal(liveStore.getState().logs.entries.some(item => item.sequence === 999), false);
-  console.log('Options log source mapping, SSE, bilingual modal, repeated filter, reopen and stale request checks passed');
+  // Client displays the server's page in its existing order; it neither filters
+  // module/request IDs nor sorts a previously downloaded larger collection.
+  await act(async () => {
+    liveStore.dispatch(fetchLogsAction.pending('server-page', { module: 'options_service' }));
+    liveStore.dispatch(fetchLogsAction.fulfilled({ ...result, entries: [{ ...entry, module: 'server-authoritative', message: 'server page', sequence: 1 }] }, 'server-page', { module: 'options_service' }));
+  });
+  liveView.rerender(live());
+  assert.ok(screen.getByText('server page'));
+  console.log('Server-filtered log snapshots, no incremental subscription, bilingual modal and stale request checks passed');
 } finally {
   cleanup();
   globalThis.fetch = originalFetch;

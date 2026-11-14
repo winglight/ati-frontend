@@ -1,5 +1,4 @@
 import { LogDetails, LogDetailsScope } from '@components/logs/LogDetails';
-import { useLogsStream } from '../hooks/useLogsStream';
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeader from './components/PageHeader';
 import layoutStyles from './PageLayout.module.css';
@@ -87,7 +86,6 @@ function LogsPage() {
     }
   }, [dispatch, logsState.status]);
 
-  useLogsStream(true);
 
   useEffect(() => {
     setSearchInput(logsState.filters.search);
@@ -192,18 +190,11 @@ function LogsPage() {
   }, [dispatch]);
 
   const isLoading = logsState.status === 'loading';
-  const streamStatusLabel = (() => {
-    switch (logsState.streamStatus) {
-      case 'connecting':
-        return l('Checking for updates…', '检查更新中…');
-      case 'active':
-        return l('Auto-refresh enabled', '自动刷新已开启');
-      case 'failed':
-        return logsState.streamError ? l(`Live updates failed: ${logsState.streamError}`, `实时更新失败：${logsState.streamError}`) : l('Live updates failed', '实时更新失败');
-      default:
-        return l('Idle', '待命');
-    }
-  })();
+  const streamStatusLabel = logsState.indexFailed
+    ? l('Recent logs shown. History index failed; select a module or refresh to retry.', '已显示最近日志；历史索引失败，可选择模块或手动刷新重试。')
+    : logsState.totalKnown === false
+    ? l('Recent matching logs shown; history is indexing. Refresh to query again.', '已显示最近匹配日志；历史索引构建中，可手动刷新查询。')
+    : l('Snapshot · refresh to query again', '当前查询快照 · 手动刷新重新查询');
 
   return (
     <div className={layoutStyles.page}>
@@ -344,7 +335,7 @@ function LogsPage() {
             </div>
             <div className={styles.metaCard}>
               <span className={styles.metaLabel}>{l('Total Entries', '总条目')}</span>
-              <span className={styles.metaValue}>{logsState.total}</span>
+              <span className={styles.metaValue}>{logsState.totalKnown === false ? '—' : logsState.total}</span>
             </div>
             <div className={styles.metaCard}>
               <span className={styles.metaLabel}>{l('Available Levels', '可选级别')}</span>
@@ -411,7 +402,7 @@ function LogsPage() {
 
           <div className={styles.paginationBar}>
             <div className={styles.paginationInfo}>
-              {l('Page', '第')} {logsState.page} / {totalPages} {l('· per page', '页 · 每页')}
+              {l('Page', '第')} {logsState.page} / {logsState.totalKnown === false ? '—' : totalPages} {l('· per page', '页 · 每页')}
               <select
                 className={styles.pageSizeSelect}
                 value={logsState.pageSize}
@@ -423,7 +414,7 @@ function LogsPage() {
                   </option>
                 ))}
               </select>
-              {l(`· ${logsState.total} total`, `条 · 共 ${logsState.total} 条`)}
+              {l(`· ${logsState.totalKnown === false ? '—' : logsState.total} total`, `条 · 共 ${logsState.totalKnown === false ? '—' : logsState.total} 条`)}
             </div>
             <div className={styles.paginationControls}>
               <button
@@ -438,7 +429,7 @@ function LogsPage() {
                 type="button"
                 className={styles.pageButton}
                 onClick={() => handlePageChange(logsState.page + 1)}
-                disabled={isLoading || (!logsState.hasNext && logsState.page >= totalPages)}
+                disabled={isLoading || logsState.totalKnown === false || (!logsState.hasNext && logsState.page >= totalPages)}
               >
                 {l('Next', '下一页')}
               </button>

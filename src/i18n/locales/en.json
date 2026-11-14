@@ -323,7 +323,8 @@
         "search": "Keyword / Regex"
       },
       "actions": {
-        "reset": "Reset"
+        "reset": "Reset",
+        "refresh": "Refresh"
       },
       "pagination": {
         "prev": "Previous",
@@ -337,7 +338,9 @@
         "connecting": "Connecting to live logs…",
         "active": "Tailing realtime",
         "loading": "Loading logs…",
-        "ready": "Ready"
+        "ready": "Ready",
+        "indexing": "Recent matching logs shown. History is indexing; refresh to query again.",
+        "index_failed": "Recent logs shown. History index failed; select a module or refresh to retry."
       },
       "empty": "No log records.",
       "loading": "Loading logs...",
@@ -347,7 +350,8 @@
         "source_path": "Source: {{path}}",
         "updated_prefix": "Updated: ",
         "snapshot_prefix": "Snapshot: "
-      }
+      },
+      "empty_preview": "No matches in the recent preview. History is still indexing; refresh to search again."
     },
     "level_labels": {
       "DEBUG": "DEBUG",

@@ -21,6 +21,8 @@ export interface LogsState {
   activeRequestId?: string;
   entries: LogEntry[];
   total: number;
+  totalKnown: boolean;
+  indexFailed: boolean;
   page: number;
   pageSize: number;
   hasNext: boolean;
@@ -58,6 +60,8 @@ const initialState: LogsState = {
   status: 'idle',
   entries: [],
   total: 0,
+  totalKnown: true,
+  indexFailed: false,
   page: 1,
   pageSize: 100,
   hasNext: false,
@@ -166,6 +170,9 @@ const logsSlice = createSlice({
       .addCase(fetchLogs.pending, (state, action) => {
         state.activeRequestId = action.meta.requestId;
         state.status = 'loading';
+        state.entries = [];
+        state.totalKnown = false;
+        state.indexFailed = false;
         state.error = null;
         state.streamStatus = 'idle';
         state.streamError = null;
@@ -182,6 +189,8 @@ const logsSlice = createSlice({
         state.status = 'succeeded';
         state.entries = action.payload.entries;
         state.total = action.payload.total;
+        state.totalKnown = action.payload.totalKnown !== false;
+        state.indexFailed = action.payload.indexFailed === true;
         state.page = action.payload.page;
         state.pageSize = action.payload.pageSize;
         state.hasNext = action.payload.hasNext;

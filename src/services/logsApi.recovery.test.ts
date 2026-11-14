@@ -25,3 +25,22 @@ test('only the current failed query may update the recovery catalog', () => {
   assert.equal(current.error, payload.message);
   assert.equal(current.entries.length, 0);
 });
+
+test('recent snapshots keep totals unknown and send Request ID filtering to the server', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), 'http://localhost');
+    assert.equal(url.searchParams.get('request_id'), 'request / target');
+    return new Response(JSON.stringify({entries: [{message: 'server snapshot', sequence: 2}],
+      pagination: {total: null}, query_status: {complete: false}}), {status: 200});
+  };
+  try {
+    const result = await fetchLogs({requestId: 'request / target'});
+    assert.equal(result.totalKnown, false);
+    assert.equal(result.entries[0].message, 'server snapshot');
+    const pending = logsReducer(undefined, loadLogs.pending('snapshot', undefined));
+    const state = logsReducer(pending, loadLogs.fulfilled(result, 'snapshot', undefined));
+    assert.equal(state.totalKnown, false);
+    assert.equal(state.entries.length, 1);
+  } finally {globalThis.fetch = previous;}
+});

@@ -28,7 +28,8 @@ export const fetchLogs = createAsyncThunk<
     start: params?.start ?? current.filters.start,
     end: params?.end ?? current.filters.end,
     search: params?.search ?? (current.filters.search || undefined),
-    module: params?.module ?? current.filters.module ?? 'all'
+    module: params?.module ?? current.filters.module ?? 'all',
+    requestId: params?.requestId ?? current.filters.requestId
   };
 
   // Strip empty arrays to avoid sending redundant params
