@@ -198,6 +198,9 @@ export interface IBOptionFeeConfig {
 }
 export interface IBOptionFeeSettings {
   configured: boolean;
+  options_fee_source?: 'BROKER';
+  options_fee_source_saved?: boolean;
+  local_fee_usage?: 'BACKTEST_ONLY';
   profile_id: string;
   profile_revision: number;
   connection_revision: number;
@@ -235,5 +238,5 @@ export const configureIBOptionFees = (token: string, profileId: string, revision
   config: IBOptionFeeConfig, idempotencyKey: string): Promise<BrokerAccountProfile> =>
   request(`/runtime/broker-accounts/${encodeURIComponent(profileId)}/option-fees`, token, {
     method: 'PATCH', headers: { 'If-Match': `"${revision}"`, 'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify({ config })
+    body: JSON.stringify({ config, options_fee_source: 'BROKER' })
   });

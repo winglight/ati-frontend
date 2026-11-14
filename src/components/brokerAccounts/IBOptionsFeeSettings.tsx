@@ -106,13 +106,14 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
     UNKNOWN: l('Unknown', '未知')
   };
   return <section>
-    <strong>{l('IB US options fee assumptions', 'IB 美国期权费用假设')}</strong>
-    <p>{savedFees ? l('Saved estimate assumptions', '已保存估算方案') : l('Not configured; defaults are an unsaved draft', '尚未配置；默认值仅为未保存草稿')}{savedFees ? <> · {l('Pricing plan', '费率计划')}: {planLabel(savedPlan ?? 'UNKNOWN')}</> : null}</p>
+    <strong>{l('IB transaction fees', 'IB 交易费用')}</strong>
+    <p>{l('Runtime source: broker-provided. Unknown transaction fees await broker reports.', '运行期来源：券商直接提供。未知交易费用等待券商回报。')}</p>
+    <p>{savedFees ? l('Backtest rules saved', '已保存回测规则') : l('Backtest rules not saved', '回测规则尚未保存')}{savedFees ? <> · {l('Pricing plan', '费率计划')}: {planLabel(savedPlan ?? 'UNKNOWN')}</> : null}</p>
     <button type="button" className={styles.secondaryButton} onClick={() => setOpen(true)}>
-      {l('Configure options fees', '配置期权费用')}
+      {l('Edit backtest fee rules', '编辑回测费用规则')}
     </button>
-    <Modal open={open} onClose={() => setOpen(false)} size="xl" title={l('IB US options fee assumptions', 'IB 美国期权费用假设')}
-      subtitle={l('Estimates only. Saving does not start trading or verify your actual broker fee plan.', '仅用于估算。保存不会启动交易，也不代表已经验证账户实际费率计划。')}>
+    <Modal open={open} onClose={() => setOpen(false)} size="xl" title={l('IB transaction fees', 'IB 交易费用')}
+      subtitle={l('Backtests only. Trading fees come directly from the broker.', '仅用于回测。交易费用直接采用券商提供的数据。')}>
       {uncertain ? <p role="status">{l('The exact request is retained. Reopen and retry to recover its result.', '原请求已保留。可关闭后重开，并用原请求重试恢复结果。')}</p> : null}
       <form className={`${styles.form} ${styles.feeForm}`} onSubmit={event => { event.preventDefault(); void save(); }}>
         {draft && settings ? <>
@@ -120,7 +121,7 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
             <option value={settings.catalog.source_version}>{settings.catalog.source_version}</option></select>
             <small id="ib-fee-source-help">{l('Installed official fee table; no manual hashes.', '使用已安装的官网费表版本。')}</small></label>
           <label>{l('Pricing plan', '费率计划')}<select disabled={locked} value={draft.plan} onChange={e => change('plan', e.target.value as IBOptionFeeConfig['plan'])} aria-describedby="ib-fee-plan-help">
-            {settings.catalog.options.plan.map(value => <option key={value} value={value}>{planLabel(value)}</option>)}</select><small id="ib-fee-plan-help">{l('Unknown remains unknown; only choose Pro or Lite when the account plan is known.', '未确认时保留未知；仅在已知账户计划时选择 Pro 或 Lite。')}</small></label>
+            {settings.catalog.options.plan.map(value => <option key={value} value={value}>{planLabel(value)}</option>)}</select><small id="ib-fee-plan-help">{l('Backtest plan assumption; this does not set live trading fees.', '回测计划假设；不会设置交易费用。')}</small></label>
           <label>{l('Monthly contracts', '当月合约量')}<input type="number" min="0" step="1" disabled={locked} value={draft.monthly_contracts ?? ''} placeholder={l('Unknown', '未知')} onChange={e => change('monthly_contracts', e.target.value === '' ? null : Number(e.target.value))} aria-describedby="ib-fee-volume-help" /><small id="ib-fee-volume-help">{l('Contracts per month, not groups; blank is unknown.', '单位：张/月，并非组合数；留空为未知。')}</small></label>
           <label>{l('Routing', '路由')}<select disabled={locked} value={draft.routing} onChange={e => { change('routing', e.target.value as IBOptionFeeConfig['routing']); change('direct_venue', null); }} aria-describedby="ib-fee-route-help">
             {settings.catalog.options.routing.map(value => <option key={value}>{value}</option>)}</select><small id="ib-fee-route-help">{l('Assumed route for estimating exchange fees.', '估算交易所费用所用的路由假设。')}</small></label>
@@ -155,10 +156,10 @@ export default function IBOptionsFeeSettings({ profile, actorKey, token, readOnl
           {settings.catalog.venue_schedules?.length ? <details><summary>{l('Official venue sources', '交易所官网来源')}</summary><table><thead><tr><th>{l('Venue source', '交易所来源')}</th><th>{l('Observed', '采集日期')}</th></tr></thead><tbody>{settings.catalog.venue_schedules.map(source => <tr key={source.venue}><td><a href={source.official_url} target="_blank" rel="noreferrer">{source.venue}</a></td><td>{source.observed_date}</td></tr>)}</tbody></table></details> : null}
           <p><a href={settings.catalog.commission_source ?? 'https://www.interactivebrokers.com/en/pricing/commissions-options.php'} target="_blank" rel="noreferrer">{l('IB commissions source', 'IB 佣金来源')}</a>{' · '}{settings.catalog.orf_source ? <a href={settings.catalog.orf_source} target="_blank" rel="noreferrer">{l('IB ORF source', 'IB ORF 来源')}</a> : null}</p>
         </details> : null}
-        <p>{l('Actual fill commissions are recorded separately. Unknown charges are never assumed to be zero.', '实际成交费用独立记录；未知费用不会按 0 处理。')} <a href="https://www.interactivebrokers.com/en/pricing/commissions-options.php" target="_blank" rel="noreferrer">{l('Official IB fee table', 'IB 官网费表')}</a></p>
+        <p>{l('Broker reports determine trading commissions. These local rules are backtest-only; unknown reports stay unknown.', '交易费用由券商回报确定。本地规则仅用于回测；未返回的费用保留未知。')} <a href="https://www.interactivebrokers.com/en/pricing/commissions-options.php" target="_blank" rel="noreferrer">{l('Official IB fee table', 'IB 官网费表')}</a></p>
         {error ? <div role="alert" className={styles.error}>{error}</div> : null}
         <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => setOpen(false)}>{l('Close', '关闭')}</button>
-          {!readOnly ? <button type={uncertain ? 'button' : 'submit'} onClick={uncertain ? () => void save() : undefined} disabled={busy || (!uncertain && !draft)} className={styles.primaryButton}>{uncertain ? l('Retry original request', '重试原请求') : l('Save fee assumptions', '保存费用假设')}</button> : null}</div>
+          {!readOnly ? <button type={uncertain ? 'button' : 'submit'} onClick={uncertain ? () => void save() : undefined} disabled={busy || (!uncertain && !draft)} className={styles.primaryButton}>{uncertain ? l('Retry original request', '重试原请求') : l('Save backtest rules', '保存回测规则')}</button> : null}</div>
       </form>
     </Modal>
   </section>;
