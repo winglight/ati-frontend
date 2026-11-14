@@ -11,3 +11,7 @@ tests/*
 !tests/workbench/
 !tests/workbench/**
 *.tsbuildinfo
+
+# Local dependencies (including symlinks) and generated task output.
+node_modules
+/output
