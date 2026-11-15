@@ -70,21 +70,20 @@ async function run(queue, state = initial(), input = args, during) {
 }
 (async () => {
   assert.equal(initial().history.hasEarlier, true, 'cache start must not disable older history');
-  let out = await run([{ items: [] }, { items: [bar('2026-06-26T04:00:00Z')] }]);
+  let out = await run([{ items: [bar('2026-06-26T04:00:00Z')] }]);
   assert.equal(out.result.meta.requestStatus, 'fulfilled');
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].end, calls[1].end, 'backfill must keep page end anchored');
-  assert.ok(Date.parse(calls[1].start) < Date.parse(calls[0].start), 'expand without skipping pending range');
+  assert.equal(calls.length, 1);
   assert.equal(out.state.history.nextBefore, '2026-06-26T04:00:00Z');
   assert.equal(out.state.history.hasEarlier, true);
   out = await run([]);
-  assert.equal(calls.length, 4, 'bounded rechecks');
+  assert.equal(calls.length, 1, 'one request, no automatic rechecks');
   assert.equal(out.result.meta.requestStatus, 'rejected');
   assert.equal(out.state.history.nextBefore, before, 'empty cache must not skip cursor');
   assert.equal(out.state.history.earlierStatus, 'failed');
   assert.equal(out.state.history.hasEarlier, true);
   out = await run([new MarketApiError('missing', 404), { items: [bar('2026-06-26T04:00:00Z')] }]);
-  assert.equal(out.result.meta.requestStatus, 'fulfilled');
+  assert.equal(out.result.meta.requestStatus, 'rejected');
+  assert.equal(calls.length, 1, '404 does not fan out');
   out = await run([new MarketApiError('service', 503)]);
   assert.equal(calls.length, 1);
   assert.equal(out.result.meta.requestStatus, 'rejected');
@@ -113,8 +112,27 @@ async function run(queue, state = initial(), input = args, during) {
   out = await run([], initial(), { ...args, timeframe: '1m', intervalSeconds: 60, before: '2026-11-09T14:30:00Z' });
   assert.equal(out.result.meta.requestStatus, 'fulfilled', 'expand over real weekend');
   assert.equal(out.result.payload.bars[0].timestamp, '2026-11-06T20:59:00Z');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 1);
   assert.ok(calls.every(call => call.end === calls[0].end));
   api.fetchMarketHistorical = originalFetch;
-  console.log('market-history-backfill: 10 scenarios passed');
+  // A snapshot/reset may replace Redux loading state while the HTTP request is
+  // still active; the actual request lock must survive that reset.
+  let release;
+  api.fetchMarketHistorical = async (_token, params) => {
+    calls.push(params);
+    await new Promise(resolve => { release = resolve; });
+    return { items: [bar('2026-06-26T04:00:00Z')] };
+  };
+  let blocked;
+  const first = run([], initial(), args, () => {
+    blocked = earlier(args)(() => {}, () => ({ auth: { token: 'test' }, market: initial() }), undefined);
+  });
+  assert.equal((await blocked).meta.condition, true, 'HTTP lock survives loading reset');
+  assert.equal(calls.length, 1);
+  release();
+  await first;
+  api.fetchMarketHistorical = originalFetch;
+  out = await run([{ items: [bar('2026-06-26T04:00:00Z')] }]);
+  assert.equal(out.result.meta.requestStatus, 'fulfilled', 'lock releases for next gesture');
+  console.log('market-history-backfill: 12 scenarios passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

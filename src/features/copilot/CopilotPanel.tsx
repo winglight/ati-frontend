@@ -47,17 +47,17 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
 
   useEffect(()=>{
     if(!active||!token)return;
-    let current=true,stop:undefined|(()=>void),reading=false,readAgain=false;
+    let current=true,stop:undefined|(()=>void),reading=false,readAgain=false,needsSync=true;
     const controller=new AbortController();
     setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setLoading(true);setCapabilities(null);
     setDraft(composerDrafts.get(key)||'');setCandidateId(null);setContextId(null);
     const read=async(id:string)=>{
       if(reading){readAgain=true;return;}
-      reading=true;
+      reading=true;needsSync=true;
       try{
         const value=await copilotRequest<{items:CopilotTurn[];nextCursor:string|null}>(`sessions/${id}/messages`,token,{signal:controller.signal});
         if(!current)return;
-        setRows(value.items);setNextCursor(value.nextCursor);
+        setRows(value.items);setNextCursor(value.nextCursor);needsSync=false;
         const queued=pendingRequests.get(key);
         if(queued&&value.items.some(row=>row.requestId===queued.requestId)){
           pendingRequests.delete(key);setPendingVersion(value=>value+1);
@@ -77,7 +77,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         if(!current)return;
         stop=subscribeCopilot(resolved.id,()=>tokenRef.current,resolved.cursor,{
           event:event=>{if(event.type.startsWith('candidate.'))setCandidateRevision(value=>value+1);void read(resolved.id);},
-          connected:reconnected=>{if(current){setConnected(true);setConnectionError(null);if(reconnected)void read(resolved.id);}},
+          connected:reconnected=>{if(current){setConnected(true);setConnectionError(null);// SSE expiry reconnects are normal; cursor replay handles unseen events.
+            // Retry failed snapshots even when the SSE cursor already advanced.
+            if(reconnected&&(needsSync||pendingRequests.has(key)))void read(resolved.id);}},
           error:code=>{if(current){setConnected(false);setConnectionError(code);}}
         });
       }catch(error){if(current&&!controller.signal.aborted)setConnectionError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
@@ -201,3 +203,4 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
 export default function CopilotPanel({open,onClose,scope}:{open:boolean;onClose:()=>void;scope:CopilotScope}){
   return <CopilotDock id="page-copilot" open={open} onClose={onClose}><CopilotConversation active={open} scope={scope} embedded/></CopilotDock>;
 }
+
