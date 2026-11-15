@@ -602,7 +602,7 @@ const marketSlice = createSlice({
           state.history.boundaryReason = null;
           state.history.hasEarlier = Boolean(
             oldestTimestamp &&
-            (!availabilityStart || Date.parse(oldestTimestamp) > Date.parse(availabilityStart)) &&
+            // availability.start is the cache edge, not the broker's oldest bar.
             bars.length < MAX_CACHED_KLINE_BARS
           );
         }
@@ -667,3 +667,4 @@ export const {
 } = marketSlice.actions;
 
 export default marketSlice.reducer;
+
