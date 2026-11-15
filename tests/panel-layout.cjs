@@ -13,8 +13,8 @@ const React=require('react'),{createRoot}=require('react-dom/client'),{act}=Reac
  await act(async()=>app.render(React.createElement(Test)));
  const sep=document.querySelector('[role=separator]');let captured=null;sep.setPointerCapture=id=>captured=id;sep.hasPointerCapture=id=>id===captured;sep.releasePointerCapture=()=>captured=null;
  const pointer=(type,x,id=1)=>{const e=new window.Event(type,{bubbles:true});Object.assign(e,{button:0,pointerId:id,clientX:x,clientY:0});sep.dispatchEvent(e);};
- await act(async()=>{pointer('pointerdown',100);pointer('pointermove',180);});assert.equal(value,346);
- await act(async()=>pointer('pointermove',999));assert.equal(value,480);
+ await act(async()=>{pointer('pointerdown',100);pointer('pointermove',180);});assert.equal(value,346);assert.equal(document.activeElement,sep);
+ await act(async()=>{pointer('pointerdown',300,2);pointer('lostpointercapture',300,2);pointer('pointermove',999);});assert.equal(value,480);
  await act(async()=>pointer('pointercancel',999));assert.equal(value,266);
  await act(async()=>sep.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));assert.equal(value,276);
  await act(async()=>sep.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Home',bubbles:true})));assert.equal(value,200);
