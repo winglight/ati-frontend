@@ -1,6 +1,7 @@
 import type {CSSProperties} from 'react';
 
 const paths: Record<string,string> = {
+  minimize:'M5 18h14',
   desk:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   strategies:'m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
   orders:'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5',
@@ -28,3 +29,4 @@ const paths: Record<string,string> = {
 export default function WorkspaceIcon({name,size=18,style}:{name:string;size?:number;style?:CSSProperties}) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}><path d={paths[name]??paths.orders}/></svg>;
 }
+

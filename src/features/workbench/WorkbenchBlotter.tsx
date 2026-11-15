@@ -8,10 +8,12 @@ import {formatLocalDateTime} from '@utils/dateTime';
 import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import table from './WorkspaceTable.module.css';
 import styles from './WorkbenchBlotter.module.css';
+import WorkspaceIcon from './WorkspaceIcon';
 
 export type BlotterTab='overview'|'positions'|'orders'|'fills'|'events';
 export type BlotterScope='account'|'strategy';
-export default function WorkbenchBlotter({tab,onTabChange,scope,onScopeChange,deploymentId,strategyName,positionsCount,ordersCount,ordersPage,ordersHasNext,onOrdersPage,ordersLoading,ordersError,positions,orders,onCreateOrder}:{
+export default function WorkbenchBlotter({minimized=false,onToggleMinimized,resizeHandle,tab,onTabChange,scope,onScopeChange,deploymentId,strategyName,positionsCount,ordersCount,ordersPage,ordersHasNext,onOrdersPage,ordersLoading,ordersError,positions,orders,onCreateOrder}:{
+  minimized?:boolean;onToggleMinimized?:()=>void;resizeHandle?:ReactNode;
   tab:BlotterTab;onTabChange:(tab:BlotterTab)=>void;scope:BlotterScope;onScopeChange:(scope:BlotterScope)=>void;deploymentId?:number;strategyName?:string;positionsCount:number;ordersCount:number;ordersPage:number;ordersHasNext:boolean;onOrdersPage:(page:number)=>void;ordersLoading:boolean;ordersError?:string;positions:ReactNode;orders:ReactNode;onCreateOrder:()=>void;
 }){
   useWorkbenchLocale();const {i18n}=useTranslation();const {scopeKey,getToken}=useAuthenticatedScope();
@@ -39,12 +41,14 @@ export default function WorkbenchBlotter({tab,onTabChange,scope,onScopeChange,de
     return()=>{if(pending)clearTimeout(pending);socket.dispose();};
   },[tab,selectedDeployment,scopeKey,getToken]);
   const tabs:Array<[BlotterTab,string,number|null]>=[['overview',wt('持仓与订单'),null],['positions',wt('持仓'),positionsCount],['orders',wt('活动订单'),!ordersLoading&&(tab==='overview'||tab==='orders')?ordersCount:null],['fills',wt('成交'),!ordersLoading&&tab==='fills'?ordersCount:null],['events',wt('事件'),tab==='events'&&!eventsLoading?events.length:null]];
-  return <section className={styles.blotter} data-workbench-blotter aria-label={wt('全账户持仓与订单')}>
+  return <section className={styles.blotter} data-workbench-blotter data-minimized={minimized} aria-label={wt('全账户持仓与订单')}>
+    {!minimized?resizeHandle:null}
     <header className={styles.header}>
+      {onToggleMinimized?<button type="button" className={styles.layoutButton} aria-label={minimized?wt('恢复持仓面板'):wt('最小化持仓面板')} title={minimized?wt('恢复持仓面板'):wt('最小化持仓面板')} aria-expanded={!minimized} onClick={onToggleMinimized}><WorkspaceIcon name={minimized?'orders':'minimize'} size={16}/></button>:null}
       <div className={styles.tabs} role="tablist" aria-label={wt('持仓与订单标签')}>{tabs.map(([key,label,count])=><button type="button" role="tab" aria-selected={key===tab} aria-controls={`blotter-${key}`} id={`blotter-tab-${key}`} key={key} onClick={()=>onTabChange(key)}>{label}{count==null?null:<span>{count}</span>}</button>)}</div>
       <div className={styles.actions}><div className={styles.scope} role="group" aria-label={wt('持仓订单范围')}><button type="button" aria-pressed={scope==='account'} onClick={()=>onScopeChange('account')}>{wt('全账户')}</button><button type="button" aria-pressed={scope==='strategy'} disabled={deploymentId==null} onClick={()=>onScopeChange('strategy')}>{wt('当前策略')}</button></div><button type="button" className={styles.manual} onClick={onCreateOrder}>＋ {wt('手动委托')}</button></div>
     </header>
-    <div className={styles.body} role="tabpanel" id={`blotter-${tab}`} aria-labelledby={`blotter-tab-${tab}`}>
+    <div hidden={minimized} className={styles.body} role="tabpanel" id={`blotter-${tab}`} aria-labelledby={`blotter-tab-${tab}`}>
       {tab==='overview'?<div className={styles.split}>
         <section className={styles.section}><div className={styles.heading}><span>{wt('当前持仓')} <b>{positionsCount}</b></span><button type="button" onClick={()=>onTabChange('positions')}>{wt('完整列表')} ›</button></div><div className={styles.scroll}>{positions}</div></section>
         <section className={styles.section}><div className={styles.heading}><span>{wt('活动订单')} <b>{ordersLoading?'—':ordersCount}</b></span><button type="button" onClick={()=>onTabChange('orders')}>{wt('完整列表')} ›</button></div><div className={styles.scroll}>{ordersLoading?<p className={styles.notice} role="status">{wt('加载中…')}</p>:ordersError?<p className={styles.notice} role="alert">{ordersError}</p>:orders}</div></section>
@@ -52,6 +56,7 @@ export default function WorkbenchBlotter({tab,onTabChange,scope,onScopeChange,de
         {eventsLoading?<p className={styles.notice} role="status">{wt('加载中…')}</p>:eventError?<p role="alert" className={styles.notice}>{eventError}<button type="button" onClick={()=>setEventRevision(v=>v+1)}>{wt('重试')}</button></p>:!events.length?<p className={table.empty}>{wt('暂无运行事件')}</p>:<table className={table.table}><thead><tr><th>{wt('时间')}</th><th>{wt('策略')}</th><th>{wt('事件')}</th><th>{wt('级别')}</th></tr></thead><tbody>{events.map(event=><tr key={event.id}><td>{formatLocalDateTime(event.occurredAt,i18n.language,true)}</td><td>{event.deploymentId==null?'—':`#${event.deploymentId}`}</td><td>{event.eventName}</td><td>{event.severity}</td></tr>)}</tbody></table>}
       </div>:<div className={styles.scroll}>{ordersLoading?<p role="status" className={styles.notice}>{wt('加载中…')}</p>:ordersError?<p role="alert" className={styles.notice}>{ordersError}</p>:orders}</div>}
     </div>
-    <footer className={styles.footer}><span>{wt('范围')}：{scope==='strategy'?strategyName:wt('全账户')} · {positionsCount} {wt('个持仓')}</span>{(tab==='orders'||tab==='fills')?<div><button type="button" disabled={ordersPage<=1||ordersLoading} onClick={()=>onOrdersPage(ordersPage-1)}>{wt('上一页')}</button><span>{ordersPage}</span><button type="button" disabled={!ordersHasNext||ordersLoading} onClick={()=>onOrdersPage(ordersPage+1)}>{wt('下一页')}</button></div>:null}<Link to="/orders">{wt('全部交易记录 →')}</Link></footer>
+    <footer hidden={minimized} className={styles.footer}><span>{wt('范围')}：{scope==='strategy'?strategyName:wt('全账户')} · {positionsCount} {wt('个持仓')}</span>{(tab==='orders'||tab==='fills')?<div><button type="button" disabled={ordersPage<=1||ordersLoading} onClick={()=>onOrdersPage(ordersPage-1)}>{wt('上一页')}</button><span>{ordersPage}</span><button type="button" disabled={!ordersHasNext||ordersLoading} onClick={()=>onOrdersPage(ordersPage+1)}>{wt('下一页')}</button></div>:null}<Link to="/orders">{wt('全部交易记录 →')}</Link></footer>
   </section>;
 }
+
