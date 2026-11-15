@@ -1,3 +1,4 @@
+import { bindHistoryLoadGestures } from '../../market/history/historyLoadGestures';
 import { useMemo, useRef, useState, useCallback, useEffect, useLayoutEffect, useId } from 'react';
 import { useTranslation } from '@i18n';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
@@ -323,7 +324,27 @@ function CandlestickChart({
     scrollLeft: number;
     scrollWidth: number;
   } | null>(null);
-  const edgeLoadRef = useRef<{ left: number; right: number }>({ left: 0, right: 0 });
+  const historyViewportReady = (bars?.length ?? 0) >= 2;
+  const historyCallbacksRef = useRef({ loadingMore, initialLoading, onLoadEarlier, onLoadLater });
+  historyCallbacksRef.current = { loadingMore, initialLoading, onLoadEarlier, onLoadLater };
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    if (!historyViewportReady) return;
+    return bindHistoryLoadGestures(container, () => {
+      const callbacks = historyCallbacksRef.current;
+      if (callbacks.loadingMore || callbacks.initialLoading) return false;
+      if (container.scrollLeft <= 80 && callbacks.onLoadEarlier) {
+        callbacks.onLoadEarlier();
+        return true;
+      }
+      if (container.scrollWidth - container.clientWidth - container.scrollLeft <= 80 && callbacks.onLoadLater) {
+        callbacks.onLoadLater();
+        return true;
+      }
+      return false;
+    });
+  }, [historyViewportReady]);
   const chartInstanceId = useId().replace(/:/g, '');
   const priceClipId = `candlestick-price-clip-${chartInstanceId}`;
   const volumeClipId = `candlestick-volume-clip-${chartInstanceId}`;
@@ -1171,21 +1192,6 @@ function CandlestickChart({
           if (autoFollowReadyRef.current && nextScrollLeft < maxScrollLeft - 1) {
             setAutoFollowLatest(false);
           }
-          if (!loadingMore) {
-            const now = Date.now();
-            if (nextScrollLeft <= 80 && onLoadEarlier && now - edgeLoadRef.current.left > 800) {
-              edgeLoadRef.current.left = now;
-              onLoadEarlier();
-            }
-            if (
-              node.scrollWidth - node.clientWidth - nextScrollLeft <= 80 &&
-              onLoadLater &&
-              now - edgeLoadRef.current.right > 800
-            ) {
-              edgeLoadRef.current.right = now;
-              onLoadLater();
-            }
-          }
           setViewportScrollLeft(nextScrollLeft);
           clearHoverState();
         }}
@@ -1542,4 +1548,5 @@ function CandlestickChart({
 }
 
 export default CandlestickChart;
+
 

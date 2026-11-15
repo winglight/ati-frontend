@@ -1,3 +1,4 @@
+import { bindHistoryLoadGestures } from '../../market/history/historyLoadGestures';
 import { syncSeriesData } from '../../indicators/renderers/lightweight/updateSeriesData';
 import type { IndicatorRenderHandle } from '../../indicators/renderers/lightweight/LightweightChartsIndicatorRenderer';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -263,14 +264,13 @@ export default function PineEnabledMarketChart({
   const indicatorHandlesRef = useRef(new Map<string, { offset: number; handle: IndicatorRenderHandle }>());
   const indicatorPaneLayoutRef = useRef(new Map<string, number>());
   const indicatorPaneKeysRef = useRef<string[]>(['main']);
-  const callbacksRef = useRef({ onLoadEarlier, loadingMore, onViewportWidthChange, height });
+  const callbacksRef = useRef({ onLoadEarlier, loadingMore, initialLoading, onViewportWidthChange, height });
   const dataIdentityRef = useRef<{ first: number | null; last: number | null; length: number } | null>(null);
   const candleDataRef = useRef<CandlestickData[] | null>(null);
   const volumeDataRef = useRef<HistogramData[] | null>(null);
   const datasetKeyRef = useRef(dataKey);
   const overlaySignatureRef = useRef('');
   const latestRangeRef = useRef<LogicalRange | null>(null);
-  const edgeRequestAtRef = useRef(0);
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const locale = toLocale(i18n.language || 'en-US');
   const initialChartOptions = useRef({height, locale});
@@ -332,7 +332,7 @@ export default function PineEnabledMarketChart({
     layer.visible ? (layer.renderSpec?.tables ?? []) : []
   ), [indicatorLayers]);
 
-  callbacksRef.current = { onLoadEarlier, loadingMore, onViewportWidthChange, height };
+  callbacksRef.current = { onLoadEarlier, loadingMore, initialLoading, onViewportWidthChange, height };
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -390,17 +390,16 @@ export default function PineEnabledMarketChart({
 
     const handleRangeChange = (range: LogicalRange | null) => {
       latestRangeRef.current = range;
-      if (!range) return;
-      const info = candleSeries.barsInLogicalRange(range);
-      if (!info) return;
-      const now = Date.now();
-      if (info.barsBefore < 30 && !callbacksRef.current.loadingMore && now - edgeRequestAtRef.current > 800) {
-        edgeRequestAtRef.current = now;
-        callbacksRef.current.onLoadEarlier?.();
-      }
-      // Remaining at the live edge is normal. setData/auto-follow also emit
-      // range changes; fetching here turns every push into a REST refresh loop.
     };
+    const unbindHistoryGestures = bindHistoryLoadGestures(container, () => {
+      const { loadingMore, initialLoading, onLoadEarlier } = callbacksRef.current;
+      if (loadingMore || initialLoading || !onLoadEarlier) return false;
+      const range = latestRangeRef.current;
+      const info = range ? candleSeries.barsInLogicalRange(range) : null;
+      if (!info || info.barsBefore >= 30) return false;
+      onLoadEarlier();
+      return true;
+    });
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeChange);
     const handleCrosshairMove = (param: MouseEventParams<Time>) => {
       setHoveredTime(typeof param.time === 'number' ? param.time : null);
@@ -418,6 +417,7 @@ export default function PineEnabledMarketChart({
     window.addEventListener('resize', resize);
 
     return () => {
+      unbindHistoryGestures();
       window.removeEventListener('resize', resize);
       observer?.disconnect();
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeChange);
@@ -669,5 +669,6 @@ export default function PineEnabledMarketChart({
     </div>
   );
 }
+
 
 
