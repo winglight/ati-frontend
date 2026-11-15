@@ -19,7 +19,8 @@
     "test:workbench": "node tests/workbench/browser-check.cjs",
     "test:workbench:live": "node tests/workbench/live-parity-check.cjs",
     "test:order-table": "rm -rf .tests-dist && tsc -p tsconfig.order-table-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist",
-    "test:auth-bootstrap": "node tests/auth-bootstrap-guard.cjs"
+    "test:auth-bootstrap": "node tests/auth-bootstrap-guard.cjs",
+    "test:panel-layout": "node tests/panel-layout.cjs && node tests/panel-layout-events.cjs"
   },
   "dependencies": {
     "@nullarch/resin": "0.2.2",

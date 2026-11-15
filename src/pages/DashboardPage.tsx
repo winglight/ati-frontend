@@ -14,6 +14,8 @@ import WorkbenchBlotter, {type BlotterTab,type BlotterScope} from '@features/wor
 import Modal from '@components/modals/Modal';
 import SymbolCombobox from '@features/dashboard/components/SymbolCombobox';
 import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
+import PanelResizeHandle from '@features/workbench/PanelResizeHandle';
+import type {CSSProperties} from 'react';
 import type {
   PositionItem,
   RiskRuleItem,
@@ -131,6 +133,18 @@ function DashboardPage() {
   const [chartCount, setChartCount] = useState<1 | 2 | 4>(1);
   const [chartLocked, setChartLocked] = useState(false);
   const [inspectorOpen,setInspectorOpen]=useState(true);
+  const [railMinimized,setRailMinimized]=useState(false);
+  const [blotterMinimized,setBlotterMinimized]=useState(false);
+  const [railWidth,setRailWidth]=useState(266);
+  const [blotterHeight,setBlotterHeight]=useState(260);
+  const workbenchRef=useRef<HTMLDivElement>(null);
+  const [blotterMaximum,setBlotterMaximum]=useState(400);
+  useEffect(()=>{
+    const measure=()=>{const height=workbenchRef.current?.getBoundingClientRect().height??window.innerHeight;const max=Math.max(80,window.innerWidth>1000?height-120:window.innerHeight*.6);setBlotterMaximum(max);setBlotterHeight(value=>Math.min(value,max));};
+    measure();const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);
+    if(workbenchRef.current)observer?.observe(workbenchRef.current);
+    window.addEventListener('resize',measure);return()=>{observer?.disconnect();window.removeEventListener('resize',measure);};
+  },[]);
   const [watchlistOpen,setWatchlistOpen]=useState(false);
   const [blotterTab,setBlotterTab]=useState<BlotterTab>('overview');
   const [blotterScope,setBlotterScope]=useState<BlotterScope>('account');
@@ -1331,8 +1345,10 @@ function DashboardPage() {
               </div>
             )}
       </section>
-      <div className={styles.workbench} data-inspector={inspectorOpen} data-copilot={copilotOpen&&copilotEnabled}>
+      <div ref={workbenchRef} className={styles.workbench} data-inspector={inspectorOpen} data-copilot={copilotOpen&&copilotEnabled} data-rail-minimized={railMinimized} data-blotter-minimized={blotterMinimized} style={{'--ati-rail-width':`${railWidth}px`,'--ati-blotter-height':`${blotterHeight}px`} as CSSProperties}>
         <aside className={styles.strategyRail} aria-label={wt("策略与扫描器")}>
+          <header className={styles.panelHeading}><span hidden={railMinimized}>{wt('策略与扫描器')}</span><button type="button" className={styles.iconButton} aria-label={railMinimized?wt('恢复策略列表'):wt('最小化策略列表')} title={railMinimized?wt('恢复策略列表'):wt('最小化策略列表')} aria-expanded={!railMinimized} onClick={()=>setRailMinimized(v=>!v)}><WorkspaceIcon name={railMinimized?'strategies':'minimize'} size={16}/></button></header>
+          <div className={styles.railContent} hidden={railMinimized}>
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
             <SpecStrategiesPanel
               compact selectedId={currentStrategy?.deployment.deploymentId}
@@ -1350,6 +1366,8 @@ function DashboardPage() {
               onSelectionUpdated={setCurrentStrategy}
             />
           </Suspense>
+          </div>
+          {!railMinimized?<PanelResizeHandle axis="x" label={wt('调整策略列表宽度')} value={railWidth} min={200} max={480} onChange={setRailWidth}/>:null}
         </aside>
         <section data-chart-workspace ref={chartWorkspaceRef} className={styles.chartWorkspace} aria-label={wt("行情工作区")}>
           <div className={styles.workspaceBar}>
@@ -1421,7 +1439,7 @@ function DashboardPage() {
         </section>
         <div className={styles.strategyInspectorSlot}><StrategyInspector strategy={currentStrategy} positions={displayedPositions} orders={orders}
           onOpenDetail={(target='overview') => {setStrategyDetailTab(target);setStrategyDetailRequest(value=>value+1);}} /></div>
-        <WorkbenchBlotter tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
+        <WorkbenchBlotter minimized={blotterMinimized} onToggleMinimized={()=>setBlotterMinimized(v=>!v)} resizeHandle={<PanelResizeHandle axis="y" reverse label={wt('调整持仓面板高度')} value={blotterHeight} min={80} max={blotterMaximum} onChange={setBlotterHeight}/>} tab={blotterTab} onTabChange={setBlotterTab} scope={blotterScope} onScopeChange={setBlotterScope}
           deploymentId={currentStrategy?.deployment.deploymentId} strategyName={currentStrategy?.displayName}
           positionsCount={scopedPositionCount} ordersCount={ordersState.total} ordersPage={ordersState.page} ordersHasNext={ordersState.hasNext}
           onOrdersPage={page=>void dispatch(fetchOrders({page,pageSize:DASHBOARD_ORDERS_PAGE_SIZE}))}
@@ -1529,5 +1547,6 @@ function AuthenticatedDashboardPage() {
 }
 
 export default AuthenticatedDashboardPage;
+
 
 

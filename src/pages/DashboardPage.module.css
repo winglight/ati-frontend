@@ -42,3 +42,21 @@
 
 @media(max-width:1000px){.workbench[data-copilot=true]>.copilotDock{grid-column:2;grid-row:auto;height:75dvh}}
 @media(max-width:700px){.workbench[data-copilot=true]>.copilotDock{width:100%;height:75dvh}}
+
+
+/* Adjustable workbench columns keep chart and business state mounted. */
+.strategyRail{position:relative;display:flex;flex-direction:column;overflow:hidden}
+.panelHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 8px;font-size:12px;border-bottom:1px solid var(--color-border-subtle);flex:none}
+.railContent{min-height:0;flex:1;overflow:auto}.railContent[hidden]{display:none}
+@media(min-width:1001px){
+ .workbench,.workbench[data-inspector=false]{grid-template-columns:clamp(200px,var(--ati-rail-width,266px),35vw) minmax(0,1fr) 286px;grid-template-rows:minmax(120px,1fr) clamp(80px,var(--ati-blotter-height,260px),max(80px,calc(100% - 120px)))}
+ .workbench[data-inspector=false]{grid-template-columns:clamp(200px,var(--ati-rail-width,266px),35vw) minmax(0,1fr) 0}
+ .workbench[data-copilot=true]{grid-template-columns:clamp(200px,var(--ati-rail-width,266px),35vw) minmax(0,1fr) clamp(42px,var(--ati-copilot-width),40vw)}
+ .workbench[data-rail-minimized=true]{grid-template-columns:42px minmax(0,1fr) 286px}
+ .workbench[data-rail-minimized=true][data-inspector=false]{grid-template-columns:42px minmax(0,1fr) 0}
+ .workbench[data-rail-minimized=true][data-copilot=true]{grid-template-columns:42px minmax(0,1fr) clamp(42px,var(--ati-copilot-width),40vw)}
+ .workbench[data-blotter-minimized=true]{grid-template-rows:minmax(0,1fr) 38px}
+}
+@media(max-width:1000px){.strategyRail>.ati-panel-resize{display:none}.workbench[data-rail-minimized=true]{grid-template-columns:42px minmax(0,1fr)}}
+
+@media(max-width:1000px){.workbench>[data-workbench-blotter]{height:clamp(80px,var(--ati-blotter-height,260px),60dvh)}.workbench>[data-workbench-blotter][data-minimized=true]{height:38px}}
