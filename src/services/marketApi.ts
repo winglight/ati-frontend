@@ -592,7 +592,6 @@ const buildSnapshotKey = (params: {
     params.durationSeconds ?? '',
     params.targetBars ?? '',
     params.minimumBars ?? '',
-    params.refreshAvailability ? 'refresh' : 'default',
     params.requireRealtime ? 'realtime' : 'historical'
   ].join('__');
 
@@ -709,29 +708,10 @@ export const loadMarketSnapshot = async (
     let kline: MarketKlineSnapshot | null = null;
     let availability: MarketAvailability | null = null;
 
-    try {
-      const availabilityPayload = await fetchMarketAvailability(token, {
-        symbol: params.symbol,
-        timeframe: sourceTimeframe,
-        refresh: params.refreshAvailability ?? false
-      });
-      availability = mapMarketAvailability(availabilityPayload, availabilityCheckedAt);
-      const availabilityStatus = String(availabilityPayload.status ?? '').trim().toLowerCase();
-      const fileCount =
-        typeof availabilityPayload.file_count === 'number' ? availabilityPayload.file_count : 0;
-      if (
-        fileCount <= 0 ||
-        availabilityStatus === 'missing' ||
-        availabilityStatus === 'empty' ||
-        availabilityStatus === 'unavailable'
-      ) {
-        datasetMissing = true;
-      }
-    } catch (error) {
-      if (!(error instanceof MarketApiError) || error.status !== 503) {
-        throw error;
-      }
-    }
+    // Chart navigation reads actual bars directly. Availability is a
+    // management diagnostic, not a prerequisite for rendering cached history.
+    // Do not serialize symbol/timeframe switches behind a separate availability
+    // request when the history endpoint already returns actual bars or errors.
 
     if (!datasetMissing) {
       try {
@@ -751,7 +731,7 @@ export const loadMarketSnapshot = async (
       } catch (error) {
         if (error instanceof MarketApiError) {
           if (error.status === 404) {
-            datasetMissing = !availability || availability.fileCount <= 0;
+            datasetMissing = true;
           } else if (error.status === 503) {
             // service unavailable, fall through with empty snapshot
           } else {
@@ -767,7 +747,6 @@ export const loadMarketSnapshot = async (
     if (!datasetMissing && minimumBars > 0 && (kline?.bars.length ?? 0) < minimumBars) {
       let expandedBars = kline?.bars ?? [];
       let windowEndMs = startAt.getTime() - 1;
-      const availabilityStartMs = availability?.start ? Date.parse(availability.start) : Number.NaN;
       for (let expansion = 0; expansion < 3 && expandedBars.length < minimumBars; expansion += 1) {
         const windowStartMs = windowEndMs - durationSeconds * 1000;
         try {
@@ -784,7 +763,6 @@ export const loadMarketSnapshot = async (
         } catch (error) {
           if (!(error instanceof MarketApiError) || error.status !== 404) throw error;
         }
-        if (Number.isFinite(availabilityStartMs) && windowStartMs <= availabilityStartMs) break;
         windowEndMs = windowStartMs - 1;
       }
       if (expandedBars.length) {

@@ -1,0 +1,12 @@
+const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');const esbuild=require('esbuild');
+(async()=>{
+ const root=path.resolve(__dirname,'..');
+ const result=await esbuild.build({entryPoints:[path.join(root,'src/services/marketApi.test.ts')],bundle:true,write:false,platform:'node',format:'esm',logLevel:'silent',plugins:[{name:'i18n-host',setup(b){b.onResolve({filter:/^@i18n$/},a=>({path:a.path,namespace:'host'}));b.onLoad({filter:/.*/,namespace:'host'},()=>({contents:`export default {t:s=>s,language:'en'}`,loader:'ts'}));}}]});
+ const out=path.join(root,'.market-tests.mjs');fs.writeFileSync(out,result.outputFiles[0].text);await import('file://'+out);fs.unlinkSync(out);
+ const bundle=await esbuild.build({entryPoints:[path.join(root,'src/services/marketApi.ts')],bundle:true,write:false,platform:'node',format:'cjs',logLevel:'silent',plugins:[{name:'i18n-host',setup(b){b.onResolve({filter:/^@i18n$/},a=>({path:a.path,namespace:'host'}));b.onLoad({filter:/.*/,namespace:'host'},()=>({contents:`export default {t:s=>s,language:'en'}`,loader:'ts'}));}}]});
+ const out2=path.join(root,'.chart-tests.cjs');fs.writeFileSync(out2,bundle.outputFiles[0].text);const api=require(out2);
+ global.__ALGOTRADER_RUNTIME_CONFIG__={apiBaseUrl:'http://backend:8000'};let calls=[];
+ global.fetch=async(input)=>{const url=String(input);calls.push(url);if(url.includes('/availability'))throw Error('catalog must not be consulted');if(url.includes('/historical'))return new Response(JSON.stringify({items:[{timestamp:'2026-11-15T10:00:00Z',open:1,high:2,low:1,close:2}]}),{status:200});throw Error(url)};
+ const started=performance.now();const [a,b]=await Promise.all([api.loadMarketSnapshot('test',{symbol:'BTCUSD',timeframe:'1d',refreshAvailability:true}),api.loadMarketSnapshot('test',{symbol:'BTCUSD',timeframe:'1d',refreshAvailability:false})]);assert.equal(calls.length,1);assert.equal(a,b);assert.equal(a.kline.bars.length,1);assert(performance.now()-started<1000);
+ await api.loadMarketSnapshot('test',{symbol:'XAUUSD',timeframe:'5m',refreshAvailability:true});assert.equal(calls.length,2);assert(calls.every(x=>!x.includes('/availability')));assert.equal(a.availability,null);fs.unlinkSync(out2);console.log('BUG810 real API: no availability, refresh coalescing, new symbol independent, fixture latency <1s');
+})().catch(e=>{console.error(e);process.exit(1)});

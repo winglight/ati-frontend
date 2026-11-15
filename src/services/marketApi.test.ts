@@ -108,7 +108,7 @@ try {
     durationSeconds: 86400
   });
 
-  assert(requestedUrls.length === 2, 'loadMarketSnapshot should fetch availability and historical endpoints');
+  assert(requestedUrls.length === 1, 'loadMarketSnapshot should fetch history without catalog availability');
   assert(
     requestedUrls.some((url) => url.includes('/market/historical?')),
     'loadMarketSnapshot should query the direct /market/historical endpoint'
@@ -274,6 +274,7 @@ globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   void init;
   const url = String(input);
   realtimeFallbackUrls.push(url);
+  if (url.includes('/market/historical?')) return new Response(JSON.stringify({ detail: 'No history' }), { status: 404 });
   if (url.includes('/market/availability?')) {
     return {
       ok: true,
@@ -571,7 +572,7 @@ try {
 const coldHeaders: Headers[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
-  if (url.includes('/market/availability?')) return new Response(JSON.stringify({ symbol: 'UUUU', data_type: 'bar_1d', file_count: 0, status: 'missing' }), { status: 200 });
+  if (url.includes('/market/historical?')) return new Response(JSON.stringify({ detail: 'No historical data' }), { status: 404 });
   if (url.includes('/market/kline?')) return new Response(JSON.stringify({ items: [] }), { status: 200 });
   if (url.includes('/market/price/latest?')) return new Response(JSON.stringify({ symbol: 'UUUU', price: 3.1 }), { status: 200 });
   if (url.includes('/market/bar/latest?')) {
