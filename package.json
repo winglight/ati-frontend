@@ -22,6 +22,7 @@
     "test:auth-bootstrap": "node tests/auth-bootstrap-guard.cjs",
     "test:panel-layout": "node tests/panel-layout.cjs && node tests/panel-layout-events.cjs",
     "test:market-news-layout": "node tests/market-news-layout.cjs",
+    "test:copilot-plans": "node tests/copilot-plan-browser.cjs",
     "test:pinets-worker": "node tests/pinets-worker-lifecycle.cjs",
     "test:watchlist-button": "node tests/watchlist-button-dom.cjs",
     "test:auth-realtime": "tsc -p tsconfig.auth-recovery-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs --import ./tests/test-environment.mjs .tests-dist/src/services/marketRealtimeIdle.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs --import ./tests/test-environment.mjs .tests-dist/src/services/websocketAuthRecovery.test.js"

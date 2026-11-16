@@ -2233,6 +2233,30 @@
     }
   },
   "copilot": {
+    "plans": {
+      "prepare": "Prepare execution plans from this answer",
+      "unsupported": "This answer has no supported, fully specified executable plan. Its conditions were not approximated.",
+      "entry": "Entry level",
+      "title": "Execute conditional plan",
+      "execute": "Execute this plan",
+      "details": "Execution details",
+      "recover": "Recover execution",
+      "close_break": "Completed candle closes beyond the entry level",
+      "close_break_retest": "Completed candle breaks, then a later candle retests and holds",
+      "help": "Starting arms one native entry on future completed bars using the current system connection and native Risk/Exit Engine. It is not an immediate market order. Orders retain Copilot origin and this conversation context. Closing this dialog does not cancel an armed plan; use its native deployment controls to stop it.",
+      "quantity": "Quantity (units / contracts)",
+      "quantityHelp": "Confirm the draft size. Native instrument and risk limits apply.",
+      "expiry": "Entry validity (minutes)",
+      "expiryHelp": "Validity starts at Start. Allow enough completed candles for the trigger. Expiry blocks new entry; existing position protection continues.",
+      "target": "Take-profit price",
+      "targetHelp": "Select one of this plan’s grounded targets for the full position. No partial exits are inferred.",
+      "start": "Start execution plan",
+      "retry": "Retry the same execution",
+      "read": "Read execution status",
+      "pending": "The request is retained. Read its status or retry the same request; do not create a new plan.",
+      "armed": "Native execution {{id}} was accepted. This receipt does not confirm an order or fill.",
+      "error": "Execution could not be confirmed: {{code}}"
+    },
     "assistance": {
       "records": "Copilot risk and assessment records",
       "recordsUnavailable": "Assessment records are temporarily unavailable.",

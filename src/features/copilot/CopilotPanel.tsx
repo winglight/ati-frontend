@@ -16,6 +16,7 @@ import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
 import CopilotMarkdown,{identifierFactDisplays,roundDisplayNumbers} from './CopilotMarkdown';
 import {submitComposerShortcut} from './composerShortcut';
+import TradePlans,{type TradePlan} from './TradePlans';
 
 export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
@@ -93,12 +94,12 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
   },[active,token,key,scopeKey,refreshVersion,authorizationRevision]);
 
-  const submit=useCallback(async(text:string,feature='chat')=>{
+  const submit=useCallback(async(text:string,feature='chat',sourceTurnId?:string)=>{
     if(!token||!session||inFlight.current||!text.trim())return;
     const atKey=key;
     let queued=pendingRequests.get(atKey);
     if(!queued){
-      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey),...(feature==='strategy.generate'?{strategyUsage}: {})}}};
+      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey),...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})}}};
       pendingRequests.set(atKey,queued);
     }
     inFlight.current=true;setSending(true);setError(null);setPendingVersion(value=>value+1);
@@ -165,7 +166,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       {timeline.map(row=><article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
-        {row.result&&row.feature==='chat'&&<><CopilotMarkdown protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
+        {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
+        {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>}
+        {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
+        {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
         {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {roundDisplayNumbers(String(value.display??''),identifierFactDisplays([fact]))}</li>;})}</ul></details>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>

@@ -74,6 +74,7 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
   if (source === 'agent') return 'Agent';
+  if (source === 'copilot') return 'Copilot';
   const notes = (order.notes ?? '').toLowerCase();
   const ruleId = (order.ruleId ?? '').toLowerCase();
   const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
