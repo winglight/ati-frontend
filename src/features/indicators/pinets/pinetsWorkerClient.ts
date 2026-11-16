@@ -58,7 +58,12 @@ export class PineTsWorkerClient {
     return this.request({ kind: 'run', ...args });
   }
 
-  cancelPending(): void { this.dispose(new Error('Indicator request superseded')); }
+  cancelPending(): void {
+    // Completed calculations leave a reusable worker. Only in-flight work
+    // requires termination; ordinary bar refreshes must not recreate it.
+    if (!this.pending.size) return;
+    this.dispose(new Error('Indicator request superseded'));
+  }
 
   dispose(reason = new Error('Indicator worker disposed')): void {
     const pending = [...this.pending.values()];
