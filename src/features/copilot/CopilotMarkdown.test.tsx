@@ -23,5 +23,10 @@ try{
  assert.equal(link.getAttribute('href'),'https://example.com/123.456789');assert.equal(link.getAttribute('rel'),'noopener noreferrer');
  assert.equal(view.queryByRole('link',{name:'unsafe'}),null);
  assert.equal(view.container.querySelector('img,script,iframe,[onerror]'),null);
+ const table=view.getByRole('table'),scroll=table.parentElement!;
+ scroll.scrollLeft=40;
+ view.rerender(<CopilotMarkdown protectedValues={[...protectedValues]}>{source}</CopilotMarkdown>);
+ assert.equal(view.getByRole('table'),table,'Unchanged facts preserve Markdown DOM across composer/stream renders');
+ assert.equal(table.parentElement,scroll);assert.equal(scroll.scrollLeft,40);
  assert(source.includes('101.234567'),'Stored input stays untouched');
 }finally{cleanup();}

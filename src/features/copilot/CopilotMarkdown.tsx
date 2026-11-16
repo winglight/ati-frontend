@@ -1,4 +1,4 @@
-import {Children,createElement,type CSSProperties,type ReactNode} from 'react';
+import {Children,createElement,useMemo,type CSSProperties,type ReactNode} from 'react';
 import ReactMarkdown,{type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import styles from './CopilotPanel.module.css';
@@ -65,5 +65,9 @@ function componentsFor(protectedValues:readonly string[]):Components{
   };
 }
 export default function CopilotMarkdown({children,protectedValues=[]}:{children:string;protectedValues?:readonly string[]}){
-  return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={componentsFor(protectedValues)} skipHtml>{children}</ReactMarkdown></div>;
+  // Callers rebuild fact arrays while composing or receiving stream events.
+  // Equal contents must keep component types (and table scroll DOM) stable.
+  const protectedKey=JSON.stringify(protectedValues);
+  const components=useMemo(()=>componentsFor(JSON.parse(protectedKey) as string[]),[protectedKey]);
+  return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={components} skipHtml>{children}</ReactMarkdown></div>;
 }
