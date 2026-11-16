@@ -1,6 +1,6 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import {useLanguagePreferenceSync} from '../../i18n/useLanguagePreference';
-import { lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
 import NotificationWatcher from '../NotificationWatcher';
@@ -45,7 +45,7 @@ function AppShell({ children }: AppShellProps) {
   const copilotTrigger = useRef<HTMLButtonElement>(null);
   const pageContext = useMemo(() => ({copilotEnabled, copilotOpen, setCopilotOpen, setPageState}), [copilotEnabled, copilotOpen]);
   const currentPageState = pageState?.path === location.pathname ? pageState : null;
-  useEffect(() => {setCopilotOpen(false);}, [location.pathname]);
+  useLayoutEffect(() => {setCopilotOpen(false);}, [location.pathname]);
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
   const user = useAppSelector((state) => state.auth.user);
@@ -170,7 +170,7 @@ function AppShell({ children }: AppShellProps) {
       {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
       {!isMobile ? <WorkspaceStatusBanner/> : null}
       {!isMobile ? <WorkspaceAccountRibbon live={location.pathname !== '/'} details={currentPageState?.accountDetails} actions={copilotEnabled ? <button ref={copilotTrigger} type="button" className="ati-copilot-trigger" aria-expanded={copilotOpen} aria-controls={location.pathname === '/' ? 'dashboard-copilot' : isStrategyManagement ? 'strategy-copilot' : 'workspace-copilot'} onClick={() => setCopilotOpen(value => !value)}><WorkspaceIcon name="ai" size={14}/>Copilot</button> : undefined}/> : null}
-      <main data-copilot={copilotOpen && copilotEnabled && !isMobile && location.pathname !== '/' && !isStrategyManagement} className={`${styles.main} ${isStrategyManagement ? styles.specRuntimeMain : ''}`}>
+      <main data-workspace-page={location.pathname} data-copilot={copilotOpen && copilotEnabled && !isMobile && location.pathname !== '/' && !isStrategyManagement} className={`${styles.main} ${isStrategyManagement ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
         {!isMobile && location.pathname !== '/' && !isStrategyManagement ? <CopilotDock id="workspace-copilot" open={copilotOpen && copilotEnabled} onClose={() => {setCopilotOpen(false); copilotTrigger.current?.focus();}} className={styles.copilotDock}><Suspense fallback={null}><CopilotConversation scope={currentPageState?.scope ?? {page:location.pathname}} embedded/></Suspense></CopilotDock> : null}
       </main>
