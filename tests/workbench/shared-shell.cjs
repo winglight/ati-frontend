@@ -71,6 +71,7 @@ const assert=require('node:assert/strict');
    await page.getByRole('button',{name:'Copilot',exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Copilot',exact:true}).count(),1,`single shared trigger on ${path}`);
    assert.equal(await page.getByLabel('全账户摘要',{exact:true}).count(),1,`single shared ribbon on ${path}`);
+   await page.waitForLoadState('networkidle');
    await dismissToasts();
    const trigger=page.getByRole('button',{name:'Copilot',exact:true});await trigger.click();
    const dock=page.getByRole('complementary',{name:'Copilot',exact:true});await dock.waitFor();
