@@ -581,27 +581,24 @@ export const resolveRiskPrice = (
   ]);
 
   useEffect(() => {
-    if (viewportHeight != null && chartFrameRef.current) {
+    if ((viewportHeight != null || fullscreen) && chartFrameRef.current) {
       const frame = chartFrameRef.current;
       const resize = () => setChartHeight(Math.max(1, Math.floor(frame.getBoundingClientRect().height)));
       const observer = new ResizeObserver(resize);
       observer.observe(frame); resize();
       return () => observer.disconnect();
     }
-    if (!fullscreen) {
-      setChartHeight(620);
-      return;
-    }
-    const resize = () => setChartHeight(Math.max(420, window.innerHeight - 150));
+    setChartHeight(620);
+  }, [fullscreen, viewportHeight]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    resize();
-    window.addEventListener('resize', resize);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('resize', resize);
     };
-  }, [fullscreen, viewportHeight]);
+  }, [fullscreen]);
 
   const connectionVisualStatus =
     realtimeConnectionStatus === 'failed' || subscriptionStatus === 'failed'
@@ -620,7 +617,7 @@ export const resolveRiskPrice = (
   // 删除 DOM 与信号摘要逻辑
 
   return (
-    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''} ${viewportHeight != null ? styles.panelFitted : ''}`.trim()}>
+    <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''} ${viewportHeight != null || fullscreen ? styles.panelFitted : ''}`.trim()}>
       <div className={styles.body}>
         <div className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
         <div className={styles.chartStack}>
@@ -757,7 +754,7 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-        {newsOpen && authToken && <MarketNewsPanel key={`${authToken}:${newsSymbol}`} token={authToken} symbol={newsSymbol} />}
+        {newsOpen && authToken && <MarketNewsPanel key={`${authToken}:${newsSymbol}`} token={authToken} symbol={newsSymbol} fitted={viewportHeight != null || fullscreen} />}
         </div>
       </div>
     </section>

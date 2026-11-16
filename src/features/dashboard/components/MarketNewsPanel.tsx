@@ -15,7 +15,7 @@ export function formatNewsAge(timestamp: number, now: number, locale?: string): 
 
 type NewsResult = MarketNewsResponse | { error: true };
 
-export default function MarketNewsPanel({ token, symbol }: { token: string; symbol: string }) {
+export default function MarketNewsPanel({ token, symbol, fitted = false }: { token: string; symbol: string; fitted?: boolean }) {
   const { t, i18n } = useTranslation();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -43,7 +43,7 @@ export default function MarketNewsPanel({ token, symbol }: { token: string; symb
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
   });
 
-  return <aside className={styles.panel} aria-label={t('dashboard.news.title')}>
+  return <aside className={`${styles.panel} ${fitted ? styles.fitted : ''}`.trim()} aria-label={t('dashboard.news.title')}>
     <header className={styles.header}>
       <h3>{t('dashboard.news.title')}</h3>
       <button

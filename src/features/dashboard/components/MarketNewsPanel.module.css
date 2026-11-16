@@ -14,6 +14,22 @@
   font-size: 0.8rem;
 }
 
+.fitted {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.fitted .header { flex: none; }
+
+.fitted .list {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+
 .header h3 {
   margin: 0;
   color: var(--color-text-primary);
