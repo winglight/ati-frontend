@@ -1,3 +1,4 @@
+import { chartVolume, volumeBarHeight } from './chartVolume';
 import { bindHistoryLoadGestures } from '../../market/history/historyLoadGestures';
 import { useMemo, useRef, useState, useCallback, useEffect, useLayoutEffect, useId } from 'react';
 import { useTranslation } from '@i18n';
@@ -259,8 +260,8 @@ const calculateVisibleChartStats = (
         minPrice = value;
       }
     }
-    const volume = bar.volume ?? 0;
-    if (volume > maxVolume) {
+    const volume = chartVolume(bar.volume);
+    if (volume !== null && volume > maxVolume) {
       maxVolume = volume;
     }
   }
@@ -1353,8 +1354,8 @@ function CandlestickChart({
           const open = bar.open ?? bar.close ?? 0;
           const close = bar.close ?? bar.open ?? 0;
           const positive = close >= open;
-          const volume = bar.volume ?? 0;
-          const volumeHeightScaled = maxVolume > 0 ? (volume / maxVolume) * (volumeHeight - 12) : 0;
+          const volumeHeightScaled = volumeBarHeight(bar.volume, maxVolume, volumeHeight - 12);
+          if (volumeHeightScaled === null) return null;
           const volumeY = volumeTop + (volumeHeight - volumeHeightScaled - 8);
 
           return (
@@ -1363,7 +1364,7 @@ function CandlestickChart({
               x={x}
               y={volumeY}
               width={candleWidth}
-              height={Math.max(volumeHeightScaled, 1.5)}
+              height={volumeHeightScaled}
               fill={positive ? 'rgba(59, 130, 246, 0.45)' : 'rgba(236, 72, 153, 0.4)'}
             />
           );
@@ -1540,7 +1541,7 @@ function CandlestickChart({
             {formatSignedPrice(hoveredDelta, currentLocale)} ({formatSignedPrice(hoveredDeltaPercent, currentLocale)}%)
           </strong>
           <span>Vol</span>
-          <strong style={{ color: hoveredColor }}>{formatVolumeCompact(hoveredBar.volume ?? 0, currentLocale)}</strong>
+          <strong style={{ color: hoveredColor }}>{chartVolume(hoveredBar.volume) === null ? '—' : formatVolumeCompact(hoveredBar.volume!, currentLocale)}</strong>
         </div>
       ) : null}
     </div>

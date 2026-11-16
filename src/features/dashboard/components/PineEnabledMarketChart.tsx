@@ -1,3 +1,4 @@
+import { chartVolume, volumePoints } from './chartVolume';
 import { bindHistoryLoadGestures } from '../../market/history/historyLoadGestures';
 import { syncSeriesData } from '../../indicators/renderers/lightweight/updateSeriesData';
 import type { IndicatorRenderHandle } from '../../indicators/renderers/lightweight/LightweightChartsIndicatorRenderer';
@@ -152,7 +153,7 @@ interface NormalizedBar {
   high: number;
   low: number;
   close: number;
-  volume: number;
+  volume: number | null;
 }
 
 const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
@@ -170,7 +171,6 @@ const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
       high < Math.max(open, close) ||
       low > Math.min(open, close)
     ) continue;
-    const existing = byTimestamp.get(timestampMs);
     byTimestamp.set(timestampMs, {
       source: bar,
       time: Math.floor(timestampMs / 1000) as UTCTimestamp,
@@ -178,7 +178,7 @@ const normalizeBars = (bars: MarketBar[]): NormalizedBar[] => {
       high,
       low,
       close,
-      volume: Number.isFinite(bar.volume) ? bar.volume ?? 0 : existing?.volume ?? 0
+      volume: chartVolume(bar.volume)
     });
   }
   return [...byTimestamp.values()].sort((left, right) => left.time - right.time);
@@ -483,11 +483,7 @@ export default function PineEnabledMarketChart({
         ...(color ? { color, wickColor: color, borderColor: color } : {})
       } satisfies CandlestickData;
     }), candleDataRef.current);
-    volumeDataRef.current = syncSeriesData<HistogramData>(volumeSeries, normalizedBars.map(({ time, volume, close, open }) => ({
-      time,
-      value: volume,
-      color: close >= open ? '#c1ded4' : '#ebcbd0'
-    } satisfies HistogramData)), volumeDataRef.current);
+    volumeDataRef.current = syncSeriesData<HistogramData>(volumeSeries, volumePoints(normalizedBars), volumeDataRef.current);
 
     if (!previous || replacedDataset) chart.timeScale().scrollToRealTime();
     else if (logicalShift !== 0 && visibleRange) {
@@ -611,7 +607,7 @@ export default function PineEnabledMarketChart({
           <span>H <strong data-field="high" data-value={displayedBar.high}>{numberFormatter.format(displayedBar.high)}</strong></span>
           <span>L <strong data-field="low" data-value={displayedBar.low}>{numberFormatter.format(displayedBar.low)}</strong></span>
           <span>C <strong data-field="close" data-value={displayedBar.close}>{numberFormatter.format(displayedBar.close)}</strong></span>
-          <span>V <strong data-field="volume" data-value={displayedBar.volume}>{volumeFormatter.format(displayedBar.volume)}</strong></span>
+          <span>V <strong data-field="volume" data-value={displayedBar.volume ?? undefined}>{displayedBar.volume === null ? '—' : volumeFormatter.format(displayedBar.volume)}</strong></span>
           {displayedChange !== null ? (
             <span>Δ <strong data-field="change" data-value={displayedChange}>{formatSigned(displayedChange)}</strong></span>
           ) : null}
