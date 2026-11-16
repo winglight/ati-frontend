@@ -5,10 +5,9 @@ import LiveChartPane from '@features/workbench/LiveChartPane';
 import StrategyInspector from '@features/workbench/StrategyInspector';
 import {CopilotConversation} from '@features/copilot/CopilotPanel';
 import CopilotDock from '@features/copilot/CopilotDock';
-import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import type { SpecStrategyCardView, StrategyDetailTarget } from '@features/dashboard/components/SpecStrategiesPanel';
 import AccountSummaryCard from '@features/dashboard/components/AccountSummaryCard';
-import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
+import {useWorkspacePage, useWorkspacePageHeader} from '@features/workbench/WorkspacePageContext';
 import WatchlistChartTabs from '@features/workbench/WatchlistChartTabs';
 import WorkbenchBlotter, {type BlotterTab,type BlotterScope} from '@features/workbench/WorkbenchBlotter';
 import Modal from '@components/modals/Modal';
@@ -62,7 +61,6 @@ import {
   updateDepthSnapshot
 } from '@store/slices/marketSlice';
 import { resolveInitialBarLoadPlan } from '@features/market/history/initialBarLoadPolicy';
-import GlobalHaltBanner from '@features/dashboard/components/GlobalHaltBanner';
 import { refreshAccountPositions } from '@store/thunks/account';
 import { selectAccount } from '@store/slices/accountSlice';
 import {
@@ -121,10 +119,8 @@ function DashboardPage() {
   useWorkbenchLocale();
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
-  const copilotEnabled = useCopilotAvailability();
-  const [copilotOpen,setCopilotOpen] = useState(false);
-  const copilotTrigger = useRef<HTMLButtonElement>(null);
-  const closeCopilot = () => {setCopilotOpen(false);copilotTrigger.current?.focus();};
+  const {copilotEnabled,copilotOpen,setCopilotOpen} = useWorkspacePage();
+  const closeCopilot = () => setCopilotOpen(false);
   const [currentStrategy, setCurrentStrategy] = useState<SpecStrategyCardView | null>(null);
   const [strategyDetailRequest, setStrategyDetailRequest] = useState(0);
   const [strategyDetailTab,setStrategyDetailTab]=useState<StrategyDetailTarget>('overview');
@@ -208,7 +204,6 @@ function DashboardPage() {
   const marketHistory = useAppSelector((state) => state.market.history);
   const builtinIndicators = useAppSelector((state) => state.market.builtinIndicators);
 
-  const notificationsState = useAppSelector((state) => state.notifications);
   const monitorActive = useAppSelector((state) => state.monitor.active);
   const token = useAppSelector((state) => state.auth.token);
   const { scopeKey, getToken } = useAuthenticatedScope();
@@ -329,6 +324,12 @@ function DashboardPage() {
   const copilotScope = useMemo(() => ({domain:'chart',instrument:effectiveSymbol,timeframe:chartTimeframe,
     ...(currentStrategy ? {deploymentId:currentStrategy.deployment.deploymentId} : {})}),
     [effectiveSymbol,chartTimeframe,currentStrategy]);
+  const accountDetails = useMemo(() => accountSummary ? <AccountSummaryCard
+    account={accountSummary} activeAdapterId={activeBrokerAdapterId}
+    accounts={supportsMultiAccount ? accountOptions : undefined} selectedAccountId={selectedAccountId}
+    onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}/> : undefined,
+    [accountSummary,activeBrokerAdapterId,supportsMultiAccount,accountOptions,selectedAccountId,handleSelectAccount]);
+  useWorkspacePageHeader(copilotScope, accountDetails);
   const historyStreamIdentity = `${effectiveSymbol}|${chartTimeframe}`;
   const previousHistoryStreamRef = useRef('');
   const historyGenerationRef = useRef(0);
@@ -1309,42 +1310,11 @@ function DashboardPage() {
 
   return (
     <div className={styles.page}>
-      <GlobalHaltBanner
-        token={token}
-        sessionScope={scopeKey}
-        tokenProvider={getToken}
-        brokerAccountId={activeBrokerProfile?.brokerAccountId ?? null}
-        revision={notificationsState.items.filter((item) => item.event === 'GLOBAL_TRADING_HALTED')
-          .map((item) => `${item.id}:${item.timestamp}`).sort().join('|')}
-      />
       {accountWarning ? (
         <div className={styles.accountWarningBanner} role="status">
           {t('dashboard.account_warning_prefix')}{accountWarning}
         </div>
       ) : null}
-      <section className={styles.accountStrip} aria-label={t('dashboard.account.title')}>
-        {accountSummary ? <WorkspaceAccountRibbon live={false} actions={copilotEnabled?<button ref={copilotTrigger} type="button" className="ati-copilot-trigger" aria-expanded={copilotOpen} aria-controls="dashboard-copilot" onClick={()=>setCopilotOpen(value=>!value)}><WorkspaceIcon name="ai" size={14}/>Copilot</button>:undefined} details={<AccountSummaryCard
-              account={accountSummary}
-              activeAdapterId={activeBrokerAdapterId}
-              accounts={supportsMultiAccount ? accountOptions : undefined}
-              selectedAccountId={selectedAccountId}
-              onSelectAccount={supportsMultiAccount ? handleSelectAccount : undefined}
-            >
-            </AccountSummaryCard>}/> : (
-              <div role="status">
-                {accountStatus === 'loading' || accountStatus === 'idle' ? (
-                  <LoadingIndicator message={t('dashboard.loading')} />
-                ) : (
-                  <>
-                    <p>{t('dashboard.error_load_failed')}</p>
-                    <button type="button" onClick={() => void dispatch(initializeDashboard())}>
-                      {t('common.retry', 'Retry')}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-      </section>
       <div ref={workbenchRef} className={styles.workbench} data-inspector={inspectorOpen} data-copilot={copilotOpen&&copilotEnabled} data-rail-minimized={railMinimized} data-blotter-minimized={blotterMinimized} style={{'--ati-rail-width':`${railWidth}px`,'--ati-blotter-height':`${blotterHeight}px`} as CSSProperties}>
         <aside className={styles.strategyRail} aria-label={wt("策略与扫描器")}>
           <header className={styles.panelHeading}><span hidden={railMinimized}>{wt('策略与扫描器')}</span><button type="button" className={styles.iconButton} aria-label={railMinimized?wt('恢复策略列表'):wt('最小化策略列表')} title={railMinimized?wt('恢复策略列表'):wt('最小化策略列表')} aria-expanded={!railMinimized} onClick={()=>setRailMinimized(v=>!v)}><WorkspaceIcon name={railMinimized?'strategies':'minimize'} size={16}/></button></header>

@@ -1,3 +1,4 @@
+import {SessionRecoveryNotice} from '@components/auth/SessionRecovery';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchGlobalHaltDiagnostics, type GlobalHaltDiagnosticsResponse } from '@services/riskApi';
@@ -5,8 +6,9 @@ import { storedHaltState } from '@utils/globalHalt';
 import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 import styles from '@pages/DashboardPage.module.css';
 
-export default function GlobalHaltBanner({ token, brokerAccountId, revision, sessionScope, tokenProvider }: {
+export default function GlobalHaltBanner({ token, brokerAccountId, revision, sessionScope, tokenProvider, withSessionNotice = false }: {
   token: string | null; brokerAccountId: string | null; revision: string;
+  withSessionNotice?: boolean;
   sessionScope?: string | null; tokenProvider?: () => string | null;
 }) {
   const { t, i18n } = useTranslation();
@@ -47,11 +49,13 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision, ses
     };
   }, [scopeKey, getToken, brokerAccountId, context, revision]);
 
-  if (!token || !brokerAccountId) return null;
-  if (error === context) return <div className={styles.accountWarningBanner} role="status">
-    {t('dashboard.risk.status_unavailable', 'Unable to refresh the current account trading halt status.')}
-  </div>;
-  if (result?.context !== context || storedHaltState(result.diagnostics) !== 'active') return null;
+  const sessionNotice = withSessionNotice ? <SessionRecoveryNotice/> : null;
+  if (!token || !brokerAccountId) return sessionNotice;
+  if (error === context) {
+    const message = t('dashboard.risk.status_unavailable', 'Unable to refresh the current account trading halt status.');
+    return withSessionNotice ? <SessionRecoveryNotice message={message} onRecovered={() => window.dispatchEvent(new Event('risk-global-halt-changed'))}/> : <div className={styles.accountWarningBanner} role="status">{message}</div>;
+  }
+  if (result?.context !== context || storedHaltState(result.diagnostics) !== 'active') return sessionNotice;
   const diagnostics = result.diagnostics;
   const source = diagnostics.trigger_snapshot ?? diagnostics;
   const english = i18n.language.toLowerCase().startsWith('en');
@@ -76,7 +80,7 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision, ses
     trigger_loss_streak_days: source.triggers?.loss_streak_days ? 1 : 0
   });
   const content = localized?.[i18n.language.toLowerCase().startsWith('en') ? 'en' : 'zh'];
-  return <div className={styles.accountWarningBanner} role="alert">
+  return <>{sessionNotice}<div className={styles.accountWarningBanner} role="alert">
     <div>{content?.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {content?.message}</div>
     {diagnostics.trigger_snapshot && <div>
       {l('Historical trigger', '历史触发记录')}
@@ -93,6 +97,6 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision, ses
     {pnlTriggered && basisMetrics?.daily_pnl_basis === 'BROKER_DAILY_PNL' && <div>{legacyTriggerBasis ? l('Current risk measure: ', '当前风控计算：') : ''}{l('Daily loss uses the broker daily PnL.', '每日亏损采用券商当日盈亏。')}</div>}
     {pnlTriggered && basisMetrics?.daily_pnl_basis === 'UNAVAILABLE' && <div>{l('The daily PnL source is unavailable.', '当日盈亏来源尚不可用。')}</div>}
     {legacyTriggerBasis && <div>{l('The original trigger did not retain its calculation basis.', '这条历史触发记录未保存原计算基准。')}</div>}
-  </div>;
+  </div></>;
 }
 

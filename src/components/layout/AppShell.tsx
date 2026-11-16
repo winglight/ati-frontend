@@ -1,6 +1,6 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import {useLanguagePreferenceSync} from '../../i18n/useLanguagePreference';
-import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import ToastCenter from '../ToastCenter';
 import NotificationWatcher from '../NotificationWatcher';
@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
 import TopBar from './TopBar';
+import WorkspaceStatusBanner from './WorkspaceStatusBanner';
 import ThemeMenu from './ThemeMenu';
 import styles from './AppShell.module.css';
 import AppErrorBoundary from './AppErrorBoundary';
@@ -19,6 +20,10 @@ import Modal from '@components/modals/Modal';
 import WorkspaceAccountRibbon from '@features/workbench/WorkspaceAccountRibbon';
 import LocalLlmProviderModal from '@components/modals/LocalLlmProviderModal';
 import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
+import {WorkspacePageContext, type WorkspacePageState} from '@features/workbench/WorkspacePageContext';
+import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
+import CopilotDock from '@features/copilot/CopilotDock';
+const CopilotConversation = lazy(() => import('@features/copilot/CopilotPanel').then(module => ({default:module.CopilotConversation})));
 
 const LogsModal = lazy(() => import('../modals/LogsModal'));
 const ConfigurationModal = lazy(() => import('../modals/ConfigurationModal'));
@@ -34,6 +39,13 @@ function AppShell({ children }: AppShellProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const location = useLocation();
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [pageState, setPageState] = useState<WorkspacePageState | null>(null);
+  const copilotEnabled = useCopilotAvailability();
+  const copilotTrigger = useRef<HTMLButtonElement>(null);
+  const pageContext = useMemo(() => ({copilotEnabled, copilotOpen, setCopilotOpen, setPageState}), [copilotEnabled, copilotOpen]);
+  const currentPageState = pageState?.path === location.pathname ? pageState : null;
+  useEffect(() => {setCopilotOpen(false);}, [location.pathname]);
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
   const user = useAppSelector((state) => state.auth.user);
@@ -67,6 +79,7 @@ function AppShell({ children }: AppShellProps) {
     setDataOpen(false);
     setAiOpen(false);
     setUserToolsOpen(false);
+    setCopilotOpen(false);
   }, [canUseBusiness]);
 
   useEffect(() => {
@@ -119,6 +132,7 @@ function AppShell({ children }: AppShellProps) {
   }
 
   return (
+    <WorkspacePageContext.Provider value={pageContext}>
     <WorkspaceToolsContext.Provider value={{openTool: (tool) => {
       if (tool === 'accounts') setBrokerAccountsOpen(true);
       if (tool === 'market') setDataOpen(true);
@@ -154,9 +168,11 @@ function AppShell({ children }: AppShellProps) {
         }}
       /> : null}
       {!isMobile ? <div className={styles.mobileReturn}><Link to="/mobile?module=more">{wt("‹ 返回移动工作台")}</Link><strong>{wt("ATI交易系统")}</strong></div> : null}
-      {!isMobile && location.pathname !== '/' ? <WorkspaceAccountRibbon /> : null}
-      <main className={`${styles.main} ${isStrategyManagement ? styles.specRuntimeMain : ''}`}>
+      {!isMobile ? <WorkspaceStatusBanner/> : null}
+      {!isMobile ? <WorkspaceAccountRibbon live={location.pathname !== '/'} details={currentPageState?.accountDetails} actions={copilotEnabled ? <button ref={copilotTrigger} type="button" className="ati-copilot-trigger" aria-expanded={copilotOpen} aria-controls={location.pathname === '/' ? 'dashboard-copilot' : isStrategyManagement ? 'strategy-copilot' : 'workspace-copilot'} onClick={() => setCopilotOpen(value => !value)}><WorkspaceIcon name="ai" size={14}/>Copilot</button> : undefined}/> : null}
+      <main data-copilot={copilotOpen && copilotEnabled && !isMobile && location.pathname !== '/' && !isStrategyManagement} className={`${styles.main} ${isStrategyManagement ? styles.specRuntimeMain : ''}`}>
         <div className={styles.mainInner}>{children}</div>
+        {!isMobile && location.pathname !== '/' && !isStrategyManagement ? <CopilotDock id="workspace-copilot" open={copilotOpen && copilotEnabled} onClose={() => {setCopilotOpen(false); copilotTrigger.current?.focus();}} className={styles.copilotDock}><Suspense fallback={null}><CopilotConversation scope={currentPageState?.scope ?? {page:location.pathname}} embedded/></Suspense></CopilotDock> : null}
       </main>
       <div className={styles.modalLayer}>
         <AppErrorBoundary compact onDismiss={closeModalLayer} resetKeys={[notificationsOpen, logsOpen, configurationOpen, brokerAccountsOpen, dataOpen]}>
@@ -181,6 +197,7 @@ function AppShell({ children }: AppShellProps) {
       <NotificationWatcher />
     </div>
     </WorkspaceToolsContext.Provider>
+    </WorkspacePageContext.Provider>
   );
 }
 
