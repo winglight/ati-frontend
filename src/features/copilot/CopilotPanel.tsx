@@ -13,6 +13,8 @@ import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotAp
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
+import CopilotMarkdown,{identifierFactDisplays,roundDisplayNumbers} from './CopilotMarkdown';
+import {submitComposerShortcut} from './composerShortcut';
 
 export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
@@ -160,8 +162,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       {timeline.map(row=><article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
-        {row.result&&row.feature==='chat'&&<><div className={styles.answer}>{String(row.result.answer||'')}</div><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
-        {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display||'')}</li>;})}</ul></details>}
+        {row.result&&row.feature==='chat'&&<><CopilotMarkdown protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
+        {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {roundDisplayNumbers(String(value.display??''),identifierFactDisplays([fact]))}</li>;})}</ul></details>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
           <p className={styles.notice}>{t('copilot.candidateHint')}</p>
@@ -177,7 +179,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
       <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
     <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void submit(draft);}}>
-      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" onKeyDown={submitComposerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
       <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>
       <div className={styles.composerBar}>
         {modeControl}
