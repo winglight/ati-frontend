@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {cleanup, render} from '@testing-library/react';
+import MessageTime, {messageTimeLabel} from './MessageTime';
+const at = (year:number, month:number, day:number, hour:number, minute:number) => new Date(year,month-1,day,hour,minute).getTime()/1000;
+const first=at(2026,11,16,21,28), same=at(2026,11,16,21,29), next=at(2026,11,17,0,2);
+assert.equal(messageTimeLabel(first),'--2026-11-16 21:28--');
+assert.equal(messageTimeLabel(same,first),'--21:29--');
+assert.equal(messageTimeLabel(next,same),'--2026-11-17 00:02--');
+assert.equal(messageTimeLabel(at(2027,1,1,0,1),at(2026,12,31,23,59)),'--2027-01-01 00:01--');
+for(const value of [undefined,null,NaN,Infinity,-1,1e100])assert.equal(messageTimeLabel(value),null);
+const view=render(<MessageTime at={next} previousAt={same}/>);
+assert.equal(view.container.querySelector('time')?.dateTime,new Date(next*1000).toISOString());
+assert.equal(view.container.querySelector('time')?.textContent,'--2026-11-17 00:02--');
+view.rerender(<MessageTime/>);assert.equal(view.container.querySelector('time'),null);
+cleanup();console.log('PASS message timestamps: local clock, midnight/year boundaries, stable stored datetime, unknown times remain unknown');

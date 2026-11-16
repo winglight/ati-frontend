@@ -7,7 +7,7 @@ export type CopilotScope = Record<string,string|number|null>;
 export interface CopilotChat {id:string;scope:CopilotScope;title:string;updatedAt:number;cursor:number;activeTurn:string|null}
 export const chatSelections=new CopilotSessionMap<CopilotScope>('ati.copilot.chats.v1',(value):value is CopilotScope=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value as object).every(item=>item===null||['string','number'].includes(typeof item)));
 export interface CopilotTurn {
-  id:string; contextId?:string|null; requestId:string; feature:string; state:string; createdAt:number;
+  id:string; contextId?:string|null; requestId:string; feature:string; state:string; createdAt:number; respondedAt?:number|null;
   input:{text:string;feature:string;constraints?:Record<string,unknown>};
   result:Record<string,unknown>|null; errorCode:string|null;
 }
@@ -31,7 +31,7 @@ export const composerDrafts=new CopilotSessionMap<string>('ati.copilot.drafts.v1
 registerSessionCache(()=>{pendingRequests.clear();composerDrafts.clear();chatSelections.clear();});
 
 /** Authenticated SSE. Timers retry a broken push connection, never poll status. */
-export interface PushEvent {sequence:number;type?:string;payload:Record<string,unknown>}
+export interface PushEvent {createdAt?:number;sequence:number;type?:string;payload:Record<string,unknown>}
 export interface PushHandlers {event:(event:PushEvent)=>void;hint?:()=>void;connected:(reconnected:boolean)=>void;error:(code:string)=>void}
 export function subscribeCopilot(session:string,token:()=>string|null,cursor:number,handlers:{event:(event:{sequence:number;type:string;payload:Record<string,unknown>})=>void;connected:(reconnected:boolean)=>void;error:(code:string)=>void}){
  return subscribePush(`/copilot/sessions/${encodeURIComponent(session)}/events`,token,cursor,{...handlers,event:event=>{if(typeof event.type==='string')handlers.event({...event,type:event.type});}});

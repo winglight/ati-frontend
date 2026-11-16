@@ -8,6 +8,7 @@ import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import NativeTasks from './NativeTasks';
 import CopilotMarkdown from './CopilotMarkdown';
+import MessageTime from './MessageTime';
 import {submitComposerShortcut} from './composerShortcut';
 
 export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void}){
@@ -117,7 +118,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} role="log" aria-live="polite">
    {older&&<button type="button" className={buttons.secondaryButton} onClick={()=>void earlier().catch(()=>setError('AGENT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
    {!view.messages.length&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong></div>}
-   {view.messages.map(([identity,message])=><article key={identity} className={styles.turn}>{message.role==='user'?<div className={styles.question}>{message.text}</div>:<CopilotMarkdown>{message.text}</CopilotMarkdown>}</article>)}
+   {view.messages.map(([identity,message],index)=><article key={identity} className={styles.turn}>{message.role==='user'?<div className={styles.question}>{message.text}</div>:<CopilotMarkdown>{message.text}</CopilotMarkdown>}<MessageTime at={message.createdAt} previousAt={view.messages[index-1]?.[1].createdAt}/></article>)}
    {tools.length>0&&<details><summary>{t('copilot.native.tools')} ({tools.length})</summary>{tools.map((packet,index)=><pre key={index} className={styles.preview}>{JSON.stringify(packet,null,2)}</pre>)}</details>}
    {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setSelections({});setApprovalScope('once');setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
   </div>

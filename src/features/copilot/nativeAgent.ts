@@ -31,7 +31,7 @@ function nativeUserText(value:string){
  try{const parsed=JSON.parse(value);if(['ati.copilot.agent-turn/1','ati.agent.scheduled-task/1'].includes(parsed.schema)&&typeof parsed.userMessage==='string')return parsed.userMessage;}catch{}return value;
 }
 export function nativePresentation(rows:PushEvent[]){
- const messages=new Map<string,{role:string;text:string}>(),tools:NativePacket[]=[],pending=new Map<string,NativePacket>();let activeTurn:string|null=null;
+ const messages=new Map<string,{role:string;text:string;createdAt?:number}>(),tools:NativePacket[]=[],pending=new Map<string,NativePacket>();let activeTurn:string|null=null;
  for(const row of rows){
   const packet=row.payload as unknown as NativePacket;if(!visibleNative(packet))continue;const params=packet.params||{},item=params.item||{};
   if(packet.method==='turn/started')activeTurn=params.turn?.id||null;
@@ -39,13 +39,14 @@ export function nativePresentation(rows:PushEvent[]){
   if(packet.atiRequestToken)pending.set(packet.atiRequestToken,packet);
   if(packet.method==='ati/requestExpired')pending.delete(params.requestToken);
   if(packet.method==='serverRequest/resolved')for(const [token,request] of pending)if(request.id===params.requestId)pending.delete(token);
+  const stamp=(prior?:{createdAt?:number})=>{const at=prior?.createdAt ?? row.createdAt;return typeof at==='number'&&Number.isFinite(at)&&at>0?{createdAt:at}:{};};
   if(packet.method==='item/agentMessage/delta'){
    const key=params.itemId||params.turnId||'native-message',prior=messages.get(key);
-   messages.set(key,{role:'assistant',text:(prior?.text||'')+String(params.delta||'')});
+   messages.set(key,{role:'assistant',text:(prior?.text||'')+String(params.delta||''),...stamp(prior)});
   }
   if(['item/started','item/completed'].includes(packet.method)){
-   if(item.type==='agentMessage'&&typeof item.text==='string')messages.set(item.id,{role:'assistant',text:item.text});
-   else if(item.type==='userMessage')messages.set(item.id,{role:'user',text:(item.content||[]).filter((part:any)=>part.type==='text').map((part:any)=>nativeUserText(String(part.text))).join('\n')});
+   if(item.type==='agentMessage'&&typeof item.text==='string')messages.set(item.id,{role:'assistant',text:item.text,...stamp(messages.get(item.id))});
+   else if(item.type==='userMessage')messages.set(item.id,{role:'user',text:(item.content||[]).filter((part:any)=>part.type==='text').map((part:any)=>nativeUserText(String(part.text))).join('\n'),...stamp(messages.get(item.id))});
    else tools.push(packet);
   }else if(!['item/agentMessage/delta','serverRequest/resolved','ati/eventFiltered'].includes(packet.method))tools.push(packet);
  }

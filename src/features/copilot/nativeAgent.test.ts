@@ -17,3 +17,13 @@ const result=nativePresentation(rows);
 assert.deepEqual(result.messages,[['native-message',{role:'assistant',text:'Hello world'}]]);
 assert.deepEqual(result.pending,[]);assert.equal(result.activeTurn,null);
 assert.deepEqual(mergeNativeEvents(rows,rows),rows,'Durable replay is deduplicated using server event sequence');
+
+const timed=mergeNativeEvents([], [
+ {...event(1,'item/completed',{item:{id:'user',type:'userMessage',content:[{type:'text',text:'Question'}]}}),createdAt:1000},
+ {...event(2,'item/agentMessage/delta',{itemId:'reply',delta:'First'}),createdAt:1001},
+ {...event(3,'item/agentMessage/delta',{itemId:'reply',delta:' second'}),createdAt:1005},
+ {...event(4,'item/completed',{item:{id:'reply',type:'agentMessage',text:'First second'}}),createdAt:1008},
+]);
+const presented=nativePresentation(timed);
+assert.deepEqual(presented.messages,[['user',{role:'user',text:'Question',createdAt:1000}],['reply',{role:'assistant',text:'First second',createdAt:1001}]]);
+assert.deepEqual(nativePresentation(mergeNativeEvents(timed,timed)).messages,presented.messages,'replay and completion never replace first stored message time');

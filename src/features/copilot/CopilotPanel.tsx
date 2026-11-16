@@ -15,6 +15,7 @@ import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
 import CopilotMarkdown,{identifierFactDisplays,roundDisplayNumbers} from './CopilotMarkdown';
+import MessageTime from './MessageTime';
 import {submitComposerShortcut} from './composerShortcut';
 import TradePlans,{type TradePlan} from './TradePlans';
 
@@ -163,9 +164,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
       {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);}}>{t('copilot.analyzeChart')}</button></div></div>}
-      {timeline.map(row=><article key={row.id} className={styles.turn}>
-        <div className={styles.meta} data-state={row.state}><time dateTime={new Date(row.createdAt*1000).toISOString()}>{new Date(row.createdAt*1000).toLocaleString()}</time><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
+      {timeline.map((row,index)=><article key={row.id} className={styles.turn}>
+        <div className={styles.meta} data-state={row.state}><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
+        <MessageTime at={row.createdAt} previousAt={timeline[index-1]?.respondedAt ?? timeline[index-1]?.createdAt}/>
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
@@ -178,6 +180,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         </div>}
         {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
         {row.contextId&&<button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.evidence')}</button>}
+        {row.result&&<MessageTime at={row.respondedAt} previousAt={row.createdAt}/>}
         {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}

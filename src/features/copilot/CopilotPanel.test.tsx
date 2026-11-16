@@ -57,9 +57,10 @@ try{
  assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'An uncertain send is not a connection failure');
  fireEvent.click(view.getByRole('button',{name:'Retry the same request'}));
  assert.equal(writes.length,2);assert.deepEqual(writes[1],writes[0],'Uncertain write retries with identical payload and idempotency key');
- turns=[{id:'synthetic-turn',requestId,feature:'chat',state:'completed',createdAt:1700000000,input:{text:'Synthetic question'},result:{answer:'Synthetic answer\n\n| Stage | Price |\n| --- | --- |\n| **BUY** | 123.456789 |\n| **SL** | 120.125 |',facts:[{label:'EMA',display:'123.456789',operation:'value',sources:[{pointer:'/ema'}]}],missingInputs:[]},errorCode:null}];
+ turns=[{id:'synthetic-turn',requestId,feature:'chat',state:'completed',createdAt:1700000000,respondedAt:1700000015,input:{text:'Synthetic question'},result:{answer:'Synthetic answer\n\n| Stage | Price |\n| --- | --- |\n| **BUY** | 123.456789 |\n| **SL** | 120.125 |',facts:[{label:'EMA',display:'123.456789',operation:'value',sources:[{pointer:'/ema'}]}],missingInputs:[]},errorCode:null}];
  await act(async()=>{complete!(new Response(JSON.stringify({id:'synthetic-turn'})));stream!.enqueue(new TextEncoder().encode('id: 1\nevent: copilot\ndata: {"sequence":1,"type":"turn.completed","payload":{}}\n\n'));});
  await waitFor(()=>assert(view.getByText('Synthetic answer')));assert.equal(pendingRequests.size,0);
+ const times=view.getByRole('log').querySelectorAll('time');assert.equal(times.length,2);assert.equal(times[0].previousElementSibling?.textContent,'Synthetic question');assert.equal(times[1].dateTime,new Date(1700000015*1000).toISOString());
  assert(view.getByRole('table'));assert(view.getByText('123.46'));assert(view.getByText('120.13'));assert(view.getByText('EMA: 123.46'));
  const readCount=reads.length;await act(async()=>{setLanguage('zh');setLanguage('en');});assert.equal(reads.length,readCount,'Language changes never reset or refetch conversation');
  assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'A live chat has no permanent reconnect button');

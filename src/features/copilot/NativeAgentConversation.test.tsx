@@ -14,7 +14,7 @@ globalThis.fetch=async(input,init)=>{
  const url=String(input);
  if(url.endsWith('/capabilities'))return json({available:true,provider:returnedSession.provider,deviceId:'synthetic-device'});
  if(url.endsWith('/resolve'))return json(returnedSession);
- if(url.endsWith('/history'))return json({items:[],nextCursor:null});
+ if(url.endsWith('/history'))return json({items:[{sequence:1,createdAt:1700000000,payload:{method:'item/completed',params:{item:{id:'saved-user',type:'userMessage',content:[{type:'text',text:'Stored question'}]}}}},{sequence:2,createdAt:1700000015,payload:{method:'item/completed',params:{item:{id:'saved-answer',type:'agentMessage',text:'Stored answer'}}}}],nextCursor:null});
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
  if(url.endsWith('/commands')){
   const body=JSON.parse(String(init?.body));
@@ -27,6 +27,7 @@ try{
  setLanguage('en');const view=render(<NativeAgentConversation contextKey="synthetic-context" ownerKey="synthetic-owner" token="synthetic-token" authorized/>);
  assert.equal(view.queryByText('actual-id-from-synthetic-peer'),null,'Native identifiers belong in settings, not the message area');
  await waitFor(()=>assert(view.getByRole('button',{name:'Review and respond'})));
+ const stamps=view.getByRole('log').querySelectorAll('time');assert.equal(stamps.length,2);assert.equal(stamps[0].previousElementSibling?.textContent,'Stored question');assert.equal(stamps[1].dateTime,new Date(1700000015*1000).toISOString());
  assert.equal(view.queryByRole('button',{name:/More actions|Refresh status|Reconnect/}),null);
  fireEvent.click(view.getByRole('button',{name:'Next turn settings'}));
  assert(view.getByRole('dialog',{name:'Next turn settings'}));
