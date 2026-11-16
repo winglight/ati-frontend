@@ -44,7 +44,7 @@ export const isBrowserSessionApiRequest = (url: string): boolean => {
     const basePath = backend.pathname.replace(/\/$/, '');
     if (basePath && !request.pathname.startsWith(`${basePath}/`)) return false;
     const path = request.pathname.slice(basePath.length).replace(/^(?:\/api)+(?=\/|$)/, '');
-    return (/^\/(?:account|orders|risk|specs?|system|notifications|market|data|trade_logs|config|audit|services|runtime|screeners|indicators|license|admin|app)(?:\/|$)/.test(path)
+    return (/^\/(?:account|orders|risk|specs?|system|notifications|market|data|trade_logs|config|audit|services|runtime|screeners|indicators|license|admin|app|copilot|agent)(?:\/|$)/.test(path)
       || /^\/(?:auth\/(?:me|preferences)|cloud\/issues)(?:\/|$)/.test(path))
       && !isAuthRequest(request.pathname);
   } catch { return false; }

@@ -3,6 +3,7 @@ import type { AppDispatch } from '@store/index';
 import { MarketRealtimeClient } from './marketRealtime.js';
 import { subscribeWebSocket } from './websocketHub.js';
 import { MANAGED_WS_HEARTBEAT_TIMEOUT_MS } from './websocketHub.js';
+import { browserSession } from './browserSession';
 
 const assert = (value: unknown, message: string) => {
   if (!value) throw new Error(message);
@@ -41,6 +42,7 @@ const previousWindowClearTimeout = window.clearTimeout;
 const previousInterval = window.setInterval;
 const previousNow = Date.now;
 const previousWarn = console.warn;
+const previousSession = {recover:browserSession.recover,getToken:browserSession.getToken};
 const warnings: unknown[][] = [];
 const timers = new Map<number, { callback: () => void; delay: number }>();
 let nextTimer = 0;
@@ -168,6 +170,30 @@ try {
   assert(brokenSend.readyState === Socket.CLOSED, 'a failed protocol send triggers recovery');
   assert(timers.size === 1 && [...timers.values()][0].delay === 5000,
     'a failed ping leaves one retry instead of silently stopping the heartbeat');
+
+  const [retryId,retry] = [...timers][0];timers.delete(retryId);retry.callback();
+  const expiring = Socket.instances[Socket.instances.length - 1];
+  expiring.readyState=Socket.OPEN;expiring.emit('open');
+  let currentToken='synthetic-token',recoveries=0;
+  browserSession.getToken=()=>currentToken;
+  browserSession.recover=async()=>{recoveries++;currentToken='synthetic-renewed';return currentToken;};
+  const warningsBeforeExpiry=warnings.length;
+  expiring.readyState=Socket.CLOSED;
+  expiring.emit('close',{code:4401,reason:'authentication expired or revoked',wasClean:true});
+  for(let i=0;i<12;i++)await Promise.resolve();
+  assert(recoveries===1,'normal access expiry joins the central session recovery');
+  assert(warnings.length===warningsBeforeExpiry,'recovering expiry is not an unexpected transport warning');
+  const statuses=actions.filter(action=>action.type==='market/setMarketConnectionStatus');
+  assert(statuses[statuses.length-1].payload?.status==='reconnecting','expiry remains reconnecting while the coordinator recovers');
+  assert(timers.size===1,'expiry leaves one bounded transport retry');
+  const [authRetryId,authRetry]=[...timers][0];timers.delete(authRetryId);authRetry.callback();
+  const renewed=Socket.instances[Socket.instances.length-1];renewed.readyState=Socket.OPEN;renewed.emit('open');
+  assert(renewed.messages[0]?.token===currentToken,'replacement socket authenticates with renewed access');
+  renewed.emit('message',{data:JSON.stringify({type:'event',event:'market.price.latest',payload:{symbol:'ES',price:6001,observed_at:'2026-11-11T01:01:00Z'}})});
+  // Deliver the existing bounded UI batch; the test clock deliberately stays
+  // fixed, so a second ticker update does not use the leading-edge flush.
+  for(const [id,timer] of [...timers])if(timer.delay<1000){timers.delete(id);timer.callback();}
+  assert(actions.some(action=>action.type==='market/setTickerSnapshot'&&action.payload?.last===6001),'market data resumes after authentication recovery');
 } finally {
   await client.disconnect();
   globalThis.WebSocket = previousSocket;
@@ -179,6 +205,7 @@ try {
   window.setInterval = previousInterval;
   Date.now = previousNow;
   console.warn = previousWarn;
+  browserSession.recover=previousSession.recover;browserSession.getToken=previousSession.getToken;
 }
 
 console.log('Market silence never polls or resubscribes; native transport recovery remains available');

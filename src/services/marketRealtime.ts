@@ -635,13 +635,16 @@ export class MarketRealtimeClient {
         });
       },
       onClose: (event) => {
-        this.warn('WebSocket closed', event);
+        const recoveringAuthentication = isAuthenticationFailureCloseEvent(event);
+        // The shared transport recovers 4401 through the session coordinator.
+        // Expiry is reconnecting until refresh determines a terminal refusal.
+        if (!recoveringAuthentication) this.warn('WebSocket closed', event);
         emitMarketRealtimeMetric({
           type: 'market.realtime.socket.closed',
-          reason: isAuthenticationFailureCloseEvent(event) ? 'authentication-failure' : 'socket-close',
+          reason: recoveringAuthentication ? 'authentication-failure' : 'socket-close',
           code: typeof event?.code === 'number' ? event.code : null
         });
-        this.updateConnectionStatus('failed');
+        this.updateConnectionStatus(recoveringAuthentication ? 'reconnecting' : 'failed');
       }
     });
   }

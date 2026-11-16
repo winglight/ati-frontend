@@ -1,6 +1,7 @@
 import {CopilotSessionMap} from './sessionMap';
 import { resolveRequestUrl } from '@services/config';
 import { registerSessionCache } from '@services/sessionCache';
+import { AuthApiError, SessionSupersededError } from '../../utils/auth-session';
 
 export type CopilotScope = Record<string,string|number|null>;
 export interface CopilotChat {id:string;scope:CopilotScope;title:string;updatedAt:number;cursor:number;activeTurn:string|null}
@@ -68,6 +69,10 @@ export function subscribePush(path:string,token:()=>string|null,cursor:number,ha
         }
       }finally{await reader.cancel().catch(()=>undefined);reader.releaseLock();}
     }catch(error){
+      // The central guard can reject before transport when refresh definitively
+      // ends the session. Stop here too; never retry a stale owner's stream.
+      if(error instanceof SessionSupersededError){closed=true;return;}
+      if(error instanceof AuthApiError&&error.status===401)closed=true;
       if(!controller.signal.aborted)handlers.error(error instanceof CopilotApiError?error.code:'COPILOT_STREAM_UNAVAILABLE');
     }
     if(!closed)timer=setTimeout(()=>{void connect();},Math.min(20000,1000*2**attempt++)+Math.random()*250);

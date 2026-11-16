@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": ".tests-dist",
+    "rootDir": ".",
+    "noEmit": false,
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src/services/marketRealtimeIdle.test.ts", "src/services/websocketAuthRecovery.test.ts"],
+  "exclude": []
+}
