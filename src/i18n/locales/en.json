@@ -2233,6 +2233,19 @@
     }
   },
   "copilot": {
+    "assistance": {
+          "settings": "Trading assistance settings",
+          "enabled": "Enable Copilot trading assistance",
+          "enabledHelp": "Turning this off stops new AI assessments and keeps recorded results.",
+          "risk": "Assessment timing",
+          "post": "After submission (advisory)",
+          "pre": "Before submission (may block)",
+          "riskHelp": "Before: new entries require a valid AI assessment. After: assess submitted orders and fills without blocking execution. Both save assessment logs and order results.",
+          "nativeRisk": "Native risk checks always remain active. Saving does not start strategies, scheduled tasks or trading.",
+          "error": "Unable to read or save: {{code}}",
+          "pending": "Save outcome is unconfirmed. Read the saved status; the write will not replay automatically.",
+          "readStatus": "Read saved status"
+    },
     "close": "Close Copilot",
     "chats": "Chats",
     "newChat": "New chat",

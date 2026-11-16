@@ -1,3 +1,4 @@
+import AssessmentSettings from './AssessmentSettings';
 import CoverageNotes from './CoverageNotes';
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import CopilotMenu from './CopilotMenu';
@@ -28,6 +29,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const activeScope=selection?.key===baseKey?selection.scope:chatSelections.get(baseKey)||scope;
   const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(activeScope).sort(([a],[b])=>a.localeCompare(b))));
   const [chats,setChats]=useState<CopilotChat[]>([]),[chatsLoading,setChatsLoading]=useState(false),[chatsError,setChatsError]=useState(false);
+  const [settingsOpen,setSettingsOpen]=useState(false);
   const [nativeConnected,setNativeConnected]=useState(false),[nativeConnectionFailed,setNativeConnectionFailed]=useState(false);
   const historyRequest=useRef<AbortController>();
   useEffect(()=>{setChats([]);setChatsError(false);return()=>historyRequest.current?.abort();},[ownerKey]);
@@ -150,6 +152,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       </>}</CopilotMenu>
       <span className={styles.contextChip} title={t('copilot.context')}>{[activeScope.instrument,activeScope.timeframe].filter(Boolean).join(' · ')||String(activeScope.domain||'')}</span>
       <button type="button" className={styles.textButton} disabled={unavailable} title={t('copilot.generate')} onClick={event=>{event.currentTarget.focus();strategyDraft();}}>{t('copilot.generateStrategy')}</button>
+      <button type="button" className={styles.textButton} aria-label={t('copilot.assistance.settings')} title={t('copilot.assistance.settings')} onClick={event=>{event.currentTarget.focus();setSettingsOpen(true);}}><WorkspaceIcon name="settings" size={16}/></button>
       <span role="status" className={styles.connectionDot} data-connected={live} title={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')} aria-label={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')}/>
     </header>
     {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</p>}
@@ -187,6 +190,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       </div>
     </form>
     </>}
+    {token&&<AssessmentSettings open={settingsOpen} onClose={()=>setSettingsOpen(false)} token={token} ownerKey={ownerKey}/>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
