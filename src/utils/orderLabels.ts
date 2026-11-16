@@ -61,6 +61,7 @@ const decorateStrategyLabel = (order: OrderItem, value: string | null): string |
 export const resolveOrderSourceLabel = (order: OrderItem): string => {
   const candidates = [order.orderSource, order.source];
   for (const candidate of candidates) {
+    if (candidate?.trim().toLowerCase() === 'agent') return 'Agent';
     const label = normaliseOrderTag(candidate);
     if (label) {
       return label;
@@ -72,6 +73,7 @@ export const resolveOrderSourceLabel = (order: OrderItem): string => {
 export const resolveOrderStrategyLabel = (order: OrderItem): string => {
   const rawSource = order.orderSource ?? order.source ?? '';
   const source = typeof rawSource === 'string' ? rawSource.trim().toLowerCase() : '';
+  if (source === 'agent') return 'Agent';
   const notes = (order.notes ?? '').toLowerCase();
   const ruleId = (order.ruleId ?? '').toLowerCase();
   const strategyName = normaliseOrderTag(order.strategyName) ?? normaliseOrderTag(order.strategy);
@@ -112,6 +114,7 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
 
   const candidates = [decoratedStrategyName, order.ruleId, order.source, order.orderSource];
   for (const candidate of candidates) {
+    if (candidate?.trim().toLowerCase() === 'agent') return 'Agent';
     const label = normaliseOrderTag(candidate);
     if (label) {
       return label;

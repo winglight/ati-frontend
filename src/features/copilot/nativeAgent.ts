@@ -6,7 +6,7 @@ import {CopilotSessionMap} from './sessionMap';
 export interface NativeSession {id:string;nativeSessionId:string|null;nativeModel?:string|null;nativePrepared?:boolean;provider:string;deviceKey:string;writerEpoch:number;writerOwned:boolean}
 export interface NativePacket {id?:string|number;method:string;atiRequestToken?:string;params:Record<string,any>}
 export interface NativeReceipt {state:string;result:Record<string,any>|null;session:NativeSession}
-export interface NativeCapabilities {available:boolean;reasonCode?:string;provider?:string;deviceId?:string;workspace?:string;durableScheduler?:boolean;attachExisting?:boolean}
+export interface NativeCapabilities {available:boolean;reasonCode?:string;provider?:string;deviceId?:string;workspace?:string;durableScheduler?:boolean;taskManagement?:boolean;attachExisting?:boolean}
 export interface NativeMutation {path:string;body:{requestId:string;writerId:string;writerEpoch:number;method:string;params:Record<string,unknown>}}
 export const nativeWriters=new CopilotSessionMap<string>('ati.copilot.native-writers.v1',(value):value is string=>typeof value==='string'&&/^[0-9a-f-]{32,40}$/.test(value));
 export const nativeModes=new CopilotSessionMap<'default'|'plan'>('ati.copilot.native-modes.v1',(value):value is 'default'|'plan'=>value==='default'||value==='plan');
@@ -28,7 +28,7 @@ export function mergeNativeEvents(previous:PushEvent[],incoming:PushEvent[]){
  return [...rows.values()].sort((a,b)=>a.sequence-b.sequence);
 }
 function nativeUserText(value:string){
- try{const parsed=JSON.parse(value);if(parsed.schema==='ati.copilot.agent-turn/1'&&typeof parsed.userMessage==='string')return parsed.userMessage;}catch{}return value;
+ try{const parsed=JSON.parse(value);if(['ati.copilot.agent-turn/1','ati.agent.scheduled-task/1'].includes(parsed.schema)&&typeof parsed.userMessage==='string')return parsed.userMessage;}catch{}return value;
 }
 export function nativePresentation(rows:PushEvent[]){
  const messages=new Map<string,{role:string;text:string}>(),tools:NativePacket[]=[],pending=new Map<string,NativePacket>();let activeTurn:string|null=null;
