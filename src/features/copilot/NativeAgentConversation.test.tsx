@@ -72,7 +72,9 @@ try{
  await waitFor(()=>assert(!(input as HTMLTextAreaElement).disabled));
  assert.equal(fresh.queryByRole('button',{name:'Create native session'}),null,'First Send prepares the native conversation');
  fireEvent.change(input,{target:{value:'Synthetic first native message'}});
- const form=input.closest('form')!;fireEvent.submit(form);fireEvent.submit(form);
+ fireEvent.keyDown(input,{key:'Enter',ctrlKey:true,isComposing:true,keyCode:229});
+ assert.equal(writes.length,0);
+ fireEvent.keyDown(input,{key:'Enter',ctrlKey:true});fireEvent.keyDown(input,{key:'Enter',metaKey:true});
  assert.equal(writes.length,1);assert.equal(writes[0].method,'session.create');
  returnedSession={...session,nativeModel:'synthetic-real-model',nativePrepared:true};
  await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{nativeSessionId:session.nativeSessionId,nativeModel:'synthetic-real-model'}}));});
