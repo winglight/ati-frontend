@@ -644,9 +644,9 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       {table?<div className={styles.pageCounts}>{[[wt('全部'),specStrategies.length],[t('spec_panel.filters.running'),specStrategies.filter(s=>s.status==='running').length],[wt('需关注'),specStrategies.filter(s=>Boolean(resolveSpecStrategyAlert(s.deployment,s.deployment.runtimeLogGroups))).length],[wt('已停止'),specStrategies.filter(s=>s.deployment.status==='stopped').length]].map(([label,count])=><span key={label}><strong>{count}</strong>{label}</span>)}</div>:null}
       <PanelCard
         className={compact ? styles.compactPanel : focused ? styles.focusedPanel : table ? styles.tablePanel : undefined}
-        title={compact?<>{wt('策略')} <span className={styles.paneCount}>{specStrategies.length}</span></>:t('spec_panel.title')}
+        title={compact?undefined:t('spec_panel.title')}
         headerMeta={
-          compact?<button type="button" className={styles.paneManage} aria-label={wt('策略管理')} onClick={()=>navigate('/strategies')}><WorkspaceIcon name="strategies" size={15}/></button>:focused ? <div className={styles.focusControls}>
+          compact?undefined:focused ? <div className={styles.focusControls}>
             <select aria-label={t('spec_panel.title')} value={statusScope} onChange={event => setStatusScope(event.target.value as typeof statusScope)}>
               <option value="running">{t('spec_panel.filters.running')} ({specStrategies.filter(item => item.status === 'running').length})</option>
               <option value="all">{t('spec_panel.filters.all')} ({specStrategies.length})</option>
@@ -696,7 +696,6 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
           </div>
         }
       >
-        {compact?<nav className={styles.compactLinks} aria-label={wt('策略管理')}><button type="button" onClick={()=>navigate('/exit-engine')}>EE</button><button type="button" onClick={()=>navigate('/strategies')}>{wt('策略管理')}</button><button type="button" onClick={()=>navigate('/reports')}>Reports</button><button type="button" onClick={()=>setPerformanceOpen(true)}>Performance</button></nav>:null}
         {!compact?<input type="search" className={styles.search} aria-label={wt("搜索策略名称或品种")} placeholder={wt("搜索名称 / 品种")} value={search} onChange={(event) => setSearch(event.target.value)} />:null}
         {compact?<div className={styles.compactFilters}>{([{key:'all',label:t('spec_panel.filters.all')},{key:'running',label:t('spec_panel.filters.running')},{key:'attention',label:wt('需关注')},{key:'stopped',label:wt('已停止')}] as const).map(item=><button key={item.key} type="button" aria-pressed={statusScope===item.key} onClick={()=>setStatusScope(item.key)}>{item.label}</button>)}</div>:null}
         {focused && focusedStrategy ? <div className={styles.focusSwitcher}>

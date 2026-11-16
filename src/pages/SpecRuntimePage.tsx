@@ -9,7 +9,7 @@ import StrategyManagementOverview from './components/StrategyManagementOverview'
 import StrategyScreenerBindingModal from './components/StrategyScreenerBindingModal';
 import {CopilotConversation} from '@features/copilot/CopilotPanel';
 import CopilotDock from '@features/copilot/CopilotDock';
-import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
+import {useWorkspacePage} from '@features/workbench/WorkspacePageContext';
 import MlSpecStrategyDetailModal from '@components/modals/MlSpecStrategyDetailModal';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
 import RouteError from '@components/layout/RouteError';
@@ -297,10 +297,9 @@ function StrategyManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [detailsOpen, setDetailsOpen] = useState(() => Boolean(searchParams.get('deploymentId') || searchParams.get('panel')));
   const [studioImportOpen, setStudioImportOpen] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(false);
+  const {copilotEnabled:copilotAvailable, copilotOpen, setCopilotOpen} = useWorkspacePage();
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [bindingPackage, setBindingPackage] = useState<SpecPackageSummary | null>(null);
-  const copilotAvailable = useCopilotAvailability();
   const requestedRiskEEPanel=searchParams.get('panel')==='risk-ee';
   const [loading, setLoading] = useState(true);
   const [error, setErrorMessage] = useState<string | null>(null);
@@ -1345,7 +1344,6 @@ function StrategyManagementPage() {
         title={l("Strategy Management", "策略管理")}
         description={l("Manage strategy definitions, Screener bindings and running instances.", "统一管理策略定义、Screener 绑定与运行实例。") }
         toolbar={<>
-          <button type="button" className="ati-copilot-trigger" aria-expanded={copilotOpen} aria-controls="strategy-copilot" onClick={() => setCopilotOpen(value => !value)}>Copilot</button>
           <Link className={styles.secondaryButton} to="/exit-engine" title={l('Exit Engine protection and positions', '退出引擎与仓位保护')}>EE</Link>
           <Link className={styles.secondaryButton} to="/reports">{l('Reports', '报表')}</Link>
           <button type="button" className={styles.secondaryButton} onClick={() => setPerformanceOpen(true)}>{l('Performance', '绩效')}</button>
