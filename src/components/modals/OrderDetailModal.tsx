@@ -1,3 +1,4 @@
+import OrderAssessments from '@features/copilot/OrderAssessments';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
@@ -324,6 +325,7 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
             </dl>
           </section> : null}
 
+          {tab === 'overview' && <OrderAssessments items={order.copilotAssessments} status={order.copilotAssessmentsStatus}/>}
           {tab === 'overview' && narrativeFields.length ? (
             <section className={styles.narrativeSection} aria-label={t('modals.order_detail.important_title')}>
               {narrativeFields.map(({ label, value, valueClass }) => (

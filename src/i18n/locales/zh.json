@@ -2234,6 +2234,8 @@
   },
   "copilot": {
     "assistance": {
+      "records": "Copilot 风控与评估记录",
+      "recordsUnavailable": "评估记录暂时无法读取。",
           "settings": "交易辅助设置",
           "enabled": "启用 Copilot 交易辅助",
           "enabledHelp": "关闭后不触发新的 AI 交易评估；已记录的结果仍保留。",

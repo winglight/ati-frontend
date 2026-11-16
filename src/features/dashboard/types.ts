@@ -72,6 +72,8 @@ export interface WatchlistGroup {
 }
 
 export interface OrderItem {
+  copilotAssessments?: Array<Record<string, unknown>>;
+  copilotAssessmentsStatus?: string | null;
   id: string;
   adapterId: string;
   adapterOrderId?: string | null;

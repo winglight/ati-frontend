@@ -2234,6 +2234,8 @@
   },
   "copilot": {
     "assistance": {
+      "records": "Copilot risk and assessment records",
+      "recordsUnavailable": "Assessment records are temporarily unavailable.",
           "settings": "Trading assistance settings",
           "enabled": "Enable Copilot trading assistance",
           "enabledHelp": "Turning this off stops new AI assessments and keeps recorded results.",

@@ -664,6 +664,8 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     realizedPnl: toNullableNumber(realizedCandidate),
     unrealizedPnl: toNullableNumber(unrealizedCandidate),
     rejectionReason: toNullableString(rejectionCandidate),
+    copilotAssessments: Array.isArray(recordMap.copilot_assessments) ? recordMap.copilot_assessments as Array<Record<string, unknown>> : undefined,
+    copilotAssessmentsStatus: toNullableString(recordMap.copilot_assessments_status),
     strategy: toNullableString(payload.strategy),
     strategyName: toNullableString(payload.strategy_name),
     parentOrderId: toNullableString(payload.parent_order_id),
