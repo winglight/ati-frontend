@@ -14,7 +14,8 @@ import type {
   PositionItem,
   RiskRuleItem,
   SymbolInfo,
-  TimeframeOption
+  TimeframeOption,
+  WatchlistGroup
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
 import type { PriceOverlay } from './CandlestickChart';
@@ -59,6 +60,8 @@ interface MarketMonitorPanelProps {
   subscriptionNotice?: string | null;
   monitorActive: boolean;
   authToken?: string | null;
+  watchlistGroups?: WatchlistGroup[] | null;
+  onWatchlistChange?: (groups: WatchlistGroup[]) => void;
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
 
 
@@ -357,6 +360,8 @@ export const resolveRiskPrice = (
   connectionStatus: realtimeConnectionStatus,
   monitorActive,
   authToken = null,
+  watchlistGroups,
+  onWatchlistChange,
   builtinIndicators = null,
 
 
@@ -685,7 +690,7 @@ export const resolveRiskPrice = (
                   onSaveBuiltinSettings={handleSaveBuiltinSettings}
                   builtinIndicatorsError={builtinIndicatorsError}
                 />
-                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly />
+                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly watchlistGroups={watchlistGroups} onWatchlistChange={onWatchlistChange} />
                 <button
                   type="button"
                   className={`${styles.actionButton} ${newsOpen ? styles.compactButtonActive : ''}`.trim()}

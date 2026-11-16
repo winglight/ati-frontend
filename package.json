@@ -8,7 +8,7 @@
     "build": "npm run typecheck && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings 0",
-    "test": "rm -rf .tests-dist && tsc -p tsconfig.tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/lifecycle.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/incremental.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/renderer-incremental.mjs && npm run test:session-subscriptions && npm run test:screeners-feed && node tests/audit-unavailable-dom.cjs && npm run test:auth-bootstrap && node tests/market-history-backfill.cjs && node tests/history-load-gestures.cjs && node tests/copilot-reconnect.cjs && npm run test:pinets-worker",
+    "test": "rm -rf .tests-dist && tsc -p tsconfig.tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/lifecycle.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/incremental.mjs && node --loader ./tests/indicator-chart/loader.mjs ./tests/indicator-chart/renderer-incremental.mjs && npm run test:session-subscriptions && npm run test:screeners-feed && node tests/audit-unavailable-dom.cjs && npm run test:auth-bootstrap && node tests/market-history-backfill.cjs && node tests/history-load-gestures.cjs && node tests/copilot-reconnect.cjs && npm run test:pinets-worker && npm run test:watchlist-button",
     "test:broker-runtime": "rm -rf .broker-tests-dist && tsc -p tsconfig.broker-runtime-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/services/brokerRuntimeApi.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/services/brokerRuntimeEvents.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/store/slices/brokerRuntimeSlice.test.js && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs .broker-tests-dist/components/layout/BrokerAdapterSelector.test.js",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run build && npm run test",
@@ -21,7 +21,8 @@
     "test:order-table": "rm -rf .tests-dist && tsc -p tsconfig.order-table-tests.json && node --experimental-specifier-resolution=node --loader ./tests/path-loader.mjs ./scripts/run-compiled-tests.mjs .tests-dist",
     "test:auth-bootstrap": "node tests/auth-bootstrap-guard.cjs",
     "test:panel-layout": "node tests/panel-layout.cjs && node tests/panel-layout-events.cjs",
-    "test:pinets-worker": "node tests/pinets-worker-lifecycle.cjs"
+    "test:pinets-worker": "node tests/pinets-worker-lifecycle.cjs",
+    "test:watchlist-button": "node tests/watchlist-button-dom.cjs"
   },
   "dependencies": {
     "@nullarch/resin": "0.2.2",

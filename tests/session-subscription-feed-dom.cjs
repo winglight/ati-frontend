@@ -38,6 +38,7 @@ globalThis.__sessionMock={
   isAnonymousAccessAllowed:()=>false,licenseRealtimeRequested:()=>({type:'noop'}),
   BROKER_SWITCH_TOPICS:[],loadBrokerRuntime:()=>{brokerReads++;return {type:'noop'};},
   browserSession:{getGeneration:()=>generation},
+  useCopilotAvailability:()=>false,
   useOrderDeploymentNames:()=>({}),
   ordersRealtime:OrdersClient,
   isCloudAdminRuntimeLease:()=>false,
@@ -85,6 +86,7 @@ async function load(entry){
     return {path:args.path,namespace:'mock'};
    });
    build.onLoad({filter:/.*/,namespace:'mock'},({path:p})=>{
+    if(/Copilot(Dock|Panel)$/.test(p))return {contents:'module.exports = globalThis.__sessionMock.leaf; module.exports.CopilotConversation = globalThis.__sessionMock.leaf;'};
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
     if(p.includes('WatchlistChartTabs'))return {contents:'module.exports = globalThis.__sessionMock.chartWatchlist;'};
@@ -118,7 +120,7 @@ async function render(Component){const node=document.createElement('div');docume
  await act(async()=>sockets[0].options.onOpen());
  await update(state('rotated'));assert.equal(deploymentReads,1);assert.equal(metricReads,1);assert.equal(sockets.length,1);
  await act(async()=>sockets[0].options.onMessage(JSON.stringify({type:'event',event:'strategy_spec.metrics',payload:{deploymentId:1,tradingDate:'2026-01-01',dailyPnl:42,dailyTrades:2,updatedAt:'2026-01-01T12:00:00Z'}})));
- assert.equal(deploymentReads,1);assert.equal(metricReads,1);assert.match(spec.node.textContent,/42/);
+ assert.equal(deploymentReads,1);assert.equal(metricReads,1);assert.match(spec.node.textContent,/spec_panel.metrics.daily_trades2/);
  await act(async()=>{sockets[0].options.onOpen();await Promise.resolve();});assert.equal(deploymentReads,2);assert.equal(metricReads,2);
  await update(state('other','bob'));assert.equal(deploymentReads,3);assert.equal(sockets.length,2);assert.equal(sockets[0].disposed,true);
  await spec.close();assert.equal(sockets[1].disposed,true);

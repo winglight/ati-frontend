@@ -5,6 +5,8 @@ import { addWatchlistItem, fetchWatchlist } from '@services/watchlistApi';
 import { store } from '@store/index';
 import { addToast } from '@store/slices/toastSlice';
 import type { WatchlistGroup } from '@features/dashboard/types';
+import { authenticatedScope } from '../hooks/useAuthenticatedScope';
+import { browserSession } from '@services/browserSession';
 import styles from './AddToWatchlistButton.module.css';
 
 interface Props {
@@ -12,13 +14,18 @@ interface Props {
   className?: string;
   label?: string;
   iconOnly?: boolean;
+  /** The page owns bootstrap and push updates. null means not loaded yet. */
+  watchlistGroups?: WatchlistGroup[] | null;
+  onWatchlistChange?: (groups: WatchlistGroup[]) => void;
 }
 
-export default function AddToWatchlistButton({ symbol, className, label, iconOnly = false }: Props) {
+const currentScope = () => authenticatedScope(store.getState(), browserSession.getGeneration());
+
+export default function AddToWatchlistButton({ symbol, className, label, iconOnly = false, watchlistGroups, onWatchlistChange }: Props) {
   const { t } = useTranslation();
-  const token = useSyncExternalStore(
+  const scopeKey = useSyncExternalStore(
     store.subscribe,
-    () => store.getState().auth.token,
+    currentScope,
     () => null
   );
   const [groups, setGroups] = useState<WatchlistGroup[]>([]);
@@ -26,55 +33,51 @@ export default function AddToWatchlistButton({ symbol, className, label, iconOnl
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isWatched, setIsWatched] = useState(false);
-  const [watchlistKnown, setWatchlistKnown] = useState(false);
   const normalizedSymbol = symbol.trim().toUpperCase();
+  const watchlistKnown = Array.isArray(watchlistGroups);
+  const isWatched = Boolean(watchlistGroups?.some((group) => group.items.some((item) => item.symbol === normalizedSymbol)));
 
   useEffect(() => {
-    let active = true;
-    setIsWatched(false);
-    setWatchlistKnown(false);
-    if (!iconOnly || !token || !normalizedSymbol) return () => { active = false; };
-    void fetchWatchlist(token)
-      .then((loaded) => {
-        if (!active) return;
-        setIsWatched(loaded.some((group) => group.items.some((item) => item.symbol === normalizedSymbol)));
-        setWatchlistKnown(true);
-      })
-      .catch(() => {
-        if (active) setWatchlistKnown(true);
-      });
-    return () => { active = false; };
-  }, [iconOnly, normalizedSymbol, token]);
+    setGroups([]);
+    setGroupId('');
+    setOpen(false);
+    setBusy(false);
+    setError(null);
+  }, [scopeKey]);
 
   const add = async (targetGroupId: string) => {
     const token = store.getState().auth.token;
     if (!token || !normalizedSymbol || !targetGroupId) return;
+    const expectedScope = currentScope();
     setBusy(true);
     setError(null);
     try {
-      await addWatchlistItem(token, targetGroupId, normalizedSymbol);
+      const updated = await addWatchlistItem(token, targetGroupId, normalizedSymbol);
+      if (currentScope() !== expectedScope) return;
+      setGroups(updated);
+      onWatchlistChange?.(updated);
       setOpen(false);
-      setIsWatched(true);
-      setWatchlistKnown(true);
       store.dispatch(addToast({
         message: t('watchlistAction.added', { symbol: normalizedSymbol }),
         variant: 'success'
       }));
     } catch (reason) {
+      if (currentScope() !== expectedScope) return;
       setError(reason instanceof Error ? reason.message : t('watchlistAction.failed'));
     } finally {
-      setBusy(false);
+      if (currentScope() === expectedScope) setBusy(false);
     }
   };
 
   const begin = async () => {
     const token = store.getState().auth.token;
-    if (!token || !normalizedSymbol || busy || (iconOnly && isWatched)) return;
+    if (!token || !normalizedSymbol || busy || (iconOnly && (!watchlistKnown || isWatched))) return;
+    const expectedScope = currentScope();
     setBusy(true);
     setError(null);
     try {
-      const loaded = await fetchWatchlist(token);
+      const loaded = watchlistGroups ?? await fetchWatchlist(token);
+      if (currentScope() !== expectedScope) return;
       setGroups(loaded);
       if (!loaded.length) {
         setError(t('watchlistAction.noGroups'));
@@ -88,10 +91,11 @@ export default function AddToWatchlistButton({ symbol, className, label, iconOnl
         setOpen(true);
       }
     } catch (reason) {
+      if (currentScope() !== expectedScope) return;
       setError(reason instanceof Error ? reason.message : t('watchlistAction.failed'));
       setOpen(true);
     } finally {
-      setBusy(false);
+      if (currentScope() === expectedScope) setBusy(false);
     }
   };
 
@@ -100,7 +104,7 @@ export default function AddToWatchlistButton({ symbol, className, label, iconOnl
       <button
         type="button"
         className={`${className ?? ''} ${iconOnly ? styles.iconButton : ''} ${iconOnly && isWatched ? styles.iconButtonWatched : ''}`.trim()}
-        disabled={!token || !normalizedSymbol || busy || (iconOnly && (!watchlistKnown || isWatched))}
+        disabled={!scopeKey || !normalizedSymbol || busy || (iconOnly && (!watchlistKnown || isWatched))}
         aria-label={iconOnly ? t(isWatched ? 'watchlistAction.watched' : 'watchlistAction.watchAria', { symbol: normalizedSymbol }) : undefined}
         aria-pressed={iconOnly ? isWatched : undefined}
         title={iconOnly ? t(isWatched ? 'watchlistAction.watched' : 'watchlistAction.watchAria', { symbol: normalizedSymbol }) : undefined}

@@ -8,6 +8,7 @@ tests/
 !tests/
 tests/*
 !tests/path-loader.mjs
+!tests/watchlist-button-dom.cjs
 !tests/workbench/
 !tests/workbench/**
 *.tsbuildinfo
