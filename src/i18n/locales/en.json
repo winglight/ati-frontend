@@ -2262,6 +2262,8 @@
       "error": "Execution could not be confirmed: {{code}}",
       "legacyHelp": "Starting arms one native entry on future completed bars using the current system connection and native Risk/Exit Engine. It is not an immediate market order. Orders retain Copilot origin and this conversation context. Closing this dialog does not cancel an armed plan; use its native deployment controls to stop it.",
       "submitted": "Plan {{id}} submitted an order. The native order status below confirms its progress.",
+      "orderSubmitted": "Order submitted. Its native status and fills appear below.",
+      "orderRejected": "The order was rejected. See the native rejection reason below.",
       "rejected": "Plan {{id}} was rejected; no new order was submitted.",
       "routing": "Order type: {{type}} · observed market price: {{price}}",
       "order": "Order #{{id}} · {{status}} · filled {{filled}} / {{quantity}}",

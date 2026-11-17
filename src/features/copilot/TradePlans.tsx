@@ -13,7 +13,7 @@ import styles from './CopilotPanel.module.css';
 export interface TradePlan {id:string;side:'buy'|'sell';trigger:'close_break'|'close_break_retest';symbol:string;timeframe:string;entryPrice:string;stopLossPrice:string;takeProfitPrices:string[]}
 interface Command {turnId:string;planId:string;quantity:number;targetIndex:number;expiresAt:number;executionMode?:'direct'|'conditional';stopLossPrice?:number;takeProfitPrices?:number[];firstTakeProfitQuantity?:number}
 interface PlanOrder {id?:number;status:string;filled_quantity?:number;quantity?:number;fill_price?:number;avg_fill_price?:number;position_effect?:string;exit_reason_semantic?:string;notes?:string;rejectionReason?:string}
-interface Receipt {status:string;executionMode?:string;deploymentId?:number;deploymentStatus?:string;request?:Command;orderType?:string;marketPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string;confirmedStopLossPrice?:string;confirmedTakeProfitPrices?:string[];firstTakeProfitQuantity?:number}
+interface Receipt {status:string;operationId?:string;executionMode?:string;deploymentId?:number;deploymentStatus?:string;request?:Command;orderType?:string;marketPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string;confirmedStopLossPrice?:string;confirmedTakeProfitPrices?:string[];firstTakeProfitQuantity?:number}
 interface Mutation {body:Command;sending:boolean;receipt?:Receipt;error?:string}
 const pending=new CopilotSessionMap<Mutation>('ati.copilot.plan-writes.v1',(value):value is Mutation=>{
   const item=value as Mutation;return Boolean(item?.body)&&typeof item.body.turnId==='string'&&typeof item.body.planId==='string'&&Number.isFinite(item.body.quantity)&&Number.isFinite(item.body.expiresAt);
@@ -51,31 +51,51 @@ function PriceField({id,label,value,suggestions,disabled,onChange,help}:{id:stri
 function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean}){
   const {t}=useTranslation(),id=useId(),key=ownerKey+':'+turnId+':'+plan.id;
   const [open,setOpen]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<string|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
-  const readBusy=useRef(false),readAgain=useRef(false);
+  const readBusy=useRef(false),readAgain=useRef(false),visible=useRef(false),readGeneration=useRef(0);
   const [draft,setDraft]=useState<Draft>(()=>{const saved=drafts.get(key);return {quantity:'1',minutes:String(Math.ceil(Math.max(3600,resolveAggregationWindow(plan.timeframe).intervalSeconds*3)/60)),target:'0',stop:plan.stopLossPrice,tp1:plan.takeProfitPrices[Number(saved?.target||0)]||plan.takeProfitPrices[0],tp2:plan.takeProfitPrices[1]||'',split:false,firstQuantity:'1',...saved};});
   const mutation=useSyncExternalStore(listener=>{listeners.add(listener);return()=>listeners.delete(listener);},()=>pending.get(key));
   const stored=mutation?.receipt||receipt;
+  const storedRef=useRef(stored);storedRef.current=stored;
   const update=(field:keyof typeof draft,value:string|boolean)=>{const next={...draft,[field]:value};setDraft(next);drafts.set(key,next);};
   const read=async()=>{
+    if(!visible.current)return;
     if(readBusy.current){readAgain.current=true;return;}
+    const generation=readGeneration.current;
     readBusy.current=true;
     setReading(true);setError(null);
-    try{const value=await planRequest<Receipt>(encodeURIComponent(turnId)+'/'+encodeURIComponent(plan.id),token);setReceipt(value);
+    try{const value=await planRequest<Receipt>(encodeURIComponent(turnId)+'/'+encodeURIComponent(plan.id),token);
+      if(!visible.current||generation!==readGeneration.current)return;
+      setReceipt(value);
       const current=pending.get(key);
       if(['armed','submitted','rejected'].includes(value.status)&&current){pending.set(key,{...current,sending:false,receipt:value});changed();}
-      if(value.status==='pending'&&value.request&&!mutation){pending.set(key,{body:value.request,sending:false});changed();}
-    }catch(failure){setError(failure instanceof CopilotApiError?failure.code:'COPILOT_PLAN_OUTCOME_UNKNOWN');}
-    finally{readBusy.current=false;setReading(false);if(readAgain.current){readAgain.current=false;void readRef.current();}}
+      if(value.status==='pending'&&value.request&&!current){pending.set(key,{body:value.request,sending:false});changed();}
+    }catch(failure){if(visible.current&&generation===readGeneration.current)setError(failure instanceof CopilotApiError?failure.code:'COPILOT_PLAN_OUTCOME_UNKNOWN');}
+    finally{readBusy.current=false;if(visible.current)setReading(false);if(readAgain.current&&visible.current){readAgain.current=false;void readRef.current();}}
   };
   const readRef=useRef(read);readRef.current=read;
   useEffect(()=>{
     if(!open)return;
+    const generation=readGeneration.current;
+    let active=true;
+    visible.current=true;
     void readRef.current();
     let connected=false;
+    const seen=new Set<string>();
     const socket=planTransport.subscribe({name:'copilot-plan:'+key,path:'/ws/events',tokenProvider:()=>token,
-      onOpen:()=>{socket.send({action:'subscribe',topics:['orders.status','orders.fill','orders.sync','strategy_spec.runtime']});if(connected)void readRef.current();connected=true;},
-      onMessage:raw=>{try{const event=JSON.parse(raw);if(event.type==='event'&&['orders.status','orders.fill','orders.sync','strategy_spec.runtime'].includes(event.event))void readRef.current();}catch{/* Protocol noise. */}}});
-    return()=>socket.dispose();
+      onOpen:()=>{if(!active)return;socket.send({action:'subscribe',topics:['orders.status','orders.fill']});if(connected)void readRef.current();connected=true;},
+      onMessage:raw=>{try{
+        const event=JSON.parse(raw),value=event.payload;
+        if(!active||event.type!=='event'||!['orders.status','orders.fill'].includes(event.event)||!value||typeof value!=='object')return;
+        const current=storedRef.current,orders=current?.orders|| (current?.order?[current.order]:[]);
+        const operation=current?.operationId,command=value.command_id||value.commandId;
+        const related=orders.some(order=>order.id!=null&&String(order.id)===String(value.id??value.order_id))||Boolean(operation&&(command==='copilot-plan:'+operation||value.metrics_owner_id==='copilot-plan:'+operation));
+        if(!related)return;
+        const fingerprint=JSON.stringify([event.event,value]);
+        if(seen.has(fingerprint))return;
+        seen.add(fingerprint);if(seen.size>64)seen.delete(seen.values().next().value!);
+        void readRef.current();
+      }catch{/* Protocol noise. */}}});
+    return()=>{active=false;visible.current=false;readGeneration.current=generation+1;readAgain.current=false;socket.dispose();};
   },[open,key,token]);
   const start=async()=>{
     if(!authorized||mutation?.sending)return;
@@ -90,14 +110,14 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
   const splitEnabled=currentQuantity>1&&(mutation?Boolean(mutation.body.firstTakeProfitQuantity):draft.split);
   const hasStarted=Boolean(stored&&['armed','submitted','rejected'].includes(stored.status)),locked=Boolean(mutation)||hasStarted;
   return <>
-    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">#{stored?.deploymentId} · {t('copilot.plans.state_'+stored?.status)}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
+    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">{stored?.order?.id?'#'+stored.order.id+' · ':''}{t('copilot.plans.state_'+stored?.status)}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
     <Modal open={open} title={t('copilot.plans.title')} onClose={()=>setOpen(false)} size="lg">
       <p id={id+'-help'} className={styles.notice}>{t(stored?.status==='armed'||(mutation&&mutation.body.executionMode!=='direct')?'copilot.plans.legacyHelp':'copilot.plans.help')}</p>
       <p>{plan.symbol} · {plan.timeframe} · {plan.side.toUpperCase()} · {t('copilot.plans.'+plan.trigger)} {plan.entryPrice} · {t('copilot.plans.suggestedStop',{price:plan.stopLossPrice})}</p>
       {error&&<p role="alert">{t('copilot.plans.validation.'+error,{defaultValue:t('copilot.plans.error',{code:error})})}</p>}
-      {reading&&<p role="status">{t('common.loading')}</p>}
+      <p role="status" aria-live="polite" aria-busy={reading} className={styles.planReadStatus}>{reading?t('common.loading'):'\u00a0'}</p>
       {mutation&&!mutation.receipt&&<p role="status">{t('copilot.plans.pending')}</p>}
-      {hasStarted?<div role="status"><p>{t('copilot.plans.'+(stored?.status==='armed'?'armed':stored?.status==='rejected'?'rejected':'submitted'),{id:stored?.deploymentId})} {stored?.deploymentStatus||''}</p>
+      {hasStarted?<div role="status"><p>{t('copilot.plans.'+(stored?.status==='armed'?'armed':stored?.status==='rejected'?(stored?.deploymentId?'rejected':'orderRejected'):stored?.deploymentId?'submitted':'orderSubmitted'),{id:stored?.deploymentId})} {stored?.deploymentStatus||''}</p>
         {stored?.confirmedStopLossPrice&&<p>SL {stored.confirmedStopLossPrice} · {stored.confirmedTakeProfitPrices?.map((price,index)=>'TP'+(index+1)+' '+price).join(' · ')}{stored.firstTakeProfitQuantity?' · '+t('copilot.plans.splitReceipt',{first:stored.firstTakeProfitQuantity}):''}</p>}
         {stored?.orderType&&<p>{t('copilot.plans.routing',{type:stored.orderType,price:stored.marketPrice})}</p>}
         {(stored?.orders?.length?stored.orders:stored?.order?[stored.order]:[]).map((order,index)=><p key={order.id||index}>{t('copilot.plans.order',{id:order.id||'—',status:order.status,filled:order.filled_quantity??0,quantity:order.quantity??'—'})}{order.position_effect?' · '+order.position_effect:''}{order.exit_reason_semantic?' · '+t('copilot.plans.'+order.exit_reason_semantic,{defaultValue:order.exit_reason_semantic}):''}{order.fill_price||order.avg_fill_price?' · '+t('copilot.plans.fillPrice',{price:order.fill_price||order.avg_fill_price}):''}{order.rejectionReason?' · '+order.rejectionReason:['rejected','inactive','failed'].includes(order.status.toLowerCase())&&order.notes?' · '+order.notes:''}</p>)}
@@ -118,7 +138,7 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
         </div>
         <label className={styles.actions}><input type="checkbox" checked={splitEnabled} disabled={locked||currentQuantity<=1} onChange={event=>update('split',event.target.checked)} aria-describedby={id+'-split-help'}/>{t('copilot.plans.split')}</label>
         <p id={id+'-split-help'} className={styles.notice}>{t('copilot.plans.splitHelp')}</p>
-        <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={reading||mutation?.sending} onClick={()=>void read()}>{t('copilot.plans.read')}</button><button type="submit" className={buttons.primaryButton} disabled={!authorized||reading||mutation?.sending||Boolean(receipt&&receipt.status==='pending'&&!mutation)}>{t(mutation?'copilot.plans.retry':'copilot.plans.start')}</button></div>
+        <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={reading||mutation?.sending} onClick={()=>void read()}>{t('copilot.plans.read')}</button><button type="submit" className={buttons.primaryButton} disabled={!authorized||(!receipt&&!mutation)||mutation?.sending||Boolean(receipt&&receipt.status==='pending'&&!mutation)}>{t(mutation?'copilot.plans.retry':'copilot.plans.start')}</button></div>
       </form>}
     </Modal>
   </>;

@@ -16,13 +16,13 @@ const locale=require('../src/i18n/locales/en.json');
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
-  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'};
+  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'},holdRead=false,releaseRead;
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',route=>{
+  await page.route('**/*',async route=>{
    const request=route.request();
    if(request.resourceType()==='document')return route.fulfill({contentType:'text/html',body:`<style>:root{--color-primary:#5265c7;--color-text-primary:#24324a;--color-text-secondary:#607089;--color-border-subtle:#dce3ec;--color-surface:#fff}body{font:14px system-ui;margin:0;background:#f5f7fb}*{box-sizing:border-box}${css}</style><div id="app"></div>`});
-   if(request.method()==='POST'){writes.push(request.postDataJSON());receipt={status:'submitted',executionMode:'direct',deploymentId:7,orderType:'market',marketPrice:101,orders:[{id:1565,status:'Submitted',quantity:2,filled_quantity:0}]};return route.fulfill({json:receipt});}
-   reads.push(request.url());return route.fulfill({json:receipt});
+   if(request.method()==='POST'){writes.push(request.postDataJSON());receipt={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order:{id:1565,status:'Submitted'},orderType:'market',marketPrice:101,orders:[{id:1565,status:'Submitted',quantity:2,filled_quantity:0}]};return route.fulfill({json:receipt});}
+   reads.push(request.url());if(holdRead)await new Promise(resolve=>releaseRead=resolve);return route.fulfill({json:receipt});
   });
   await page.goto('https://fixture.invalid');await page.addScriptTag({content:js});
   const trigger=page.getByRole('button',{name:'Execute this plan'}).first();await trigger.waitFor();
@@ -36,6 +36,16 @@ const locale=require('../src/i18n/locales/en.json');
   await page.setViewportSize({width:1400,height:900});
   assert.equal(reads.length,0);await trigger.click();await page.getByRole('dialog').waitFor();
   await page.getByRole('button',{name:'Start execution plan'}).waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.querySelector('[aria-busy=true]'));
+  const openingReads=reads.length;
+  await page.evaluate(()=>{for(let i=0;i<50;i++)for(const event of ['orders.status','orders.fill','orders.sync','strategy_spec.runtime'])globalThis.planSocket.onMessage(JSON.stringify({type:'event',event,payload:{id:999,status:'Filled',timestamp:String(i)}}));});
+  await page.waitForTimeout(100);assert.equal(reads.length,openingReads,'unrelated global events cannot turn the dialog into a read loop');
+  const startButton=page.getByRole('button',{name:'Start execution plan'}),beforeRefresh=await startButton.boundingBox();
+  holdRead=true;await page.getByRole('button',{name:'Read execution status'}).click();
+  await page.locator('[aria-busy=true]').waitFor();
+  assert.deepEqual(await startButton.boundingBox(),beforeRefresh,'loading occupies a permanent line; buttons do not jump');
+  assert.equal(await startButton.isDisabled(),false,'a background read does not disable the confirmed not-started action');
+  holdRead=false;releaseRead();await page.waitForFunction(()=>!document.querySelector('[aria-busy=true]'));
   const quantity=page.getByRole('spinbutton',{name:'Quantity (units / contracts)'});await quantity.fill('2');
   const split=page.getByRole('checkbox',{name:'Split take profit'});assert.equal(await split.isChecked(),false);
   assert.equal(await page.getByRole('combobox',{name:'Second take-profit price (TP2)'}).count(),0);
@@ -56,11 +66,21 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(writes[0].quantity,2);assert.equal(writes[0].targetIndex,0);assert.equal(writes[0].stopLossPrice,98.5);assert.deepEqual(writes[0].takeProfitPrices,[105,109]);assert.equal(writes[0].firstTakeProfitQuantity,1);
   assert.equal(writes[0].executionMode,'direct');
   await page.getByText(/Order #1565.*Submitted.*filled 0 \/ 2/).waitFor();
+  await page.getByText('Order submitted. Its native status and fills appear below.').waitFor();
+  assert(!await page.getByRole('dialog').textContent().then(text=>/undefined|deployment/i.test(text)),'new order receipts do not display a deployment');
   const before=reads.length;
   receipt.orders[0]={...receipt.orders[0],status:'Filled',filled_quantity:2,fill_price:101};
-  await page.evaluate(()=>globalThis.planSocket.onMessage(JSON.stringify({type:'event',event:'orders.fill'})));
+  await page.evaluate(()=>{const event=JSON.stringify({type:'event',event:'orders.fill',payload:{id:1565,status:'Filled',filled_quantity:2,timestamp:'one'}});for(let i=0;i<50;i++)globalThis.planSocket.onMessage(event);});
   await page.getByText(/Order #1565.*Filled.*filled 2 \/ 2/).waitFor();
   assert.equal(reads.length,before+1,'An order push triggers one merged native receipt read');
+  holdRead=true;
+  await page.evaluate(()=>globalThis.planSocket.onMessage(JSON.stringify({type:'event',event:'orders.status',payload:{id:1565,status:'Filled',timestamp:'two'}})));
+  await page.locator('[aria-busy=true]').waitFor();
+  await page.evaluate(()=>globalThis.planSocket.onMessage(JSON.stringify({type:'event',event:'orders.status',payload:{id:1565,status:'Filled',timestamp:'three'}})));
+  await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  const closedReads=reads.length;holdRead=false;releaseRead();await page.waitForTimeout(100);
+  assert.equal(reads.length,closedReads,'closing discards queued push reads and late responses');
+  await page.getByRole('button',{name:'Execution details'}).first().click();await page.getByRole('dialog').waitFor();
   await page.screenshot({path:'../../output/bug858-20261117/plan-order-filled.png'});
   assert.deepEqual(errors,[]);console.log('PASS plan cards, four-column modal, explicit activation, target/quantity, Escape/focus and retained draft (mock transport only)');
  }finally{await browser.close();}
