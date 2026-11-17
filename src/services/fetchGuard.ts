@@ -464,6 +464,17 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
       return response;
     }
 
+    // Copilot owns its reconnect state and keeps a visible failure/retry action.
+    // An interrupted push connection must not be globally throttled or open an
+    // HTML error-page popup on every reconnect. Auth and ordinary reads retain
+    // their existing handling.
+    if (method === 'GET' && response.status >= 500
+      && new Headers(originalHeaders).get('Accept')?.includes('text/event-stream')
+      && /\/copilot\/sessions\/[^/?]+\/events(?:\?|$)/.test(url)) {
+      clearFailure(key);
+      return response;
+    }
+
     if (isAuthRequest(url)) return response;
     const responseBody = await response.clone().text();
     const rawResponseText = truncate(responseBody);

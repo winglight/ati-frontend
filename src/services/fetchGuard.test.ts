@@ -120,6 +120,9 @@ const mockedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promis
       ? input.toString()
       : input.url;
   requestedUrls.push(url);
+  if (url.includes('/copilot/sessions/fixture/events')) {
+    return new Response('<!DOCTYPE html><title>Web server is down</title>', { status: 521 });
+  }
   if (url.includes('/specs/deployments/25/risk-ee/summary')) {
     return new Response(JSON.stringify(longGuidance), {status: 409});
   }
@@ -205,6 +208,15 @@ for (const [url, status] of [['/api/strategies', 500], ['/api/market/historical'
   assertEqual(toast?.duration, 30000, 'API errors must follow the standard error popup duration');
   assertEqual(window.location.href, before, 'API errors must not navigate away from the page');
 }
+store.dispatch(clearToasts());
+
+for (let attempt = 0; attempt < 8; attempt += 1) {
+  const response = await window.fetch('/api/copilot/sessions/fixture/events', {headers: {Accept: 'text/event-stream'}});
+  assertEqual(response.status, 521, 'Push failures remain available to the reconnect owner without throttling');
+  assertEqual(store.getState().toast.items.length, 0, 'Reconnecting Copilot displays its local connection error without repeated HTML popups');
+}
+await window.fetch('/api/copilot/sessions/fixture/events');
+assertEqual(store.getState().toast.items[0]?.statusCode, 521, 'Ordinary reads retain API error reporting');
 store.dispatch(clearToasts());
 
 for (let attempt = 0; attempt < 8; attempt += 1) {
