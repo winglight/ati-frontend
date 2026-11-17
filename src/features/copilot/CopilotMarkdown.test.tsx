@@ -64,3 +64,14 @@ try{
  }
  assert(structured.includes('27718.750511146332'),'Rendering never rewrites the input string');
 }finally{cleanup();}
+
+try{
+ const plans=[{id:'long',side:'buy' as const,trigger:'close_break' as const,symbol:'QQQ',timeframe:'5m',entryPrice:'100.125',stopLossPrice:'98.25',takeProfitPrices:['104.875']}];
+ const source='Analysis remains visible.\n\n| Direction | SL | TP |\n| --- | --- | --- |\n| BUY 100.13 | SL 98.25 | TP 104.88 |\n\n| Metric | Value |\n| --- | --- |\n| RSI | 52.5 |';
+ const view=render(<CopilotMarkdown plans={plans}>{source}</CopilotMarkdown>);
+ assert.equal(view.getAllByRole('table').length,1,'Only the exact counterpart of the executable table is removed');
+ assert(view.getByText('RSI'));assert(view.getByText('Analysis remains visible.'));
+ assert(source.includes('BUY 100.13'),'Stored answers remain unchanged');
+ view.rerender(<CopilotMarkdown plans={plans}>{source.replace('104.88','109.88')}</CopilotMarkdown>);
+ assert.equal(view.getAllByRole('table').length,2,'Different targets cannot be silently hidden');
+}finally{cleanup();}

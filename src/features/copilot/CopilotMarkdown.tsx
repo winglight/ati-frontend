@@ -3,6 +3,8 @@ import ReactMarkdown,{type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type {PluggableList} from 'unified';
 import {remarkCopilotNumbers} from './copilotDisplayNumbers';
+import type {Root} from 'mdast';
+import type {TradePlan} from './TradePlans';
 import styles from './CopilotPanel.module.css';
 export {roundDisplayNumbers} from './copilotDisplayNumbers';
 
@@ -58,13 +60,33 @@ function componentsFor():Components{
   };
 }
 const components=componentsFor();
+// A validated execution table already follows the prose. Remove only its exact
+// Markdown counterpart; unrelated tables and unsupported plans stay readable.
+function remarkPlanTable({plans}:{plans:TradePlan[]}){
+  return (tree:Root)=>{
+    if(!plans.length)return;
+    tree.children=tree.children.filter(node=>{
+      if(node.type!=='table'||node.children.length!==plans.length+1)return true;
+      const remaining=[...plans];
+      for(const row of node.children.slice(1)){
+        const text=row.children.map(textOf).join(' '),numbers=(text.match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(value=>Number(value.replace(/,/g,'')));
+        const index=remaining.findIndex(plan=>new RegExp(plan.side==='buy'?'\\b(?:BUY|LONG)\\b|买入|做多':'\\b(?:SELL|SHORT)\\b|卖出|做空','i').test(text)&&
+          [plan.entryPrice,plan.stopLossPrice,...plan.takeProfitPrices].every(value=>numbers.some(n=>Math.abs(n-Number(value))<0.00501)));
+        if(index<0)return true;
+        remaining.splice(index,1);
+      }
+      return remaining.length!==0;
+    });
+  };
+}
 function safeUrl(url:string){
   return /^(?:https?:\/\/|mailto:)/i.test(url)&&![...url].some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127)?url:'';
 }
-export default function CopilotMarkdown({children,protectedValues=[]}:{children:string;protectedValues?:readonly string[]}){
+export default function CopilotMarkdown({children,protectedValues=[],plans=[]}:{children:string;protectedValues?:readonly string[];plans?:TradePlan[]}){
   // Callers rebuild fact arrays while composing or receiving stream events.
   // Equal contents must keep component types (and table scroll DOM) stable.
   const protectedKey=JSON.stringify(protectedValues);
-  const plugins=useMemo<PluggableList>(()=>[remarkGfm,[remarkCopilotNumbers,{protectedValues:JSON.parse(protectedKey) as string[]}]], [protectedKey]);
+  const plansKey=JSON.stringify(plans);
+  const plugins=useMemo<PluggableList>(()=>[remarkGfm,[remarkPlanTable,{plans:JSON.parse(plansKey) as TradePlan[]}],[remarkCopilotNumbers,{protectedValues:JSON.parse(protectedKey) as string[]}]], [protectedKey,plansKey]);
   return <div className={styles.markdown}><ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml>{children}</ReactMarkdown></div>;
 }

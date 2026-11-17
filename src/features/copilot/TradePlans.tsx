@@ -6,12 +6,14 @@ import {registerSessionCache} from '@services/sessionCache';
 import {resolveAggregationWindow} from '@services/marketApi';
 import {CopilotSessionMap} from './sessionMap';
 import {CopilotApiError} from './api';
+import {subscribeWebSocket} from '@services/websocketHub';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 
 export interface TradePlan {id:string;side:'buy'|'sell';trigger:'close_break'|'close_break_retest';symbol:string;timeframe:string;entryPrice:string;stopLossPrice:string;takeProfitPrices:string[]}
-interface Command {turnId:string;planId:string;quantity:number;targetIndex:number;expiresAt:number}
-interface Receipt {status:string;deploymentId?:number;deploymentStatus?:string;request?:Command}
+interface Command {turnId:string;planId:string;quantity:number;targetIndex:number;expiresAt:number;executionMode?:'direct'|'conditional'}
+interface PlanOrder {id?:number;status:string;filled_quantity?:number;quantity?:number;fill_price?:number;avg_fill_price?:number;position_effect?:string;exit_reason_semantic?:string;notes?:string;rejectionReason?:string}
+interface Receipt {status:string;executionMode?:string;deploymentId?:number;deploymentStatus?:string;request?:Command;orderType?:string;marketPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string}
 interface Mutation {body:Command;sending:boolean;receipt?:Receipt;error?:string}
 const pending=new CopilotSessionMap<Mutation>('ati.copilot.plan-writes.v1',(value):value is Mutation=>{
   const item=value as Mutation;return Boolean(item?.body)&&typeof item.body.turnId==='string'&&typeof item.body.planId==='string'&&Number.isFinite(item.body.quantity)&&Number.isFinite(item.body.expiresAt);
@@ -20,6 +22,7 @@ const drafts=new CopilotSessionMap<{quantity:string;minutes:string;target:string
   const item=value as {quantity:string;minutes:string;target:string};return Boolean(item)&&['quantity','minutes','target'].every(key=>typeof item[key as keyof typeof item]==='string');
 });
 const listeners=new Set<()=>void>();
+export const planTransport={subscribe:subscribeWebSocket};
 const changed=()=>listeners.forEach(listener=>listener());
 registerSessionCache(()=>{pending.clear();drafts.clear();changed();});
 export async function planRequest<T>(path:string,token:string,body?:Command):Promise<T>{
@@ -43,39 +46,57 @@ export default function TradePlans({plans,turnId,ownerKey,token,authorized}:{pla
 function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean}){
   const {t}=useTranslation(),id=useId(),key=ownerKey+':'+turnId+':'+plan.id;
   const [open,setOpen]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<string|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
+  const readBusy=useRef(false),readAgain=useRef(false);
   const [draft,setDraft]=useState(()=>drafts.get(key)||{quantity:'1',minutes:String(Math.ceil(Math.max(3600,resolveAggregationWindow(plan.timeframe).intervalSeconds*3)/60)),target:'0'});
   const mutation=useSyncExternalStore(listener=>{listeners.add(listener);return()=>listeners.delete(listener);},()=>pending.get(key));
   const stored=mutation?.receipt||receipt;
   const update=(field:keyof typeof draft,value:string)=>{const next={...draft,[field]:value};setDraft(next);drafts.set(key,next);};
   const read=async()=>{
+    if(readBusy.current){readAgain.current=true;return;}
+    readBusy.current=true;
     setReading(true);setError(null);
     try{const value=await planRequest<Receipt>(encodeURIComponent(turnId)+'/'+encodeURIComponent(plan.id),token);setReceipt(value);
-      if(value.status==='armed'&&mutation){pending.set(key,{...mutation,sending:false,receipt:value});changed();}
+      const current=pending.get(key);
+      if(['armed','submitted','rejected'].includes(value.status)&&current){pending.set(key,{...current,sending:false,receipt:value});changed();}
       if(value.status==='pending'&&value.request&&!mutation){pending.set(key,{body:value.request,sending:false});changed();}
     }catch(failure){setError(failure instanceof CopilotApiError?failure.code:'COPILOT_PLAN_OUTCOME_UNKNOWN');}
-    finally{setReading(false);}
+    finally{readBusy.current=false;setReading(false);if(readAgain.current){readAgain.current=false;void readRef.current();}}
   };
   const readRef=useRef(read);readRef.current=read;
-  useEffect(()=>{if(open)void readRef.current();},[open]); // Explicitly opened details only.
+  useEffect(()=>{
+    if(!open)return;
+    void readRef.current();
+    let connected=false;
+    const socket=planTransport.subscribe({name:'copilot-plan:'+key,path:'/ws/events',tokenProvider:()=>token,
+      onOpen:()=>{socket.send({action:'subscribe',topics:['orders.status','orders.fill','orders.sync','strategy_spec.runtime']});if(connected)void readRef.current();connected=true;},
+      onMessage:raw=>{try{const event=JSON.parse(raw);if(event.type==='event'&&['orders.status','orders.fill','orders.sync','strategy_spec.runtime'].includes(event.event))void readRef.current();}catch{/* Protocol noise. */}}});
+    return()=>socket.dispose();
+  },[open,key,token]);
   const start=async()=>{
     if(!authorized||mutation?.sending)return;
-    const body=mutation?.body||{turnId,planId:plan.id,quantity:Number(draft.quantity),targetIndex:Number(draft.target),expiresAt:Date.now()/1000+Number(draft.minutes)*60};
+    const body=mutation?.body||{turnId,planId:plan.id,quantity:Number(draft.quantity),targetIndex:Number(draft.target),expiresAt:Date.now()/1000+Number(draft.minutes)*60,executionMode:'direct' as const};
     const current={body,sending:true};pending.set(key,current);changed();setError(null);
-    try{const value=await planRequest<Receipt>('execute',token,body);pending.set(key,{...current,sending:false,receipt:value});changed();setReceipt(value);}
+    try{const value=await planRequest<Receipt>('execute',token,body);pending.set(key,{...current,sending:false,receipt:value});changed();setReceipt(value);void readRef.current();}
     catch(failure){const code=failure instanceof CopilotApiError?failure.code:'COPILOT_PLAN_OUTCOME_UNKNOWN';
       if(failure instanceof CopilotApiError&&failure.status<500&&!['COPILOT_PLAN_IN_PROGRESS','COPILOT_PLAN_ALREADY_ARMED'].includes(code))pending.delete(key);
       else pending.set(key,{...current,sending:false,error:code});changed();setError(code);}
   };
-  const hasStarted=stored?.status==='armed',locked=Boolean(mutation)||hasStarted;
+  const hasStarted=Boolean(stored&&['armed','submitted','rejected'].includes(stored.status)),locked=Boolean(mutation)||hasStarted;
   return <>
-    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">{t('copilot.plans.armed',{id:stored.deploymentId})}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
+    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">#{stored?.deploymentId} · {t('copilot.plans.state_'+stored?.status)}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
     <Modal open={open} title={t('copilot.plans.title')} onClose={()=>setOpen(false)} size="lg">
-      <p id={id+'-help'} className={styles.notice}>{t('copilot.plans.help')}</p>
+      <p id={id+'-help'} className={styles.notice}>{t(stored?.status==='armed'||(mutation&&mutation.body.executionMode!=='direct')?'copilot.plans.legacyHelp':'copilot.plans.help')}</p>
       <p>{plan.symbol} · {plan.timeframe} · {plan.side.toUpperCase()} · {t('copilot.plans.'+plan.trigger)} {plan.entryPrice} · SL {plan.stopLossPrice}</p>
       {error&&<p role="alert">{t('copilot.plans.error',{code:error})}</p>}
       {reading&&<p role="status">{t('common.loading')}</p>}
       {mutation&&!mutation.receipt&&<p role="status">{t('copilot.plans.pending')}</p>}
-      {hasStarted?<p role="status">{t('copilot.plans.armed',{id:stored.deploymentId})} {stored.deploymentStatus||''}</p>:
+      {hasStarted?<div role="status"><p>{t('copilot.plans.'+(stored?.status==='armed'?'armed':stored?.status==='rejected'?'rejected':'submitted'),{id:stored?.deploymentId})} {stored?.deploymentStatus||''}</p>
+        {stored?.orderType&&<p>{t('copilot.plans.routing',{type:stored.orderType,price:stored.marketPrice})}</p>}
+        {(stored?.orders?.length?stored.orders:stored?.order?[stored.order]:[]).map((order,index)=><p key={order.id||index}>{t('copilot.plans.order',{id:order.id||'—',status:order.status,filled:order.filled_quantity??0,quantity:order.quantity??'—'})}{order.position_effect?' · '+order.position_effect:''}{order.exit_reason_semantic?' · '+t('copilot.plans.'+order.exit_reason_semantic,{defaultValue:order.exit_reason_semantic}):''}{order.fill_price||order.avg_fill_price?' · '+t('copilot.plans.fillPrice',{price:order.fill_price||order.avg_fill_price}):''}{order.rejectionReason?' · '+order.rejectionReason:['rejected','inactive','failed'].includes(order.status.toLowerCase())&&order.notes?' · '+order.notes:''}</p>)}
+        {stored?.ordersStatus==='unavailable'&&<p>{t('copilot.plans.ordersUnavailable')}</p>}
+        {stored?.status==='armed'&&!stored.orders?.length&&<p>{t('copilot.plans.waiting')}</p>}
+        <button type="button" className={buttons.secondaryButton} disabled={reading} onClick={()=>void read()}>{t('copilot.plans.read')}</button>
+      </div>:
       <form onSubmit={event=>{event.preventDefault();void start();}}>
         <div className={buttons.formGrid}>
           <label className={buttons.field}>{t('copilot.plans.quantity')}<input aria-label={t('copilot.plans.quantity')} required type="number" min="0.00000001" step="any" value={mutation?String(mutation.body.quantity):draft.quantity} disabled={locked} onChange={event=>update('quantity',event.target.value)} aria-describedby={id+'-quantity'}/><small id={id+'-quantity'}>{t('copilot.plans.quantityHelp')}</small></label>

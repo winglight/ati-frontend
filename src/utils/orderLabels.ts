@@ -260,6 +260,9 @@ export const resolveOrderActionStatus = (order: OrderItem, fallback?: string): s
     return `${labelExit}-${i18n.t('dashboard.orders.card.position_effect.session_close')}`;
   }
 
+  if (exitReasonSemantic === 'protection_failure') {
+    return `${labelExit}-${i18n.t('copilot.plans.protection_failure')}`;
+  }
   if (exitReasonSemantic === 'take-profit' || exitReasonSemantic === 'take_profit') {
     return `${labelExit}-${labelTakeProfit}`;
   }

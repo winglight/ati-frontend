@@ -31,7 +31,7 @@ try{
   fireEvent.click(view.getByRole('button',{name:'Start execution plan'}));
   assert.equal(writes.length,1);
   assert.equal(writes[0].quantity,2);assert.equal(writes[0].targetIndex,1);
-  assert.deepEqual(Object.keys(writes[0]).sort(),['expiresAt','planId','quantity','targetIndex','turnId']);
+  assert.deepEqual(Object.keys(writes[0]).sort(),['executionMode','expiresAt','planId','quantity','targetIndex','turnId']);
   fireEvent.keyDown(document,{key:'Escape'});
   assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
   await act(async()=>{finish!(new Response(JSON.stringify({detail:{code:'COPILOT_PLAN_OUTCOME_UNKNOWN'}}),{status:503}));});
@@ -39,13 +39,15 @@ try{
   await waitFor(()=>assert(!(view.getByRole('button',{name:'Retry the same execution'}) as HTMLButtonElement).disabled));
   fireEvent.click(view.getByRole('button',{name:'Retry the same execution'}));
   assert.equal(writes.length,2);assert.deepEqual(writes[1],writes[0],'Recovery must preserve expiry, size and plan identity');
-  receipt={status:'armed',deploymentId:7,deploymentStatus:'running'};
+  receipt={status:'submitted',executionMode:'direct',deploymentId:7,deploymentStatus:'running',orderType:'market',marketPrice:101,orders:[{id:1565,status:'Filled',quantity:2,filled_quantity:2,fill_price:101}]};
   await act(async()=>{finish!(new Response(JSON.stringify(receipt)));});
   assert.equal(view.queryByRole('button',{name:'Start execution plan'}),null);
+  assert(view.getByText(/Order #1565.*Filled.*filled 2 \/ 2/));
+  assert(view.getByText(/Order type: market/));
   fireEvent.keyDown(document,{key:'Escape'});
   assert.equal(view.queryByRole('dialog'),null);
   fireEvent.click(view.getByRole('button',{name:'Execution details'}));
-  await waitFor(()=>assert.equal(reads.length,3));
+  await waitFor(()=>assert(reads.length>=3));
   assert.equal(writes.length,2,'Opening or reading accepted details cannot execute again');
   fireEvent.click(view.getByRole('dialog'));
   assert(view.getByRole('dialog'),'Clicking modal content must not dismiss it');

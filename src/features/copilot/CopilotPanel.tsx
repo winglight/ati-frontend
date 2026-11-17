@@ -48,6 +48,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const [strategyUsage,setStrategyUsage]=useState<'AUTO'|'GENERAL'|'SCREENER'>('AUTO');
   const [nextCursor,setNextCursor]=useState<string|null>(null),[generationOpen,setGenerationOpen]=useState(false),[goal,setGoal]=useState('');
   const pending=safePending(),composerId=useId(),goalId=useId();
+  const composerRef=useRef<HTMLTextAreaElement>(null);
   function safePending(){void pendingVersion;return pendingRequests.get(key);}
   const requestRead=useRef<()=>Promise<void>>(async()=>undefined);
   const inFlight=useRef(false);
@@ -164,12 +165,12 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
-      {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);}}>{t('copilot.analyzeChart')}</button></div></div>}
+      {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);composerRef.current?.focus();}}>{t('copilot.analyzeChart')}</button></div></div>}
       {timeline.map((row,index)=><article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
         <MessageTime at={row.createdAt} previousAt={timeline[index-1]?.respondedAt ?? timeline[index-1]?.createdAt}/>
-        {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
+        {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown plans={Array.isArray(row.result.tradePlans)?row.result.tradePlans as TradePlan[]:[]} protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
         {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
@@ -188,15 +189,14 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
     </div>
-    {activeTurn&&<button type="button" className={buttons.secondaryButton} onClick={()=>void interrupt()}>{t('copilot.interrupt')}</button>}
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
       <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
     <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();if(!unavailable)void submit(draft);}}>
-      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea ref={composerRef} id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
       <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>
       <div className={styles.composerBar}>
         {modeControl}
-        <button type="submit" className={styles.sendButton} aria-label={sending?t('copilot.sending'):t('copilot.send')} title={t('copilot.send')} disabled={unavailable||!draft.trim()}>↑</button>
+        <button type={activeTurn?'button':'submit'} className={styles.sendButton} aria-label={t(activeTurn?'copilot.interrupt':sending?'copilot.sending':'copilot.send')} title={t(activeTurn?'copilot.interrupt':'copilot.send')} disabled={activeTurn?false:unavailable||!draft.trim()} onClick={activeTurn?()=>void interrupt():undefined}>{activeTurn?<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>:'↑'}</button>
       </div>
     </form>
     </>}

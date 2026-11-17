@@ -8,6 +8,7 @@ import CopilotPanel from './CopilotPanel';
 import {pendingRequests,composerDrafts} from './api';
 
 const originalFetch=globalThis.fetch;
+const interruptions:string[]=[];
 const reads:string[]=[],writes:Array<Record<string,unknown>>=[];
 let complete:((response:Response)=>void)|undefined;
 let turns:Array<Record<string,unknown>>=[];
@@ -17,6 +18,7 @@ const state={auth:{token:'fixture-token',user:{username:'local-user'}},license:{
 const store=configureStore({reducer:()=>state});
 globalThis.fetch=async(input,init)=>{
  const url=String(input);
+ if(url.endsWith('/interrupt')){interruptions.push(url);turns=turns.map(row=>({...row,state:'cancelled'}));return new Response('{}');}
  if(url.endsWith('/turns')){writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
  reads.push(url);
  if(url.endsWith('/sessions/resolve')){const scope=JSON.parse(String(init?.body)).scope;scopes.push(scope);return new Response(JSON.stringify({id:scope.conversationId?'new-session':'synthetic-session',cursor:0}));}
@@ -42,6 +44,7 @@ try{
  fireEvent.click(view.getByRole('button',{name:'Analyze this chart'}));
  assert.equal((question as HTMLTextAreaElement).value,'Analyze the current chart using available evidence. Gimme an actionable trading plan.');
  assert.equal(writes.length,0,'The suggestion fills the composer without sending');
+ assert.equal(document.activeElement,question,'Analyze this chart focuses the composer');
  fireEvent.change(question,{target:{value:'  \n  '}});
  fireEvent.keyDown(question,{key:'Enter',ctrlKey:true});
  assert.equal(writes.length,0,'Whitespace never sends');
@@ -114,4 +117,11 @@ try{
  await waitFor(()=>assert((busyInput as HTMLTextAreaElement).disabled));
  fireEvent.keyDown(busyInput,{key:'Enter',ctrlKey:true});fireEvent.submit(busyInput.closest('form')!);
  assert.equal(writes.length,0,'A busy inference conversation rejects direct form submits as well as shortcuts');
+ const stop=busy.getByRole('button',{name:'Stop generation'});
+ assert(stop.closest('form'),'The send button becomes Stop in the composer');
+ assert.equal(busy.getAllByRole('button',{name:'Stop generation'}).length,1);
+ fireEvent.click(stop);
+ await waitFor(()=>assert.equal(interruptions.length,1));
+ await waitFor(()=>assert(busy.getByRole('button',{name:'Send'})));
+ assert.equal(writes.length,0,'Stopping cannot submit a new turn');
 }finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}
