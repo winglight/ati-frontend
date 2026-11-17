@@ -39,7 +39,6 @@ import CandidateDateNavigator from './CandidateDateNavigator';
 import ScreenerResultsTable from './ScreenerResultsTable';
 import TraceTable from './TraceTable';
 import styles from './screeners.module.css';
-import { zonedLocalDateTimeToUtc } from '../formatBrowserDateTime';
 
 export type ScreenerDetailTab = 'overview' | 'results' | 'logs' | 'configuration' | 'actions' | 'strategies';
 type Tab = ScreenerDetailTab;
@@ -82,7 +81,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const dispatch = useAppDispatch();
   const itemId = item?.definition.id ?? null;
   const itemTimezone = item?.definition.timezone ?? 'America/New_York';
-  const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, key==='strategies'?'交易策略':t(`screeners.detail.tabs.${key}`)]);
+  const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, key === 'strategies' ? t('screenerBindings:title') : t(`screeners.detail.tabs.${key}`)]);
   const [tab, setTab] = useState<Tab>(createMode ? 'configuration' : initialTab ?? 'overview');
   const [definition, setDefinition] = useState<ScreenerDefinition | null>(null);
   const [capability, setCapability] = useState<ScreenerCapabilityProfile | null>(null);
@@ -114,7 +113,6 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const [createdDeploymentId, setCreatedDeploymentId] = useState<number | null>(null);
   const deploymentLaunchRef = useRef<ReturnType<typeof deploymentLaunch> | null>(null);
   const deploymentBusyRef = useRef(false);
-  const [oneShotDeadline, setOneShotDeadline] = useState('');
   const token = useAppSelector((state) => state.auth.token);
   const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? EMPTY_RUNTIME_EVENTS : EMPTY_RUNTIME_EVENTS);
   const requestControllers = useRef(new Set<AbortController>());
@@ -250,11 +248,11 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   }, [candidateDate, candidateTimezone, items, offset, recentRuntimeEvents, tab]);
 
   useEffect(() => {
-    if ((tab !== 'actions' && candidateAction === null) || !token) return;
+    if (candidateAction === null || !token) return;
     const controller = new AbortController();
     setLoading(true);
-    const needsWatchlist = tab === 'actions' || candidateAction === 'watch';
-    const needsPackages = tab === 'actions' || candidateAction === 'trade';
+    const needsWatchlist = candidateAction === 'watch';
+    const needsPackages = candidateAction === 'trade';
     void Promise.all([
       needsWatchlist ? fetchWatchlist(token) : Promise.resolve(null),
       needsPackages ? fetchSpecPackages(token) : Promise.resolve(null)
@@ -273,7 +271,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
       .catch((reason) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'screeners_action_options_failed'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [candidateAction, tab, token]);
+  }, [candidateAction, token]);
 
   useEffect(() => {
     if (!specPackages.some((pkg) => pkg.id === specPackageId)) return;
@@ -465,36 +463,6 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
     }
   };
 
-  const createOneShotDeployment = async () => {
-    if (!token || !definition || !specPackageId) return;
-    const pkg = specPackages.find((candidate) => candidate.id === specPackageId);
-    if (!pkg?.latestVersionId || !riskEEEditable || riskEEVersionId !== pkg.latestVersionId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const deployment = await createSpecDeployment(token, {
-        packageId: pkg.id,
-        versionId: pkg.latestVersionId,
-        runtimeProfileKey: 'strategy-spec-service-default',
-        deploymentType: 'SCREENER_ONE_SHOT',
-        screenerBinding: {
-          screenerId: definition.id,
-          screenerRevision: definition.revision,
-          selectionPolicy: 'FIRST_QUALIFIED',
-          deadlineAt: oneShotDeadline
-            ? zonedLocalDateTimeToUtc(oneShotDeadline, displayTimezone)
-            : null
-        }
-      });
-      dispatch(addToast({ message: t('screeners.detail.oneShotCreated', { deployment: deployment.deploymentId }), variant: 'success' }));
-      setActionMessage(t('screeners.detail.oneShotCreated', { deployment: deployment.deploymentId }));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'screeners_one_shot_create_failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const runtimeState = String(item?.runtime?.state ?? 'STOPPED').toUpperCase();
   const runtimeCommands: Array<'start' | 'pause' | 'resume' | 'stop'> = runtimeState === 'RUNNING'
     ? ['pause', 'stop']
@@ -664,15 +632,6 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
             <strong>{t('screeners.detail.notification')}</strong>
             <label><input type="checkbox" checked readOnly disabled /> {t('screeners.detail.browserFixed')}</label>
             <label><input type="checkbox" checked={Boolean(definition?.actions.telegramNotification)} disabled={loading || !definition} onChange={(event) => void setTelegramNotification(event.target.checked)} /> {t('screeners.detail.telegram')}</label>
-          </section>
-          <section className={styles.actionCard}>
-            <strong>{t('screeners.detail.automation')}</strong>
-            <p>{t('screeners.detail.automationHint')}</p>
-            <div className={styles.oneShotControls}>
-              <select aria-label={t('screeners.detail.selectStrategy')} value={specPackageId} onChange={(event) => setSpecPackageId(Number(event.target.value))}><option value={0}>{t('screeners.detail.selectStrategy')}</option>{specPackages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.latestVersionLabel}</option>)}</select>
-              <input aria-label={t('screeners.detail.oneShotDeadlineTimezone', { timezone: displayTimezone })} title={t('screeners.detail.oneShotDeadlineTimezone', { timezone: displayTimezone })} type="datetime-local" value={oneShotDeadline} onChange={(event) => setOneShotDeadline(event.target.value)} />
-              <button type="button" className={styles.primaryButton} disabled={loading || !specPackageId || !definition} onClick={() => void createOneShotDeployment()}>{t('screeners.detail.armOneShot')}</button>
-            </div>
           </section>
           {actionMessage ? <div className={styles.success}>{actionMessage}</div> : null}
         </div>
