@@ -1,54 +1,205 @@
-import {useEffect,useState} from 'react';
-import {fetchSpecPackages, type SpecPackageSummary} from '@services/specApi';
-import {resolveRequestUrl} from '@services/config';
-import styles from './screeners.module.css';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from '@i18n';
+import { fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
+import { resolveRequestUrl } from '@services/config';
 import Modal from '@components/modals/Modal';
+import styles from './screeners.module.css';
 
-interface Binding {bindingId:string;packageId:number;versionId:number;strategyName:string;versionLabel:string;enabled:boolean;revision:number}
-async function request<T>(token:string,path:string,signal?:AbortSignal,body?:unknown):Promise<T> {
-  const response=await fetch(resolveRequestUrl(`/spec/screener-bindings${path}`),{signal,
-    method:body?'POST':'GET',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},
-    body:body?JSON.stringify(body):undefined});
-  if(!response.ok){const error=await response.json();throw new Error(String(error.detail??'绑定请求失败'));}
-  return response.json() as Promise<T>;
+interface Binding {
+  bindingId: string;
+  packageId: number;
+  versionId: number;
+  strategyName: string;
+  versionLabel: string;
+  enabled: boolean;
+  executionStatus?: string;
+  revision: number;
 }
 
-export default function ScreenerStrategyBindings({token,screenerId,initialPackageId}:{token:string;screenerId:string;initialPackageId?:number}) {
-  const [items,setItems]=useState<Binding[]>([]),[packages,setPackages]=useState<SpecPackageSummary[]>([]);
-  const [selected,setSelected]=useState<number[]>(initialPackageId?[initialPackageId]:[]),[editing,setEditing]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
-  const [message,setMessage]=useState('');
-  useEffect(()=>{const controller=new AbortController();setError(null);
-    request<{items:Binding[]}>(token,`?${new URLSearchParams({screenerId})}`,controller.signal)
-      .then(response=>{if(!controller.signal.aborted)setItems(response.items);})
-      .catch(reason=>{if(!controller.signal.aborted)setError(String(reason.message));});
-    return()=>controller.abort();
-  },[token,screenerId]);
-  useEffect(()=>{if(!editing)return;const controller=new AbortController();
-    fetchSpecPackages(token).then(response=>{if(!controller.signal.aborted)setPackages(response.filter(p=>p.usage==='SCREENER'&&p.latestVersionId));})
-      .catch(reason=>{if(!controller.signal.aborted)setError(String(reason.message));});
-    return()=>controller.abort();
-  },[editing,token]);
-  async function save(){if(busy||!selected.length)return;setBusy(true);setError(null);setMessage('');
-    try {for(const id of selected){const pkg=packages.find(p=>p.id===id);if(!pkg?.latestVersionId)throw new Error('策略版本不可用，请重新读取');
-      const response=await request<{items:Binding[]}>(token,'',undefined,{screenerId,packageId:id,versionId:pkg.latestVersionId});setItems(response.items);}
-      setMessage('绑定已保存；自动交易保持关闭。');setEditing(false);
-    } catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}}
+async function request(token: string, path: string, signal?: AbortSignal, body?: unknown, method = 'POST'): Promise<Binding[]> {
+  const response = await fetch(resolveRequestUrl(`/spec/screener-bindings${path}`), {
+    signal,
+    method: body ? method : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const payload = await response.json().catch(() => null) as { items?: Binding[] } | null;
+  if (!response.ok || !Array.isArray(payload?.items)) throw new Error('requestFailed');
+  return payload.items;
+}
+
+export default function ScreenerStrategyBindings({ token, screenerId, initialPackageId }: {
+  token: string; screenerId: string; initialPackageId?: number;
+}) {
+  const { t } = useTranslation('screenerBindings');
+  const helpId = useId();
+  const [items, setItems] = useState<Binding[]>([]);
+  const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [listLoading, setListLoading] = useState(true);
+  const [packagesLoading, setPackagesLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [listError, setListError] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const busyRef = useRef(false);
+  const saveController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setItems([]);
+    setEditing(false);
+    setSelected([]);
+    setSaved(false);
+    setBusy(false);
+    setListLoading(true);
+    setListError(false);
+    request(token, `?${new URLSearchParams({ screenerId })}`, controller.signal)
+      .then(response => { if (!controller.signal.aborted) setItems(response); })
+      .catch(() => { if (!controller.signal.aborted) setListError(true); })
+      .finally(() => { if (!controller.signal.aborted) setListLoading(false); });
+    return () => {
+      controller.abort();
+      saveController.current?.abort();
+      busyRef.current = false;
+    };
+  }, [token, screenerId]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const controller = new AbortController();
+    setPackages([]);
+    setPackagesLoading(true);
+    fetchSpecPackages(token, controller.signal)
+      .then(response => {
+        if (controller.signal.aborted) return;
+        const available = response.filter(pkg => pkg.usage === 'SCREENER' && pkg.latestVersionId);
+        setPackages(available);
+        setSelected(initialPackageId && available.some(pkg => pkg.id === initialPackageId) ? [initialPackageId] : []);
+      })
+      .catch(() => { if (!controller.signal.aborted) setEditorError('packagesFailed'); })
+      .finally(() => { if (!controller.signal.aborted) setPackagesLoading(false); });
+    return () => controller.abort();
+  }, [editing, initialPackageId, token]);
+
+  const closeEditor = () => {
+    if (busyRef.current) return;
+    setEditing(false);
+    setSelected([]);
+    setEditorError(null);
+  };
+
+  const openEditor = () => {
+    setSelected([]);
+    setEditorError(null);
+    setSaved(false);
+    setBusy(false);
+    setEditing(true);
+  };
+
+  async function save() {
+    if (busyRef.current || packagesLoading || !selected.length) return;
+    const versions = selected.map(id => packages.find(pkg => pkg.id === id));
+    if (versions.some(pkg => !pkg?.latestVersionId)) {
+      setEditorError('versionUnavailable');
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setEditorError(null);
+    setSaved(false);
+    const controller = new AbortController();
+    saveController.current = controller;
+    try {
+      for (const pkg of versions) {
+        if (!pkg?.latestVersionId) continue;
+        const response = await request(token, '', controller.signal, {
+          screenerId, packageId: pkg.id, versionId: pkg.latestVersionId
+        });
+        if (controller.signal.aborted) return;
+        setItems(response);
+        if (!response.some(item => item.packageId === pkg.id && item.versionId === pkg.latestVersionId && item.enabled)) {
+          throw new Error('executionNotEnabled');
+        }
+        setSelected(current => current.filter(id => id !== pkg.id));
+      }
+      setListError(false);
+      setSaved(true);
+      setEditing(false);
+    } catch (reason) {
+      if (!controller.signal.aborted) setEditorError(reason instanceof Error && reason.message === 'executionNotEnabled' ? 'executionNotEnabled' : 'requestFailed');
+    } finally {
+      if (!controller.signal.aborted) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function pause(item: Binding) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setSaved(false);
+    const controller = new AbortController();
+    saveController.current = controller;
+    try {
+      const response = await request(token, `/${encodeURIComponent(item.bindingId)}`, controller.signal,
+        { enabled: false, expectedRevision: item.revision }, 'PATCH');
+      if (!controller.signal.aborted) { setItems(response); setListError(false); }
+    } catch {
+      if (!controller.signal.aborted) setListError(true);
+    } finally {
+      if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); }
+    }
+  }
+
   return <div className={styles.actionPanel}>
-    <section className={styles.actionCard}><strong>交易策略</strong>
-      <p>绑定数量不限。每个绑定固定策略版本，选股规则与交易组合回测一致；保存绑定不会启动自动交易。</p>
-      {items.map(item=><div key={item.bindingId}><strong>{item.strategyName} · {item.versionLabel}</strong><span> · {item.enabled?'已启用':'自动交易关闭'}</span></div>)}
-      {!items.length&&<p>尚未绑定 Screener 专用策略。</p>}
-      <button type="button" className={styles.primaryButton} onClick={()=>setEditing(true)}>设置交易策略</button>
-      <Modal open={editing} onClose={()=>setEditing(false)} title="设置交易策略" subtitle="保存绑定不会启用自动交易，绑定策略数量不限。" size="lg">
-        <p id="screener-binding-help">选择已生成的 Screener 专用策略。普通策略需先转换为动态标的模板。新版本不会覆盖已有绑定。</p>
-        <div><button type="button" onClick={()=>setSelected(packages.map(p=>p.id))}>全选</button><button type="button" onClick={()=>setSelected([])}>清空</button><span>已选 {selected.length} 项</span></div>
-        {packages.map(pkg=><label key={pkg.id}><input type="checkbox" aria-describedby="screener-binding-help" checked={selected.includes(pkg.id)} onChange={event=>setSelected(event.target.checked?[...selected,pkg.id]:selected.filter(id=>id!==pkg.id))}/>{pkg.name} · {pkg.latestVersionLabel}</label>)}
-        {!packages.length&&<p>暂无可绑定的专用策略版本。请在 Copilot 中生成并采用策略。</p>}
-        <button type="button" className={styles.primaryButton} disabled={busy||!selected.length} onClick={()=>void save()}>{busy?'正在保存':'保存绑定（不启用交易）'}</button>
-      </Modal>
+    <section className={styles.actionCard}>
+      <strong>{t('title')}</strong>
+      <p>{t('purpose')}</p>
+      {listLoading ? <p role="status">{t('loading')}</p> : items.map(item => <div key={item.bindingId}>
+        <strong>{item.strategyName} · {item.versionLabel}</strong>
+        <span> · {t(item.enabled ? 'enabled' : 'disabled')}</span>
+        {item.executionStatus === 'HELD' && <span role="status"> · {t('held')}</span>}
+        {item.enabled && <div className={styles.bindingActions}>
+          <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void pause(item)}>{t('pause')}</button>
+        </div>}
+      </div>)}
+      {!listLoading && !listError && !items.length && <p>{t('unbound')}</p>}
+      {listError && <p role="alert">{t('requestFailed')}</p>}
+      <div className={styles.bindingActions}>
+        <button type="button" className={styles.primaryButton} disabled={listLoading || busy} onClick={openEditor}>{t('configure')}</button>
+      </div>
     </section>
-    <section className={styles.actionCard}><strong>共享选股规则</strong><p>正常交易时段开盘起每20分钟检查；同日不同轮次出现至少3次，且当前轮仍可见；按排名和标的标识排序，每天最多3只，名额不回收。</p><p>3只限制属于选股规则，不限制绑定策略数量。状态为待补字段的候选按现有报表口径处理，真实交易还须通过行情与风险检查。</p></section>
-    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
+    <section className={styles.actionCard}>
+      <strong>{t('selectionTitle')}</strong><p>{t('selectionRules')}</p><p>{t('selectionLimit')}</p>
+    </section>
+    {saved && <p role="status">{t('saved')}</p>}
+    <Modal open={editing} onClose={closeEditor} title={t('configure')} subtitle={t('subtitle')} size="lg"
+      footer={<div className={styles.bindingActions}>
+        <button type="button" className={styles.secondaryButton} disabled={busy} onClick={closeEditor}>{t('cancel')}</button>
+        <button type="button" className={styles.primaryButton} disabled={busy || packagesLoading || !selected.length} onClick={() => void save()}>
+          {t(busy ? 'saving' : 'save')}
+        </button>
+      </div>}>
+      <p id={helpId}>{t('help')}</p>
+      <p>{t('runtimeHint')}</p>
+      <div className={styles.bindingToolbar}>
+        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || !packages.length} onClick={() => setSelected(packages.map(pkg => pkg.id))}>{t('selectAll')}</button>
+        <button type="button" className={styles.secondaryButton} disabled={busy || !selected.length} onClick={() => setSelected([])}>{t('clear')}</button>
+        <span>{t('selected', { count: selected.length })}</span>
+      </div>
+      {packagesLoading ? <p role="status">{t('loading')}</p> : <div className={styles.bindingOptions}>
+        {packages.map(pkg => <label key={pkg.id} className={styles.bindingOption}>
+          <input type="checkbox" aria-describedby={helpId} disabled={busy} checked={selected.includes(pkg.id)}
+            onChange={event => setSelected(current => event.target.checked ? [...current, pkg.id] : current.filter(id => id !== pkg.id))} />
+          <span>{pkg.name} · {pkg.latestVersionLabel}</span>
+        </label>)}
+        {!packages.length && !editorError && <p>{t('noPackages')}</p>}
+      </div>}
+      {editorError && <p role="alert">{t(editorError)}</p>}
+    </Modal>
   </div>;
 }

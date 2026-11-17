@@ -2,6 +2,8 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import zh from './locales/zh.json';
+import screenerBindingsEn from './locales/screenerBindings.en.json';
+import screenerBindingsZh from './locales/screenerBindings.zh.json';
 
 const STORAGE_KEY = 'algotrader.language';
 
@@ -39,8 +41,8 @@ i18n
   .use(initReactI18next)
   .init({
     resources: {
-      en: { translation: en },
-      zh: { translation: zh }
+      en: { translation: en, screenerBindings: screenerBindingsEn },
+      zh: { translation: zh, screenerBindings: screenerBindingsZh }
     },
     lng: getInitialLanguage(),
     fallbackLng: 'en',

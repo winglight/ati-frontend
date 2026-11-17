@@ -1061,8 +1061,9 @@ const requestJson = async <T>(path: string, token: string, init: RequestInitWith
   return execute();
 };
 
-export const fetchSpecPackages = async (token: string): Promise<SpecPackageSummary[]> => {
-  const payload = await requestJson<SpecPackageListResponse>('/specs/packages', token, { method: 'GET' });
+export const fetchSpecPackages = async (token: string, signal?: AbortSignal): Promise<SpecPackageSummary[]> => {
+  // A cancelable editor read must not reuse a previous editor's pending request.
+  const payload = await requestJson<SpecPackageListResponse>('/specs/packages', token, { method: 'GET', signal }, !signal);
   return payload.items;
 };
 
