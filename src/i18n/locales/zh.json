@@ -2236,6 +2236,7 @@
     "plans": {
       "prepare": "为此回复准备执行计划",
       "unsupported": "此回复没有可完整表达和验证的执行计划；未将其他条件替换成近似触发。",
+      "direction": "方向",
       "entry": "入场价位",
       "title": "执行条件计划",
       "execute": "执行此计划",
@@ -2430,6 +2431,7 @@
       "approvalScopeHint": "仅提供 Codex 本次请求允许的范围；不会更改 MCP 或原生风控权限。",
       "approveMcp": "确认授权"
     },
+    "reference": "参考",
     "numericFacts": "本次证据中的数值",
     "strategyUsage": "策略用途",
     "usageAuto": "按描述识别",

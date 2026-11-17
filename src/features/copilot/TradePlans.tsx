@@ -26,12 +26,18 @@ export async function planRequest<T>(path:string,token:string,body?:Command):Pro
   const response=await fetch(resolveRequestUrl('/spec/copilot/plans/'+path),{method:body?'POST':'GET',credentials:'include',
     headers:{Accept:'application/json',Authorization:'Bearer '+token,'X-ATI-CSRF':'1',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const value=await response.json().catch(()=>null);
-  if(!response.ok)throw new CopilotApiError(value?.detail?.code||'COPILOT_PLAN_OUTCOME_UNKNOWN',response.status);
+  if(!response.ok)throw new CopilotApiError(value?.detail?.code||(response.status===401?'COPILOT_PLAN_AUTH_REQUIRED':response.status===403?'COPILOT_PLAN_ACCESS_DENIED':'COPILOT_PLAN_OUTCOME_UNKNOWN'),response.status);
+  if(!value||typeof value.status!=='string')throw new CopilotApiError('COPILOT_PLAN_OUTCOME_UNKNOWN',response.status);
   return value as T;
 }
 
 export default function TradePlans({plans,turnId,ownerKey,token,authorized}:{plans:TradePlan[];turnId:string;ownerKey:string;token:string;authorized:boolean}){
-  return <>{plans.map(plan=><Plan key={ownerKey+':'+turnId+':'+plan.id} plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}/>)}</>;
+  const {t}=useTranslation();
+  if(!plans.length)return null;
+  return <div className={styles.candidate}><div className={styles.tableScroll}><table>
+    <thead><tr><th>{t('copilot.plans.direction')}</th><th>{t('copilot.context')}</th><th>{t('copilot.plans.entry')}</th><th>SL</th><th>TP</th></tr></thead>
+    <tbody>{plans.map(plan=><Plan key={ownerKey+':'+turnId+':'+plan.id} plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}/>)}</tbody>
+  </table></div></div>;
 }
 
 function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean}){
@@ -61,11 +67,8 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
       else pending.set(key,{...current,sending:false,error:code});changed();setError(code);}
   };
   const hasStarted=stored?.status==='armed',locked=Boolean(mutation)||hasStarted;
-  return <div className={styles.candidate}>
-    <strong>{plan.side.toUpperCase()} · {plan.symbol} · {plan.timeframe}</strong>
-    <p>{t('copilot.plans.'+plan.trigger)} · {t('copilot.plans.entry')}: {plan.entryPrice} · SL: {plan.stopLossPrice} · TP: {plan.takeProfitPrices.join(' / ')}</p>
-    {hasStarted&&<p role="status">{t('copilot.plans.armed',{id:stored.deploymentId})}</p>}
-    <button type="button" className={buttons.secondaryButton} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')}</button>
+  return <>
+    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">{t('copilot.plans.armed',{id:stored.deploymentId})}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
     <Modal open={open} title={t('copilot.plans.title')} onClose={()=>setOpen(false)} size="lg">
       <p id={id+'-help'} className={styles.notice}>{t('copilot.plans.help')}</p>
       <p>{plan.symbol} · {plan.timeframe} · {plan.side.toUpperCase()} · {t('copilot.plans.'+plan.trigger)} {plan.entryPrice} · SL {plan.stopLossPrice}</p>
@@ -82,5 +85,5 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
         <div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={reading||mutation?.sending} onClick={()=>void read()}>{t('copilot.plans.read')}</button><button type="submit" className={buttons.primaryButton} disabled={!authorized||reading||mutation?.sending||Boolean(receipt&&receipt.status==='pending'&&!mutation)}>{t(mutation?'copilot.plans.retry':'copilot.plans.start')}</button></div>
       </form>}
     </Modal>
-  </div>;
+  </>;
 }

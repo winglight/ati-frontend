@@ -173,14 +173,16 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
         {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
-        {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display??'')}</li>;})}</ul></details>}
+        {row.result&&<div className={styles.evidenceLinks}>
+          {Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display??'')}</li>;})}</ul></details>}
+          {row.contextId&&<button type="button" className={styles.textButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.reference')}</button>}
+        </div>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
           <p className={styles.notice}>{t('copilot.candidateHint')}</p>
           <button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setCandidateId(row.id);}}>{t('copilot.reviewCandidate')}</button>
         </div>}
         {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
-        {row.contextId&&<button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.evidence')}</button>}
         {row.result&&<MessageTime at={row.respondedAt} previousAt={row.createdAt}/>}
         {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
       </article>)}

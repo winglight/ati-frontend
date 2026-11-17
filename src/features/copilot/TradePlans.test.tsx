@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
 import {setLanguage} from '@i18n';
 import {clearSessionCaches} from '@services/sessionCache';
-import TradePlans,{type TradePlan} from './TradePlans';
+import TradePlans,{planRequest,type TradePlan} from './TradePlans';
 
 const originalFetch=globalThis.fetch;
 const reads:string[]=[],writes:Array<Record<string,unknown>>=[];
@@ -19,6 +19,9 @@ const plan:TradePlan={id:'long',side:'buy',trigger:'close_break_retest',symbol:'
 try{
   setLanguage('en');
   const view=render(<TradePlans plans={[plan]} turnId={'1'.repeat(32)} ownerKey="fixture-owner" token="fixture-token" authorized/>);
+  assert(view.getByRole('columnheader',{name:'SL'}));
+  assert(view.getByRole('cell',{name:'98.25'}),'The exact saved stop loss must be visible beside the entry and targets');
+  assert.equal(view.getByRole('button',{name:'Execute this plan'}).closest('td')?.textContent,'BUY','Direction is the plan confirmation link inside the table');
   assert.equal(reads.length,0,'An unopened execution dialog must not read native plan state');
   const trigger=view.getByRole('button',{name:'Execute this plan'});trigger.focus();fireEvent.click(trigger);
   await waitFor(()=>assert.equal(reads.length,1));
@@ -49,3 +52,12 @@ try{
   fireEvent.click(view.getByRole('presentation'));
   assert.equal(view.queryByRole('dialog'),null,'Clicking the backdrop dismisses details');
 }finally{cleanup();clearSessionCaches();globalThis.fetch=originalFetch;}
+
+try{
+  for(const [status,code] of [[401,'COPILOT_PLAN_AUTH_REQUIRED'],[403,'COPILOT_PLAN_ACCESS_DENIED']] as const){
+    globalThis.fetch=async()=>new Response(JSON.stringify({detail:'Not authenticated'}),{status});
+    await assert.rejects(()=>planRequest('execute','fixture-token'),error=>error instanceof Error&&error.message===code);
+  }
+  globalThis.fetch=async()=>new Response(JSON.stringify({unexpected:'payload'}));
+  await assert.rejects(()=>planRequest('execute','fixture-token'),/COPILOT_PLAN_OUTCOME_UNKNOWN/);
+}finally{globalThis.fetch=originalFetch;}

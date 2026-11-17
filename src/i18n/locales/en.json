@@ -2236,6 +2236,7 @@
     "plans": {
       "prepare": "Prepare execution plans from this answer",
       "unsupported": "This answer has no supported, fully specified executable plan. Its conditions were not approximated.",
+      "direction": "Direction",
       "entry": "Entry level",
       "title": "Execute conditional plan",
       "execute": "Execute this plan",
@@ -2430,6 +2431,7 @@
       "approvalScopeHint": "Only scopes offered by this native request are available. MCP authorization and native Risk remain authoritative.",
       "approveMcp": "Approve"
     },
+    "reference": "reference",
     "numericFacts": "Values resolved from this evidence",
     "strategyUsage": "Strategy usage",
     "usageAuto": "Infer from description",
