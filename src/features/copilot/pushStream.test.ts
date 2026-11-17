@@ -5,6 +5,19 @@ import {subscribePush,type PushEvent} from './pushStream';
 
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
 
+it('does not deliver connected twice when a callback registers a peer observer',async()=>{
+  const original=globalThis.fetch;let calls=0,peerOpened=0;
+  globalThis.fetch=async()=>{calls++;return new Response(new ReadableStream());};
+  try{
+    subscribePush('/copilot/sessions/reentrant/events',()=> 'token',0,{
+      event:()=>{},error:()=>{},connected:()=>{
+        subscribePush('/copilot/sessions/reentrant/events',()=> 'token',0,{event:()=>{},error:()=>{},connected:()=>{peerOpened++;}},'owner');
+      }
+    },'owner');
+    await flush();assert.equal(calls,1);assert.equal(peerOpened,1);
+  }finally{clearSessionCaches();await flush();globalThis.fetch=original;}
+});
+
 it('shares/refcounts streams, replays per reader, renews credentials only on disconnect and clears on logout',async()=>{
   const originalFetch=globalThis.fetch,originalTimeout=globalThis.setTimeout,originalClear=globalThis.clearTimeout;
   const timers=new Map<number,()=>void>();let next=0,credential='first';

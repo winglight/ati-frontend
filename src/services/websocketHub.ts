@@ -56,6 +56,7 @@ interface ManagedSubscriber extends SubscriberHandlers {
   id: number;
   topics: Set<string>;
   topicWires: Map<string, string>;
+  openedSocket?: WebSocket;
 }
 
 interface WebSocketEnvelope {
@@ -126,11 +127,10 @@ class ManagedWebSocket {
     this.subscribers.set(id, managed);
     this.ensureConnection();
     if (this.isOpen()) {
+      const socket = this.socket!;
       const invoke = () => {
         const subscriber = this.subscribers.get(id);
-        if (subscriber?.onOpen) {
-          subscriber.onOpen(new Event('open'));
-        }
+        if (subscriber) this.notifyOpen(subscriber, socket, new Event('open'));
       };
       if (typeof queueMicrotask === 'function') {
         queueMicrotask(invoke);
@@ -145,6 +145,15 @@ class ManagedWebSocket {
         this.removeSubscriber(id);
       }
     };
+  }
+
+  private notifyOpen(subscriber: ManagedSubscriber, socket: WebSocket, event: Event, latencyMs?: number) {
+    if (this.socket !== socket || !this.isOpen() || subscriber.openedSocket === socket) return;
+    // Registration inside another open callback is also visited by Map.forEach.
+    // Claim this delivery before calling user code so its queued notification
+    // cannot be mistaken for a second connection and trigger snapshot rereads.
+    subscriber.openedSocket = socket;
+    subscriber.onOpen?.(event, latencyMs);
   }
 
   private ensureConnection() {
@@ -224,7 +233,8 @@ class ManagedWebSocket {
   private handleOpen = (event: Event) => {
     this.log('received open event');
     const token = this.lastResolvedToken;
-    if (!token || !this.socket) return;
+    if (!token || !this.socket || this.hadSuccessfulOpen) return;
+    const socket = this.socket;
     this.clearConnectionTimer();
     this.socket.send(JSON.stringify({ type: 'auth', token }));
     this.hadSuccessfulOpen = true;
@@ -233,7 +243,7 @@ class ManagedWebSocket {
     this.clearFailureCooldown();
     const latencyMs = Date.now() - this.connectionStartedAt;
     this.subscribers.forEach((subscriber) => {
-      subscriber.onOpen?.(event, latencyMs);
+      this.notifyOpen(subscriber, socket, event, latencyMs);
     });
     this.startHeartbeat();
   };
