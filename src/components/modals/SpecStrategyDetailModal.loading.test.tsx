@@ -4,7 +4,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { setLanguage } from '@i18n';
-import type { SpecDeploymentSummary } from '@services/specApi';
+import type { SpecDeploymentSummary, SpecRuntimeEventSummary, SpecRuntimeLogGroupsResponse } from '@services/specApi';
 import SpecStrategyDetailModal from './SpecStrategyDetailModal';
 import {today} from '../../features/reports/period';
 
@@ -22,7 +22,7 @@ const detail = (id: number, binding = 'CURRENT', versionId = 3) => ({deployment:
   performance:{netPnl:42,byDay:[],recentOrders:[],positionGroups:[],ordersTotal:0},riskEESummary:{display:{}},bundle:{normalizedSpec:{},manifest:{},compiledSpec:{},releaseMetadata:{}}
 });
 type Pending = {id:number; section:string; respond:(body:unknown,status?:number)=>void};
-async function harness(run: (context:{pending:Pending[]; view:ReturnType<typeof render>; show:(id:number,open?:boolean,version?:number)=>void})=>Promise<void>) {
+async function harness(run: (context:{pending:Pending[]; view:ReturnType<typeof render>; show:(id:number,open?:boolean,version?:number)=>void})=>Promise<void>, dashboardLogGroups?:SpecRuntimeLogGroupsResponse) {
   const oldFetch=globalThis.fetch, oldSocket=globalThis.WebSocket;
   globalThis.WebSocket=TestSocket as unknown as typeof WebSocket;
   const pending:Pending[]=[];
@@ -34,7 +34,7 @@ async function harness(run: (context:{pending:Pending[]; view:ReturnType<typeof 
     return new Promise<Response>(resolve=>pending.push({id:Number(match[1]),section:url.searchParams.get('section')??'',respond:(body,status=200)=>resolve(new Response(JSON.stringify(body),{status}))}));
   };
   const store=configureStore({reducer:()=>({auth:{token:'test-token'}})});
-  const modal=(id:number,open=true,version=3)=><Provider store={store}><SpecStrategyDetailModal dailyMetric={{deploymentId:44,tradingDate:today(),dailyPnl:-12}} open={open} strategy={{deployment:summary(id,version),packageSummary:null,displayName:`Deployment ${id}`,symbol:'MNQ',orderKeys:[]}} onClose={()=>undefined} onRefresh={async()=>undefined} onDeploymentUpdated={()=>undefined} /></Provider>;
+  const modal=(id:number,open=true,version=3)=><Provider store={store}><SpecStrategyDetailModal dashboardLogGroups={dashboardLogGroups} dailyMetric={{deploymentId:44,tradingDate:today(),dailyPnl:-12}} open={open} strategy={{deployment:dashboardLogGroups?{...detail(id,'CURRENT',version).deployment,runId:'same-run'}:summary(id,version),packageSummary:null,displayName:`Deployment ${id}`,symbol:'MNQ',orderKeys:[]}} onClose={()=>undefined} onRefresh={async()=>undefined} onDeploymentUpdated={()=>undefined} /></Provider>;
   try {
     await setLanguage('en');
     const view=render(modal(44));
@@ -103,6 +103,7 @@ it('ignores late success and failure after switching deployment or version',asyn
     await waitFor(()=>assert(view.queryByRole('tab',{name:'Overview'})));
     await act(async()=>{pending[0].respond(detail(44,'OLD'));pending[1].respond({detail:'Old failure'},503);});
     assert.equal(view.queryByRole('alert'),null);
+    assert.equal(view.queryByText('Old failure'),null);
     fireEvent.click(view.getByRole('tab',{name:'Configuration'}));
     await waitFor(()=>assert.equal(pending.length,4));
     assert.equal(pending[3].id,46);
@@ -110,6 +111,39 @@ it('ignores late success and failure after switching deployment or version',asyn
     assert(view.getByText('NEW'));assert.equal(view.queryByText('OLD'),null);
   });
 });
+
+const healthEvent = (status:string):SpecRuntimeEventSummary => ({
+  id:99, deploymentId:44, versionId:3, runId:'same-run', occurredAt:'2026-11-17T13:00:00Z',
+  eventScope:'deployment', eventType:'subscription', eventName:`subscription.${status}`,
+  traceType:'subscription_state', severity:'info', payload:{subscriptionId:'CURRENT',symbol:'MNQ',stream:'bars',timeframe:'5m',status}
+});
+const healthDetail = (status:string|null) => ({...detail(44), deployment:{...detail(44).deployment,runId:'same-run'},
+  runtimeLogGroups:{...detail(44).runtimeLogGroups,subscription:status?[healthEvent(status)]:[]}});
+for (const [dashboardStatus,detailStatus] of [['active',null],['stale','active']] as const) {
+  it(`uses the loaded detail snapshot for both alert and subscription rows when dashboard is ${dashboardStatus}`,async()=>{
+    const dashboard = {...detail(44).runtimeLogGroups,subscription:[healthEvent(dashboardStatus)]};
+    await harness(async({pending,view})=>{
+      await act(async()=>pending[0].respond(healthDetail(detailStatus)));
+      await waitFor(()=>assert(view.queryByRole('tab',{name:'Overview'})));
+      if(detailStatus===null) {
+        assert(view.getByText('Unknown'));
+        assert(view.getAllByText('5m market data requires attention').length>0);
+        assert(view.getByRole('complementary').textContent?.includes('requires attention'));
+        assert.equal(view.queryByText('Healthy'),null);
+      } else {
+        assert(view.getAllByText('Healthy').length>0);
+        assert.equal(view.queryByRole('complementary'),null);
+      }
+      assert.equal(pending.length,1,'no extra read to reconcile health');
+      fireEvent.click(view.getByRole('tab',{name:'Configuration'}));
+      fireEvent.click(view.getByRole('tab',{name:'Configuration'}));
+      await waitFor(()=>assert.equal(pending.length,2));
+      await act(async()=>pending[1].respond(healthDetail(detailStatus)));
+      assert(view.getByText('CURRENT'));
+      assert.equal(Boolean(view.queryByRole('complementary')),detailStatus===null);
+    },dashboard);
+  });
+}
 it('rejects a successful response belonging to another deployment version',async()=>{
   await harness(async({pending,view})=>{
     await act(async()=>pending[0].respond(detail(44,'WRONG',2)));

@@ -113,8 +113,12 @@ export function specSubscriptionHealth(deployment: SpecDeploymentSummary, groups
       binding, id: id ?? `${symbol}:${stream}:${timeframe}:${index}`,
       label: readString(binding.timeframe ?? binding.interval ?? binding.barTimeframe) ??
         readString(binding.stream) ?? l('Market data', '行情'),
-      status, updatedAt, ageSeconds: age.length ? Math.max(...age) : null, reason: event ? localizeSubscriptionReason(payload) : null,
-      warning: deployment.status === 'running' && ['stale', 'missing', 'unknown'].includes(status) && Boolean(event)
+      status, updatedAt, ageSeconds: age.length ? Math.max(...age) : null,
+      reason: event ? localizeSubscriptionReason(payload) : deployment.status === 'running' ? l(
+        'No subscription status is available for the current run. Refresh the runtime status to check market data.',
+        '尚无当前运行的订阅状态，请刷新运行状态以确认行情。'
+      ) : null,
+      warning: deployment.status === 'running' && ['stale', 'missing', 'unknown'].includes(status)
     };
   });
 }
