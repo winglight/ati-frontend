@@ -1150,6 +1150,14 @@ const ensureOrderResponse = (response: OrderResponsePayload | null | undefined):
   return mapOrderRecord(response.order);
 };
 
+const ensurePositionOrderAccepted = (response: OrderResponsePayload | null | undefined): OrderItem => {
+  const order = ensureOrderResponse(response);
+  if (['rejected', 'inactive', 'cancelled'].includes(order.status)) {
+    throw new OrdersApiError(order.rejectionReason || order.rawStatus || order.status);
+  }
+  return order;
+};
+
 export interface PositionOrderSelector {
   symbol: string;
   contractId?: number | null;
@@ -1181,7 +1189,7 @@ export const closePosition = async (
     { errorMessage: '平仓失败' }
   );
 
-  return ensureOrderResponse(response);
+  return ensurePositionOrderAccepted(response);
 };
 
 export const reversePosition = async (
@@ -1198,5 +1206,5 @@ export const reversePosition = async (
     { errorMessage: '反向下单失败' }
   );
 
-  return ensureOrderResponse(response);
+  return ensurePositionOrderAccepted(response);
 };
