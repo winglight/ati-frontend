@@ -124,4 +124,11 @@ try{
  await waitFor(()=>assert.equal(interruptions.length,1));
  await waitFor(()=>assert(busy.getByRole('button',{name:'Send'})));
  assert.equal(writes.length,0,'Stopping cannot submit a new turn');
+ turns=[{id:'failed-inference',requestId:'diagnostic-request',feature:'chat',state:'failed',createdAt:1700000000,input:{text:'Analyze chart'},result:null,errorCode:'COPILOT_AGENT_CONNECTION_INTERRUPTED'}];
+ await act(async()=>{stream!.enqueue(new TextEncoder().encode('id: 3\nevent: copilot\ndata: {"sequence":3,"type":"turn.failed","payload":{}}\n\n'));});
+ await waitFor(()=>assert(busy.getByText(/Agent connection dropped during inference/)));
+ assert(busy.getByText(/Request ID: diagnostic-request/));
+ await act(async()=>{setLanguage('zh');});
+ assert(busy.getByText(/Agent 在推理期间断线/));
+ assert(busy.getByText(/请求编号: diagnostic-request/));
 }finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

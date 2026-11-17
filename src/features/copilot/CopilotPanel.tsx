@@ -185,7 +185,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         </div>}
         {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
         {row.result&&<MessageTime at={row.respondedAt} previousAt={row.createdAt}/>}
-        {row.errorCode&&<p className={styles.error}>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.unavailable')})}</p>}
+        {row.errorCode&&<div role="alert" className={styles.error}>
+          <p>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.errors.COPILOT_REQUEST_FAILED')})}</p>
+          <small>{row.errorCode} · {t('copilot.requestId', {defaultValue:'Request ID'})}: {row.requestId}</small>
+        </div>}
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
     </div>
