@@ -16,6 +16,7 @@ import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
 import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
 import MessageTime from './MessageTime';
+import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{type TradePlan} from './TradePlans';
 
@@ -23,6 +24,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const {t}=useTranslation();
   const composerShortcut=useComposerShortcut();
   const token=useAppSelector(state=>state.auth.token);
+  const {scopeKey:loginScope,getToken}=useAuthenticatedScope();
   const username=useAppSelector(state=>state.auth.user?.username);
   const binding=useAppSelector(state=>state.license.snapshot);
   const baseScopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
@@ -54,12 +56,14 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const inFlight=useRef(false);
 
   useEffect(()=>{
+    const token=getToken();
     if(!active||!token)return;
     let current=true,stop:undefined|(()=>void),reading=false,readAgain=false,needsSync=true;
     const controller=new AbortController();
     setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setLoading(true);setCapabilities(null);
     setDraft(composerDrafts.get(key)||'');setCandidateId(null);setContextId(null);
     const read=async(id:string)=>{
+      const token=getToken();if(!current||!token)return;
       if(reading){readAgain=true;return;}
       reading=true;needsSync=true;
       try{
@@ -89,13 +93,13 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
             // Retry failed snapshots even when the SSE cursor already advanced.
             if(reconnected&&(needsSync||pendingRequests.has(key)))void read(resolved.id);}},
           error:code=>{if(current){setConnected(false);setConnectionError(code);}}
-        });
+        },JSON.stringify([loginScope,ownerKey]));
       }catch(error){if(current&&!controller.signal.aborted)setConnectionError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');}
       finally{if(current)setLoading(false);}
     })();
     return()=>{current=false;controller.abort();stop?.();requestRead.current=async()=>undefined;};
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
-  },[active,token,key,scopeKey,refreshVersion,authorizationRevision]);
+  },[active,getToken,key,scopeKey,ownerKey,loginScope,refreshVersion,authorizationRevision]);
 
   const submit=useCallback(async(text:string,feature='chat',sourceTurnId?:string)=>{
     if(!token||!session||inFlight.current||!text.trim()||loading||!capabilities?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
@@ -161,7 +165,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     </header>
     {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</p>}
     {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:t('copilot.unavailable')})}<button type="button" className={styles.textButton} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.retryConnection')}</button></div>}
-    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
     {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
