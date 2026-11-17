@@ -828,7 +828,6 @@ function SpecStrategyDetailModal({
   open,
   strategy,
   onClose,
-  dashboardLogGroups,
   toggleBusy,
   onToggle,
   onSave,
@@ -1250,15 +1249,13 @@ function SpecStrategyDetailModal({
   );
 
   const liveDeployment = deployment;
-  const cardDeployment = dashboardLogGroups !== undefined ? strategy?.deployment : null;
   const healthDeployment = liveDeployment && deployment && !liveDeployment.subscriptionBindings.length &&
       liveDeployment.runtimeState.subscriptionBindingCount !== 0
     ? { ...liveDeployment, subscriptionBindings: deployment.subscriptionBindings }
     : liveDeployment;
   const healthGroups = runtimeLogGroups;
   const subscriptions = healthDeployment ? specSubscriptionHealth(healthDeployment, healthGroups) : [];
-  const currentAlert = cardDeployment ? resolveSpecStrategyAlert(cardDeployment, dashboardLogGroups)
-    : healthDeployment ? resolveSpecStrategyAlert(healthDeployment, healthGroups) : null;
+  const currentAlert = healthDeployment ? resolveSpecStrategyAlert(healthDeployment, healthGroups) : null;
   const alertEvent = currentAlert?.eventId == null ? null : runtimeLogGroups.risk.find((event) => event.id === currentAlert.eventId);
   const alert = currentAlert && alertEvent ? { ...currentAlert, detail: buildEventSummary(alertEvent) } : currentAlert;
   const eventRows = useMemo(() => buildRuntimeRows(runtimeLogGroups), [runtimeLogGroups]);
