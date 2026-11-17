@@ -6,6 +6,7 @@ import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
 import {setLanguage} from '@i18n';
 import CopilotPanel from './CopilotPanel';
 import {pendingRequests,composerDrafts} from './api';
+import {clearSessionCaches} from '@services/sessionCache';
 
 const originalFetch=globalThis.fetch;
 const interruptions:string[]=[];
@@ -107,7 +108,7 @@ try{
  assert(view.getByRole('option',{name:'普通问答'}));assert(view.getByRole('option',{name:'Agent 对话'}));
  await act(async()=>{setLanguage('en');});
  fireEvent.click(view.getByRole('button',{name:'Close Copilot'}));assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
- cleanup();writes.length=0;turns=[];pendingRequests.clear();composerDrafts.clear();
+ cleanup();clearSessionCaches();writes.length=0;turns=[];pendingRequests.clear();composerDrafts.clear();
  const busy=render(<Harness/>);fireEvent.click(busy.getByRole('button',{name:'Open Copilot'}));
  const busyInput=busy.getByLabelText('Question');
  await waitFor(()=>assert(!(busyInput as HTMLTextAreaElement).disabled));
@@ -131,4 +132,4 @@ try{
  await act(async()=>{setLanguage('zh');});
  assert(busy.getByText(/Agent 在推理期间断线/));
  assert(busy.getByText(/请求编号: diagnostic-request/));
-}finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}
+}finally{cleanup();clearSessionCaches();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

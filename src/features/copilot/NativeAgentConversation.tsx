@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useChatScroll} from './useChatScroll';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
@@ -11,7 +11,7 @@ import CopilotMarkdown from './CopilotMarkdown';
 import MessageTime from './MessageTime';
 import {useComposerShortcut} from './composerShortcut';
 
-export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void}){
+export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange,sessionScope,tokenProvider}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void;sessionScope?:string|null;tokenProvider?:()=>string|null}){
  const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
  const [session,setSession]=useState<NativeSession|null>(null),[caps,setCaps]=useState<NativeCapabilities|null>(null),[rows,setRows]=useState<PushEvent[]>([]);
  const [error,setError]=useState<string|null>(null),[sending,setSending]=useState(false),[revision,setRevision]=useState(0),[connected,setConnected]=useState(false);
@@ -27,14 +27,17 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const composerShortcut=useComposerShortcut();
  const scroll=useChatScroll(rows);
  const live=useRef({key,token,authorized});live.current={key,token,authorized};
+ const fallbackToken=useCallback(()=>live.current.token,[]),getToken=tokenProvider??fallbackToken;
  const rowRef=useRef<NativeSession|null>(null),refresh=useRef<()=>Promise<void>>(async()=>undefined),lock=useRef(false),id=useId();
  const writer=nativeWriters.get(key)||crypto.randomUUID();if(!nativeWriters.has(key))nativeWriters.set(key,writer);
  void revision;const pending=nativePending.get(key),view=useMemo(()=>nativePresentation(rows),[rows]);
  const replace=(value:NativeSession)=>{rowRef.current=value;setSession(value);};
  useEffect(()=>{
+  const token=getToken();if(!token)return;
   let current=true,stop:undefined|(()=>void),reading=false,dirty=false;const controller=new AbortController();
   rowRef.current=null;setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setCaps(null);setLiveRequests([]);setReview(null);setDraft(composerDrafts.get(key)||'');
   const state=async()=>{
+   const token=getToken();if(!current||!token)return;
    if(reading){dirty=true;return;}reading=true;
    try{
     const capability=await nativeRequest<NativeCapabilities>('capabilities',token,{signal:controller.signal});if(!current)return;setCaps(capability);
@@ -56,11 +59,11 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
     stop=subscribePush(`/agent/sessions/${resolved.id}/events`,()=>live.current.token,history.items[history.items.length-1]?.sequence||0,{
      event:event=>{if(!current)return;setRows(previous=>mergeNativeEvents(previous,[event]));const method=(event.payload as unknown as NativePacket).method;if(method?.endsWith('requestApproval')||method==='item/tool/requestUserInput'||method==='mcpServer/elicitation/request'||method==='serverRequest/resolved'||method==='turn/completed')void state();},
      hint:()=>{if(current)void state();},connected:reconnected=>{if(current){setConnected(true);setConnectionError(null);if(reconnected)void state();}},error:code=>{if(current){setConnected(false);setConnectionError(code);}}
-    });
+    },JSON.stringify([sessionScope,ownerKey]));
    }catch(error){if(current&&!controller.signal.aborted)setConnectionError(error instanceof CopilotApiError?error.code:'AGENT_UNAVAILABLE');}
   })();
   return()=>{current=false;controller.abort();stop?.();refresh.current=async()=>undefined;};
- },[key,token,contextKey,authorized,reload,writer]);
+ },[key,getToken,sessionScope,ownerKey,contextKey,authorized,reload,writer]);
  const execute=async(method:string,params:Record<string,unknown>={})=>{
   const row=rowRef.current;if(!row||lock.current||!authorized||!caps?.available)return;
   const atKey=key;
