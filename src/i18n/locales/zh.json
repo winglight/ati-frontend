@@ -2270,7 +2270,24 @@
       "ordersUnavailable": "暂时无法读取订单状态，已受理执行仍保留，请勿重复提交其他计划。",
       "protection_failure": "保护数据缺失或无效，触发安全退出",
       "stop_loss": "止损",
-      "take_profit": "止盈"
+      "take_profit": "止盈",
+      "suggestedStop": "Copilot 建议止损 {{price}}",
+      "stop": "止损价格（SL）",
+      "tp1": "止盈价格（TP1）",
+      "tp2": "第二止盈价格（TP2）",
+      "priceHelp": "单位：标的报价币种/每单位。可选择 Copilot 建议价或输入自己的正数价格，实际订单仍按原生最小报价单位处理。",
+      "singleTargetHelp": "可选建议价或自行输入。未勾选分次止盈时，此价退出全部剩余持仓。",
+      "tp1SplitHelp": "首次止盈价格，达到后仅退出设定的 TP1 数量，其余持仓继续受保护。",
+      "tp2Help": "剩余持仓的最终止盈价，默认采用 Copilot 第二个目标；若无第二个建议，请自行输入。",
+      "split": "分次止盈",
+      "splitHelp": "可选，默认不勾选。总数量大于 1 时可启用；TP1 退出指定数量，TP2 退出剩余数量，剩余仓位仍保留止损。",
+      "firstQuantity": "TP1 止盈数量",
+      "firstQuantityHelp": "单位：股/合约。须大于 0 且小于总数量；剩余 {{remaining}} 在 TP2 退出。",
+      "splitReceipt": "TP1 退出 {{first}}，TP2 退出剩余数量",
+      "validation": {
+        "COPILOT_PLAN_PRICES_INVALID": "止损须位于开仓价亏损侧，止盈须为正数且位于盈利侧；未下单。",
+        "COPILOT_PLAN_SPLIT_INVALID": "分次止盈要求总数量大于 1，TP1 数量大于 0 且小于总数量，TP2 须比 TP1 更远离开仓价的盈利方向；未下单。"
+      }
     },
 
     "assistance": {

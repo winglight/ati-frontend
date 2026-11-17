@@ -2270,7 +2270,24 @@
       "ordersUnavailable": "Order status is temporarily unavailable. The accepted execution is retained; do not submit another plan.",
       "protection_failure": "Protection data missing or invalid: fail-safe exit",
       "stop_loss": "Stop loss",
-      "take_profit": "Take profit"
+      "take_profit": "Take profit",
+      "suggestedStop": "Copilot suggested SL {{price}}",
+      "stop": "Stop-loss price (SL)",
+      "tp1": "Take-profit price (TP1)",
+      "tp2": "Second take-profit price (TP2)",
+      "priceHelp": "Price per unit in the instrument’s quote currency. Choose Copilot’s suggestion or enter your own positive price; native tick rules apply.",
+      "singleTargetHelp": "Choose a suggested price or enter your own. With split take profit off, this target closes the entire remaining position.",
+      "tp1SplitHelp": "First target price. Close the configured TP1 quantity once; keep the remainder protected.",
+      "tp2Help": "Final target for the remaining quantity. Defaults to Copilot’s second suggestion when available; enter a price if no second suggestion exists.",
+      "split": "Split take profit",
+      "splitHelp": "Optional, off by default. Available when quantity is greater than 1. TP1 closes the specified quantity; TP2 closes the remainder, with SL still active.",
+      "firstQuantity": "Quantity at TP1",
+      "firstQuantityHelp": "Units/contracts to close at TP1. TP2 closes the remaining {{remaining}}. Must be positive and less than total quantity.",
+      "splitReceipt": "TP1 closes {{first}}; TP2 closes the remainder",
+      "validation": {
+        "COPILOT_PLAN_PRICES_INVALID": "SL must be on the loss side of entry; TP prices must be positive and on the profit side. No order was submitted.",
+        "COPILOT_PLAN_SPLIT_INVALID": "Split take profit requires quantity > 1, TP1 quantity between zero and total, and TP2 beyond TP1 in the profit direction. No order was submitted."
+      }
     },
 
     "assistance": {
