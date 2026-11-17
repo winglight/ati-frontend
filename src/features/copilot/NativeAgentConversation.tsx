@@ -9,7 +9,7 @@ import styles from './CopilotPanel.module.css';
 import NativeTasks from './NativeTasks';
 import CopilotMarkdown from './CopilotMarkdown';
 import MessageTime from './MessageTime';
-import {submitComposerShortcut} from './composerShortcut';
+import {useComposerShortcut} from './composerShortcut';
 
 export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void}){
  const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
@@ -24,6 +24,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const [older,setOlder]=useState<number|null>(null),[reload,setReload]=useState(0);
  useEffect(()=>{onConnectionChange?.(connected,Boolean(connectionError));return()=>onConnectionChange?.(false,false);},[connected,connectionError,onConnectionChange]);
  const sendingTurn=useRef(false);
+ const composerShortcut=useComposerShortcut();
  const scroll=useChatScroll(rows);
  const live=useRef({key,token,authorized});live.current={key,token,authorized};
  const rowRef=useRef<NativeSession|null>(null),refresh=useRef<()=>Promise<void>>(async()=>undefined),lock=useRef(false),id=useId();
@@ -98,7 +99,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   setRows(previous=>mergeNativeEvents(previous,history.items));setOlder(history.nextCursor);
  };
  const send=async()=>{
-  if(sendingTurn.current||!allowed||!draft.trim())return;
+  if(sendingTurn.current||lock.current||!allowed||activeTurn||!draft.trim())return;
   sendingTurn.current=true;
   try{
    if(!rowRef.current?.nativeSessionId&&!rowRef.current?.nativePrepared){
@@ -123,7 +124,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
    {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setSelections({});setApprovalScope('once');setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
   </div>
   <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void send();}}>
-   <label className={styles.srOnly} htmlFor={id}>{t('copilot.question')}</label><textarea id={id} aria-keyshortcuts="Meta+Enter Control+Enter" onKeyDown={submitComposerShortcut} placeholder={t('copilot.placeholder',{context:String(scope?.instrument||'ATI')})} maxLength={20000} value={draft} disabled={!allowed||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
+   <label className={styles.srOnly} htmlFor={id}>{t('copilot.question')}</label><textarea id={id} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} placeholder={t('copilot.placeholder',{context:String(scope?.instrument||'ATI')})} maxLength={20000} value={draft} disabled={!allowed||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
    <small id={id+'-help'} className={styles.srOnly}>{t('copilot.native.sendHint')}</small>
    <div className={styles.composerBar}>
     <button type="button" className={styles.textButton} onClick={event=>{event.currentTarget.focus();setModeDraft(turnMode);setSettings(true);}}>{t('copilot.native.turnSettings')}</button>

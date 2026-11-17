@@ -1,19 +1,12 @@
 import {Children,createElement,useMemo,type CSSProperties,type ReactNode} from 'react';
 import ReactMarkdown,{type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type {PluggableList} from 'unified';
+import {remarkCopilotNumbers} from './copilotDisplayNumbers';
 import styles from './CopilotPanel.module.css';
+export {roundDisplayNumbers} from './copilotDisplayNumbers';
 
 // Presentation only: never rewrite saved messages, fact values, code or URLs.
-export function roundDisplayNumbers(text:string,protectedValues:readonly string[]=[]){
-  return text.replace(/(?<![\p{L}\p{N}_./:@-])([+-]?)(\d{1,3}(?:,\d{3})+|\d+)\.(\d{3,})(?![\p{L}\p{N}_/:@-]|\.\d)/gu,(value,sign:string,whole:string,fraction:string,offset:number)=>{
-    if(protectedValues.some(item=>item.includes(value))||/(?:\bid|\border|\bexecution|\brequest|\btrace|\bversion|\bbuild|\bref|编号|订单号)\s*[:=#]?\s*$/i.test(text.slice(Math.max(0,offset-32),offset)))return value;
-    const cents=BigInt(whole.replace(/,/g,''))*100n+BigInt(fraction.slice(0,2))+(fraction[2]>='5'?1n:0n);
-    let integer=(cents/100n).toString();
-    if(whole.includes(','))integer=integer.replace(/\B(?=(\d{3})+(?!\d))/g,',');
-    return (cents===0n?'':sign)+integer+'.'+(cents%100n).toString().padStart(2,'0');
-  });
-}
-
 export function identifierFactDisplays(facts:unknown):string[]{
   if(!Array.isArray(facts))return [];
   return facts.filter(fact=>fact&&fact.operation==='value'&&typeof fact.display==='string'&&Array.isArray(fact.sources)&&fact.sources.some((source:{pointer?:unknown})=>{
@@ -35,10 +28,10 @@ function textOf(node:unknown):string{
   const value=node as {value?:unknown;children?:unknown[]};
   return typeof value.value==='string'?value.value:(value.children||[]).map(textOf).join('');
 }
-function decorate(children:ReactNode,protectedValues:readonly string[]){
+function decorate(children:ReactNode){
   return Children.map(children,child=>{
     if(typeof child!=='string')return child;
-    const text=roundDisplayNumbers(child,protectedValues),parts:ReactNode[]=[];
+    const text=child,parts:ReactNode[]=[];
     const pattern=/\b(?:BUY|SELL|LONG|SHORT|SL|TP)\b(?:\s*[:：]?\s*[$€¥]?[+-]?\d[\d,]*(?:\.\d+)?)?|买入|卖出|做多|做空|止损|止盈/gi;
     let end=0;
     for(const match of text.matchAll(pattern)){
@@ -48,26 +41,30 @@ function decorate(children:ReactNode,protectedValues:readonly string[]){
     parts.push(text.slice(end));return parts;
   });
 }
-function prose(tag:'p'|'li'|'em'|'del'|'h1'|'h2'|'h3'|'h4'|'h5'|'h6'|'th'|'td',protectedValues:readonly string[]){
+function prose(tag:'p'|'li'|'em'|'del'|'h1'|'h2'|'h3'|'h4'|'h5'|'h6'|'th'|'td'){
   return function Prose({children,style}:{children?:ReactNode;style?:CSSProperties}){
-    return createElement(tag,{style},decorate(children,protectedValues));
+    return createElement(tag,{style},decorate(children));
   };
 }
-function componentsFor(protectedValues:readonly string[]):Components{
-  const p=(tag:Parameters<typeof prose>[0])=>prose(tag,protectedValues);
+function componentsFor():Components{
+  const p=(tag:Parameters<typeof prose>[0])=>prose(tag);
   return {
   p:p('p'),li:p('li'),em:p('em'),del:p('del'),h1:p('h1'),h2:p('h2'),h3:p('h3'),h4:p('h4'),h5:p('h5'),h6:p('h6'),th:p('th'),td:p('td'),
-  strong:({children,node})=><strong data-tone={tone(textOf(node))}>{decorate(children,protectedValues)}</strong>,
+  strong:({children,node})=><strong data-tone={tone(textOf(node))}>{decorate(children)}</strong>,
   table:({children})=><div className={styles.tableScroll}><table>{children}</table></div>,
   tr:({children,node})=><tr data-tone={tone(textOf(node?.children.find(child=>child.type==='element'&&child.tagName==='td')))}>{children}</tr>,
   a:({children,href})=>href?<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>:<span>{children}</span>,
   img:({alt})=><span>{alt}</span>,
   };
 }
+const components=componentsFor();
+function safeUrl(url:string){
+  return /^(?:https?:\/\/|mailto:)/i.test(url)&&![...url].some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127)?url:'';
+}
 export default function CopilotMarkdown({children,protectedValues=[]}:{children:string;protectedValues?:readonly string[]}){
   // Callers rebuild fact arrays while composing or receiving stream events.
   // Equal contents must keep component types (and table scroll DOM) stable.
   const protectedKey=JSON.stringify(protectedValues);
-  const components=useMemo(()=>componentsFor(JSON.parse(protectedKey) as string[]),[protectedKey]);
-  return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={components} skipHtml>{children}</ReactMarkdown></div>;
+  const plugins=useMemo<PluggableList>(()=>[remarkGfm,[remarkCopilotNumbers,{protectedValues:JSON.parse(protectedKey) as string[]}]], [protectedKey]);
+  return <div className={styles.markdown}><ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml>{children}</ReactMarkdown></div>;
 }

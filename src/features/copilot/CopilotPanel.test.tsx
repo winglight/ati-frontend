@@ -26,7 +26,7 @@ globalThis.fetch=async(input,init)=>{
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
  throw new Error('Unexpected URL '+url);
 };
-function Harness(){const [open,setOpen]=useState(false);return <Provider store={store}><button onClick={()=>setOpen(true)}>Open Copilot</button><CopilotPanel open={open} onClose={()=>setOpen(false)} scope={{domain:'chart',instrument:'synthetic'}}/></Provider>;}
+function Harness(){const [open,setOpen]=useState(false);return <Provider store={store}><button onClick={()=>setOpen(true)}>Open Copilot</button><CopilotPanel open={open} onClose={()=>setOpen(false)} scope={{domain:'chart',instrument:'synthetic',referenceId:'123.456789',scale:43.387031790806745}}/></Provider>;}
 try{
  setLanguage('en');const view=render(<Harness/>);const trigger=view.getByRole('button',{name:'Open Copilot'});trigger.focus();fireEvent.click(trigger);
  await waitFor(()=>assert(!(view.getByLabelText('Question') as HTMLTextAreaElement).disabled));
@@ -41,13 +41,24 @@ try{
  fireEvent.click(view.getByRole('button',{name:'Analyze this chart'}));
  assert.equal((question as HTMLTextAreaElement).value,'Analyze the current chart using available evidence. Gimme an actionable trading plan.');
  assert.equal(writes.length,0,'The suggestion fills the composer without sending');
+ fireEvent.change(question,{target:{value:'  \n  '}});
+ fireEvent.keyDown(question,{key:'Enter',ctrlKey:true});
+ assert.equal(writes.length,0,'Whitespace never sends');
  fireEvent.change(question,{target:{value:'Synthetic question'}});
  fireEvent.keyDown(question,{key:'Enter'});fireEvent.keyDown(question,{key:'Enter',shiftKey:true});
+ fireEvent.compositionStart(question);
+ fireEvent.keyDown(question,{key:'Enter',ctrlKey:true});
+ assert.equal(writes.length,0,'A composition session blocks sending even when the keyboard event lacks IME flags');
+ fireEvent.compositionEnd(question);
+ fireEvent.keyDown(question,{key:'Enter',ctrlKey:true,keyCode:229});
+ fireEvent.keyDown(question,{key:'Enter',ctrlKey:true,isComposing:true});
+ fireEvent.keyDown(question,{key:'Enter',ctrlKey:true,altKey:true});
  fireEvent.keyDown(question,{key:'Enter',metaKey:true,isComposing:true,keyCode:229});
  fireEvent.keyDown(question,{key:'Enter',metaKey:true,repeat:true});
  assert.equal(writes.length,0,'Newlines, IME confirmation and key repeat never submit');
  fireEvent.keyDown(question,{key:'Enter',metaKey:true});
  fireEvent.keyDown(question,{key:'Enter',ctrlKey:true});
+ fireEvent.submit(question.closest('form')!);
  assert.equal(writes.length,1);const requestId=writes[0].requestId;assert.equal(typeof requestId,'string');
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(view.queryByRole('dialog'),null);assert.equal(document.activeElement,trigger);
  fireEvent.click(trigger);await waitFor(()=>assert(view.getByText(/request receipt is unconfirmed/i)));
@@ -61,7 +72,10 @@ try{
  await act(async()=>{complete!(new Response(JSON.stringify({id:'synthetic-turn'})));stream!.enqueue(new TextEncoder().encode('id: 1\nevent: copilot\ndata: {"sequence":1,"type":"turn.completed","payload":{}}\n\n'));});
  await waitFor(()=>assert(view.getByText('Synthetic answer')));assert.equal(pendingRequests.size,0);
  const times=view.getByRole('log').querySelectorAll('time');assert.equal(times.length,2);assert.equal(times[0].previousElementSibling?.textContent,'Synthetic question');assert.equal(times[1].dateTime,new Date(1700000015*1000).toISOString());
- assert(view.getByRole('table'));assert(view.getByText('123.46'));assert(view.getByText('120.13'));assert(view.getByText('EMA: 123.46'));
+ assert(view.getByRole('table'));assert(view.getByText('123.46'));assert(view.getByText('120.13'));assert(view.getByText('EMA: 123.456789'));
+ assert.equal((turns[0].result as {facts:Array<{display:string}>}).facts[0].display,'123.456789','Raw fact evidence retains its precision');
+ assert.equal(writes[0].text,'Synthetic question');
+ assert.deepEqual((writes[0].constraints as {contextReferences:unknown}).contextReferences,{domain:'chart',instrument:'synthetic',referenceId:'123.456789',scale:43.387031790806745},'Display rendering does not alter outgoing context');
  const readCount=reads.length;await act(async()=>{setLanguage('zh');setLanguage('en');});assert.equal(reads.length,readCount,'Language changes never reset or refetch conversation');
  assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'A live chat has no permanent reconnect button');
  const chatMenu=view.getByRole('button',{name:/Chats/});fireEvent.click(chatMenu);
@@ -81,4 +95,14 @@ try{
  assert(view.getByRole('option',{name:'普通问答'}));assert(view.getByRole('option',{name:'Agent 对话'}));
  await act(async()=>{setLanguage('en');});
  fireEvent.click(view.getByRole('button',{name:'Close Copilot'}));assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
+ cleanup();writes.length=0;turns=[];pendingRequests.clear();composerDrafts.clear();
+ const busy=render(<Harness/>);fireEvent.click(busy.getByRole('button',{name:'Open Copilot'}));
+ const busyInput=busy.getByLabelText('Question');
+ await waitFor(()=>assert(!(busyInput as HTMLTextAreaElement).disabled));
+ fireEvent.change(busyInput,{target:{value:'Keep this draft while a remote turn runs'}});
+ turns=[{id:'remote-running',requestId:'remote-request',feature:'chat',state:'running',createdAt:1700000000,input:{text:'Remote question'},result:null,errorCode:null}];
+ await act(async()=>{stream!.enqueue(new TextEncoder().encode('id: 2\nevent: copilot\ndata: {"sequence":2,"type":"turn.running","payload":{}}\n\n'));});
+ await waitFor(()=>assert((busyInput as HTMLTextAreaElement).disabled));
+ fireEvent.keyDown(busyInput,{key:'Enter',ctrlKey:true});fireEvent.submit(busyInput.closest('form')!);
+ assert.equal(writes.length,0,'A busy inference conversation rejects direct form submits as well as shortcuts');
 }finally{cleanup();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

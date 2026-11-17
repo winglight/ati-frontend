@@ -14,13 +14,14 @@ import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotAp
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
-import CopilotMarkdown,{identifierFactDisplays,roundDisplayNumbers} from './CopilotMarkdown';
+import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
 import MessageTime from './MessageTime';
-import {submitComposerShortcut} from './composerShortcut';
+import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{type TradePlan} from './TradePlans';
 
 export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
+  const composerShortcut=useComposerShortcut();
   const token=useAppSelector(state=>state.auth.token);
   const username=useAppSelector(state=>state.auth.user?.username);
   const binding=useAppSelector(state=>state.license.snapshot);
@@ -96,7 +97,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   },[active,token,key,scopeKey,refreshVersion,authorizationRevision]);
 
   const submit=useCallback(async(text:string,feature='chat',sourceTurnId?:string)=>{
-    if(!token||!session||inFlight.current||!text.trim())return;
+    if(!token||!session||inFlight.current||!text.trim()||loading||!capabilities?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
     const atKey=key;
     let queued=pendingRequests.get(atKey);
     if(!queued){
@@ -114,7 +115,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       if(error instanceof CopilotApiError&&error.status<500)pendingRequests.delete(atKey);
       if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
     }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
-  },[token,session,key,scopeKey,strategyUsage]);
+  },[token,session,key,scopeKey,strategyUsage,loading,capabilities,rows]);
 
   const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
   const unavailable=!capabilities?.authorized||!session||loading||sending||Boolean(activeTurn)||Boolean(pending);
@@ -172,7 +173,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={capabilities?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
         {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
-        {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {roundDisplayNumbers(String(value.display??''),identifierFactDisplays([fact]))}</li>;})}</ul></details>}
+        {row.result&&Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display??'')}</li>;})}</ul></details>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
           <p className={styles.notice}>{t('copilot.candidateHint')}</p>
@@ -188,8 +189,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {activeTurn&&<button type="button" className={buttons.secondaryButton} onClick={()=>void interrupt()}>{t('copilot.interrupt')}</button>}
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
       <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
-    <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void submit(draft);}}>
-      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" onKeyDown={submitComposerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+    <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();if(!unavailable)void submit(draft);}}>
+      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
       <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>
       <div className={styles.composerBar}>
         {modeControl}
