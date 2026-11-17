@@ -18,9 +18,10 @@ import {useCopilotAvailability} from './useCopilotAvailability';
 it('chat menu, layout changes and token renewal do not refresh deployments, metrics, EE or reopen SSE',async()=>{
   const originalFetch=globalThis.fetch,originalSocket=globalThis.WebSocket;
   class Socket extends EventTarget {
-    static OPEN=1;static CONNECTING=0;readyState=0;
-    constructor(){super();queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
+    static OPEN=1;static CONNECTING=0;static instances:Socket[]=[];readyState=0;
+    constructor(){super();Socket.instances.push(this);queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
     send(){} close(){this.readyState=3;}
+    disconnect(){this.readyState=3;const event=new Event('close');Object.assign(event,{code:1006,reason:'test disconnect',wasClean:false});this.dispatchEvent(event);}
   }
   globalThis.WebSocket=Socket as unknown as typeof WebSocket;
   const initial={auth:{token:'first',user:{username:'user',roles:['admin']}},license:{snapshot:{install_id:'install',environment_id:'env',runtime_lease:{user_id:'cloud',tenant_id:'tenant'}}}};
@@ -69,5 +70,12 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     await act(async()=>{stream!.enqueue(new TextEncoder().encode('data: {"sequence":1,"type":"turn.completed","payload":{}}\n\n'));});
     await waitFor(()=>assert.equal(lastReadCredential,'Bearer renewed','push-triggered reads use the current credential'));
     assert.deepEqual(relevant(),before);
+    await act(async()=>{Socket.instances[0].dispatchEvent(new Event('open'));});
+    assert.deepEqual(relevant(),before,'another open notification on the same socket cannot trigger the three snapshot reads');
+    await act(async()=>{Socket.instances[0].disconnect();});
+    await waitFor(()=>assert.equal(Socket.instances.length,2),{timeout:7000});
+    await waitFor(()=>assert.equal(relevant().length,before.length+3));
+    for(const path of before)assert.equal(relevant().filter(value=>value===path).length,2,'each real reconnect gets one compensation read: '+path);
+    assert.equal(signals.length,1,'the unrelated Copilot SSE remains open during websocket recovery');
   }finally{cleanup();clearSessionCaches();globalThis.fetch=originalFetch;globalThis.WebSocket=originalSocket;}
 });

@@ -4,7 +4,7 @@ import { AuthApiError, SessionSupersededError } from '../../utils/auth-session';
 
 export interface PushEvent {createdAt?:number;sequence:number;type?:string;payload:Record<string,unknown>}
 export interface PushHandlers {event:(event:PushEvent)=>void;hint?:()=>void;connected:(reconnected:boolean)=>void;error:(code:string)=>void}
-interface Listener {token:()=>string|null;cursor:number;handlers:PushHandlers;opened:boolean}
+interface Listener {token:()=>string|null;cursor:number;handlers:PushHandlers;opened:boolean;openedEpoch?:number}
 const streams = new Map<string, SharedPush>();
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -52,7 +52,10 @@ class SharedPush {
   }
 
   private opened(listener:Listener) {
-    listener.handlers.connected(listener.opened);listener.opened=true;
+    if(listener.openedEpoch===this.epoch)return;
+    const reconnected=listener.opened;
+    listener.openedEpoch=this.epoch;listener.opened=true;
+    listener.handlers.connected(reconnected);
   }
   private deliver(listener:Listener,event:PushEvent) {
     if(event.sequence<=listener.cursor)return;
