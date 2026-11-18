@@ -1,4 +1,5 @@
 import AssessmentSettings from './AssessmentSettings';
+import AnalysisContextDialog from './AnalysisContextDialog';
 import CoverageNotes from './CoverageNotes';
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import CopilotMenu from './CopilotMenu';
@@ -10,12 +11,12 @@ import NativeAgentConversation from './NativeAgentConversation';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
-import {copilotRequest,subscribeCopilot,retryPush,pendingRequests,composerDrafts,CopilotApiError,chatSelections,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
+import {copilotRequest,subscribeCopilot,retryPush,pendingRequests,composerDrafts,CopilotApiError,chatSelections,analysisContexts,withAnalysisContext,type AnalysisContext,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
 import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
-import MessageTime from './MessageTime';
+import MessageTime,{ChatTime} from './MessageTime';
 import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{type TradePlan} from './TradePlans';
@@ -29,13 +30,15 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const {scopeKey:loginScope,getToken}=useAuthenticatedScope();
   const username=useAppSelector(state=>state.auth.user?.username);
   const binding=useAppSelector(state=>state.license.snapshot);
-  const baseScopeKey=JSON.stringify(Object.fromEntries(Object.entries(scope).sort(([a],[b])=>a.localeCompare(b))));
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
-  const baseKey=ownerKey+baseScopeKey;
-  const [selection,setSelection]=useState<{key:string;scope:CopilotScope}|null>(null);
-  const activeScope=selection?.key===baseKey?selection.scope:chatSelections.get(baseKey)||scope;
-  const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(activeScope).sort(([a],[b])=>a.localeCompare(b))));
   const recentChatScope = active && loginScope ? JSON.stringify([loginScope, ownerKey]) : null;
+  // The chart seeds a first conversation when the owner has no history.
+  const pageScope=useRef(scope);pageScope.current=scope;
+  const [selection,setSelection]=useState<{key:string;scope:CopilotScope}|null>(null);
+  const selectedScope=recentChatScope ? (selection?.key===recentChatScope?selection.scope:chatSelections.get(ownerKey)) : undefined;
+  const hasSelectedScope=Boolean(selectedScope);
+  const activeScope=selectedScope??scope;
+  const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(activeScope).sort(([a],[b])=>a.localeCompare(b))));
   const [recentChats, setRecentChats] = useState<RecentChats | null>(null);
   const visibleChats = recentChats?.scope === recentChatScope ? recentChats : null;
   const chats = visibleChats?.items ?? [];
@@ -58,7 +61,12 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[capabilities,setCapabilities]=useState<Capabilities|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
   const [connectionError,setConnectionError]=useState<string|null>(null);
-  const [loading,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
+  const [loadingSession,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
+  const loading=loadingSession||Boolean(recentChatScope&&!selectedScope&&!connectionError);
+  const [savedAnalysis,setSavedAnalysis]=useState<{key:string;value:AnalysisContext}|null>(null);
+  const analysisContext=savedAnalysis?.key===key?savedAnalysis.value:analysisContexts.get(key);
+  const analysisScope=useMemo(()=>withAnalysisContext(activeScope,analysisContext),[activeScope,analysisContext]);
+  const [contextEditor,setContextEditor]=useState<string|null>(null);
   const [contextId,setContextId]=useState<string|null>(null);
   const [candidateId,setCandidateId]=useState<string|null>(null),[candidateRevision,setCandidateRevision]=useState(0);
   const [strategyUsage,setStrategyUsage]=useState<'AUTO'|'GENERAL'|'SCREENER'>('AUTO');
@@ -70,8 +78,28 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const inFlight=useRef(false);
 
   useEffect(()=>{
+    const credential=getToken();
+    if(!recentChatScope||!credential||chatSelections.has(ownerKey))return;
+    const controller=new AbortController();
+    setConnectionError(null);
+    void copilotRequest<{items:CopilotChat[]}>('sessions?limit=1&has_activity=true',credential,{signal:controller.signal})
+      .then(({items})=>{
+        if(controller.signal.aborted)return;
+        const next=chatSelections.get(ownerKey)??items[0]?.scope??pageScope.current;
+        chatSelections.set(ownerKey,next);
+        setSelection({key:recentChatScope,scope:next});
+      })
+      .catch(error=>{
+        if(!controller.signal.aborted&&!chatSelections.has(ownerKey))
+          setConnectionError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');
+      });
+    return()=>controller.abort();
+  },[recentChatScope,getToken,ownerKey,refreshVersion]);
+
+  useEffect(()=>{
     const token=getToken();
     if(!active||!token)return;
+    if(!hasSelectedScope)return;
     let current=true,stop:undefined|(()=>void),reading=false,readAgain=false,needsSync=true;
     const controller=new AbortController();
     setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setLoading(true);setCapabilities(null);
@@ -113,14 +141,16 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     })();
     return()=>{current=false;controller.abort();stop?.();requestRead.current=async()=>undefined;};
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
-  },[active,getToken,key,scopeKey,ownerKey,loginScope,refreshVersion,authorizationRevision]);
+  },[active,getToken,key,scopeKey,hasSelectedScope,ownerKey,loginScope,refreshVersion,authorizationRevision]);
 
   const submit=useCallback(async(text:string,feature='chat',sourceTurnId?:string)=>{
     if(!token||!session||inFlight.current||!text.trim()||loading||!capabilities?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
     const atKey=key;
     let queued=pendingRequests.get(atKey);
     if(!queued){
-      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,constraints:{contextReferences:JSON.parse(scopeKey),...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})}}};
+      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,
+        constraints:{contextReferences:analysisScope,...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})},
+        ...(analysisContext&&feature!=='plan.prepare'?{analysisContext}:{})}};
       pendingRequests.set(atKey,queued);
     }
     inFlight.current=true;setSending(true);setError(null);setPendingVersion(value=>value+1);
@@ -134,7 +164,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       if(error instanceof CopilotApiError&&error.status<500)pendingRequests.delete(atKey);
       if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
     }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
-  },[token,session,key,scopeKey,strategyUsage,loading,capabilities,rows]);
+  },[token,session,key,analysisScope,analysisContext,strategyUsage,loading,capabilities,rows]);
 
   const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
   const unavailable=!capabilities?.authorized||!session||loading||sending||Boolean(activeTurn)||Boolean(pending);
@@ -167,7 +197,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       if (historyRequest.current === request) historyRequest.current = null;
     }
   };
-  const chooseScope=(next:CopilotScope)=>{chatSelections.set(baseKey,next);setSelection({key:baseKey,scope:next});};
+  const chooseScope=(next:CopilotScope)=>{
+    if(!recentChatScope)return;
+    chatSelections.set(ownerKey,next);setSelection({key:recentChatScope,scope:next});
+  };
   const strategyDraft=()=>{setMode('inference');setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);};
   const modeControl=<select className={styles.modeSelect} aria-label={t('copilot.native.modes')} value={mode} onChange={event=>setMode(event.target.value as 'inference'|'agent')}><option value="inference">{t('copilot.native.inference')}</option><option value="agent">{t('copilot.native.title')}</option></select>;
   const live=mode==='agent'?nativeConnected:connected;
@@ -176,14 +209,13 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {!embedded&&!mobile&&<strong className={styles.standaloneTitle}>{t('copilot.title')}</strong>}
     <header className={styles.chatHeader}>
       <CopilotMenu label={t('copilot.chats')} onOpen={readChats}>{close=><>
-        <button type="button" role="menuitem" disabled={loading||!capabilities?.authorized} onClick={()=>{chooseScope({...scope,conversationId:crypto.randomUUID()});close();}}><WorkspaceIcon name="plus" size={15}/>{t('copilot.newChat')}</button>
-        <strong className={styles.menuHeading}>{t('copilot.recentChats')}</strong>
         {visibleChats?.status==='loading'&&<span className={styles.menuNotice}>{t('common.loading')}</span>}
         {visibleChats?.status==='error'&&<button type="button" role="menuitem" onClick={readChats}>{t('common.retry')}</button>}
         {visibleChats?.status==='ready'&&!chats.length&&<span className={styles.menuNotice}>{t('copilot.noRecentChats')}</span>}
-        {chats.map(chat=><button type="button" role="menuitem" key={chat.id} aria-current={session===chat.id?'true':undefined} title={chat.title} onClick={()=>{chooseScope(chat.scope);close();}}><span className={styles.chatTitle}>{chat.title||[chat.scope.instrument,chat.scope.timeframe].filter(Boolean).join(' · ')||t('copilot.newChat')}</span></button>)}
+        {chats.map(chat=><button type="button" role="menuitem" key={chat.id} aria-current={session===chat.id?'true':undefined} title={chat.title} onClick={()=>{chooseScope(chat.scope);close();}}><span className={styles.chatTitle}>{chat.title||[chat.scope.instrument,chat.scope.timeframe].filter(Boolean).join(' · ')||t('copilot.untitledChat')}</span><ChatTime at={chat.updatedAt}/></button>)}
       </>}</CopilotMenu>
-      <span className={styles.contextChip} title={t('copilot.context')}>{[activeScope.instrument,activeScope.timeframe].filter(Boolean).join(' · ')||String(activeScope.domain||'')}</span>
+      <button type="button" className={`${styles.menuTrigger} ${styles.newChatButton}`} aria-label={t('copilot.newChat')} title={t('copilot.newChat')} disabled={loading||!capabilities?.authorized} onClick={()=>chooseScope({...analysisScope,conversationId:crypto.randomUUID()})}><WorkspaceIcon name="plus" size={15}/></button>
+      <button type="button" className={styles.contextChip} aria-haspopup="dialog" title={t('copilot.editContext')} disabled={!selectedScope||loading} onClick={event=>{event.currentTarget.focus();setContextEditor(key);}}>{[analysisScope.instrument,analysisScope.timeframe].filter(Boolean).join(' · ')||t('copilot.editContext')}</button>
       <button type="button" className={styles.textButton} disabled={unavailable} title={t('copilot.generate')} onClick={event=>{event.currentTarget.focus();strategyDraft();}}>{t('copilot.generateStrategy')}</button>
       <button type="button" className={styles.textButton} aria-label={t('copilot.assistance.settings')} title={t('copilot.assistance.settings')} onClick={event=>{event.currentTarget.focus();setSettingsOpen(true);}}><WorkspaceIcon name="settings" size={16}/></button>
       <span role="status" className={styles.connectionDot} data-connected={live} title={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')} aria-label={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')}/>
@@ -195,7 +227,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       }
       setRefreshVersion(value=>value+1);
     }}>{t('copilot.retryConnection')}</button></div>}
-    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={analysisScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
     {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
@@ -229,7 +261,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
       <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
     <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();if(!unavailable)void submit(draft);}}>
-      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea ref={composerRef} id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(activeScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
+      <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea ref={composerRef} id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(analysisScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
       <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>
       <div className={styles.composerBar}>
         {modeControl}
@@ -237,6 +269,11 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       </div>
     </form>
     </>}
+    {selectedScope&&contextEditor===key&&<AnalysisContextDialog
+      context={{instrument:String(analysisScope.instrument??''),timeframe:String(analysisScope.timeframe??'')}}
+      onClose={()=>setContextEditor(null)} onSave={value=>{
+        analysisContexts.set(key,value);setSavedAnalysis({key,value});setContextEditor(null);
+      }}/>}
     {token&&<AssessmentSettings open={settingsOpen} onClose={()=>setSettingsOpen(false)} token={token} ownerKey={ownerKey}/>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={capabilities?.authorized===true} canAdopt={capabilities?.features.some(item=>item.id==='strategy.adopt')===true} pushRevision={candidateRevision}/>

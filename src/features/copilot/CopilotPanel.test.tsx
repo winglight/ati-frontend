@@ -5,14 +5,17 @@ import {Provider} from 'react-redux';
 import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
 import {setLanguage} from '@i18n';
 import CopilotPanel from './CopilotPanel';
-import {pendingRequests,composerDrafts} from './api';
+import {chatSelections,pendingRequests,composerDrafts,type CopilotChat,type CopilotScope} from './api';
 import {clearSessionCaches} from '@services/sessionCache';
 
 const originalFetch=globalThis.fetch;
 const interruptions:string[]=[];
 const reads:string[]=[],writes:Array<Record<string,unknown>>=[];
+const turnTargets:string[]=[];
 let complete:((response:Response)=>void)|undefined;
 let turns:Array<Record<string,unknown>>=[];
+let newTurns:Array<Record<string,unknown>>=[];
+let latest:CopilotChat|undefined;
 let stream:ReadableStreamDefaultController<Uint8Array>|undefined;
 const scopes:Array<Record<string,unknown>>=[];
 const state={auth:{token:'fixture-token',user:{username:'local-user'}},license:{snapshot:{install_id:'fixture-install',environment_id:'fixture-environment',runtime_lease:{user_id:'cloud-user',tenant_id:'tenant'}}}};
@@ -20,17 +23,26 @@ const store=configureStore({reducer:()=>state});
 globalThis.fetch=async(input,init)=>{
  const url=String(input);
  if(url.endsWith('/interrupt')){interruptions.push(url);turns=turns.map(row=>({...row,state:'cancelled'}));return new Response('{}');}
- if(url.endsWith('/turns')){writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
+ if(url.endsWith('/turns')){turnTargets.push(url);writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
  reads.push(url);
  if(url.endsWith('/sessions/resolve')){const scope=JSON.parse(String(init?.body)).scope;scopes.push(scope);return new Response(JSON.stringify({id:scope.conversationId?'new-session':'synthetic-session',cursor:0}));}
- if(url.endsWith('/sessions'))return new Response(JSON.stringify({items:[{id:'synthetic-session',scope:{domain:'chart',instrument:'synthetic'},title:'Synthetic question',cursor:1,activeTurn:null,updatedAt:1700000000}]}));
+ if(url.includes('/sessions?limit=1&has_activity=true'))return new Response(JSON.stringify({items:latest?[latest]:[]}));
+ if(url.endsWith('/sessions'))return new Response(JSON.stringify({items:[...(latest?[latest]:[]),
+   {id:'synthetic-session',scope:{domain:'chart',instrument:'synthetic'},title:'Synthetic question',cursor:1,activeTurn:null,updatedAt:new Date(2025,2,8,10,20).getTime()/1000}]}));
  if(url.includes('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
- if(url.includes('/messages'))return new Response(JSON.stringify({items:url.includes('/new-session/')?[]:turns,nextCursor:null}));
+ if(url.includes('/messages'))return new Response(JSON.stringify({items:url.includes('/new-session/')?newTurns:turns,nextCursor:null}));
  if(url.includes('/contexts/'))return new Response(JSON.stringify({contextHash:'fixture-hash',capturedAt:'2026-11-16T15:00:00Z',atomicSnapshot:false,missingInputs:[],parts:[]}));
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
  throw new Error('Unexpected URL '+url);
 };
-function Harness(){const [open,setOpen]=useState(false);return <Provider store={store}><button onClick={()=>setOpen(true)}>Open Copilot</button><CopilotPanel open={open} onClose={()=>setOpen(false)} scope={{domain:'chart',instrument:'synthetic',referenceId:'123.456789',scale:43.387031790806745}}/></Provider>;}
+function Harness({switched=false}:{switched?:boolean}){
+ const [open,setOpen]=useState(false),[changed,setChanged]=useState(switched);
+ const scope:CopilotScope=changed?{domain:'chart',instrument:'SPY',timeframe:'1h',deploymentId:12}
+   :{domain:'chart',instrument:'synthetic',referenceId:'123.456789',scale:43.387031790806745};
+ return <Provider store={store}><button onClick={()=>setOpen(true)}>Open Copilot</button>
+   <button onClick={()=>setChanged(value=>!value)}>Switch chart</button>
+   <CopilotPanel open={open} onClose={()=>setOpen(false)} scope={scope}/></Provider>;
+}
 try{
  setLanguage('en');const view=render(<Harness/>);const trigger=view.getByRole('button',{name:'Open Copilot'});trigger.focus();fireEvent.click(trigger);
  await waitFor(()=>assert(!(view.getByLabelText('Question') as HTMLTextAreaElement).disabled));
@@ -92,12 +104,15 @@ try{
  const readCount=reads.length;await act(async()=>{setLanguage('zh');setLanguage('en');});assert.equal(reads.length,readCount,'Language changes never reset or refetch conversation');
  assert.equal(view.queryByRole('button',{name:'Reconnect'}),null,'A live chat has no permanent reconnect button');
  const chatMenu=view.getByRole('button',{name:/Chats/});fireEvent.click(chatMenu);
- await waitFor(()=>assert(view.getByRole('menuitem',{name:'Synthetic question'})));
+ const earlierChat=await view.findByRole('menuitem',{name:/Synthetic question/});
+ assert.equal(earlierChat.querySelector('time')?.textContent,'03:08');
+ assert.equal(view.queryByRole('menuitem',{name:'New chat'}),null);
+ assert.equal(chatMenu.parentElement?.nextElementSibling,view.getByRole('button',{name:'New chat'}));
  fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});assert.equal(view.queryByRole('menu'),null);assert(view.getByRole('complementary'));assert.equal(document.activeElement,chatMenu);
- fireEvent.click(chatMenu);fireEvent.click(view.getByRole('menuitem',{name:'New chat'}));
+ fireEvent.click(view.getByRole('button',{name:'New chat'}));
  await waitFor(()=>assert(scopes[scopes.length-1]?.conversationId));
  await waitFor(()=>assert.equal(view.queryByText('Synthetic answer'),null));
- fireEvent.click(chatMenu);await waitFor(()=>assert(view.getByRole('menuitem',{name:'Synthetic question'})));fireEvent.click(view.getByRole('menuitem',{name:'Synthetic question'}));
+ fireEvent.click(chatMenu);fireEvent.click(await view.findByRole('menuitem',{name:/Synthetic question/}));
  await waitFor(()=>assert(view.getByText('Synthetic answer')));
  await act(async()=>{stream!.error(new Error('Synthetic stream disconnect'));});
  await waitFor(()=>assert(view.getByRole('button',{name:'Reconnect'})));
@@ -109,6 +124,52 @@ try{
  await act(async()=>{setLanguage('en');});
  fireEvent.click(view.getByRole('button',{name:'Close Copilot'}));assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
  cleanup();clearSessionCaches();writes.length=0;turns=[];pendingRequests.clear();composerDrafts.clear();
+ const sendAndRefresh=render(<Harness/>);
+ fireEvent.click(sendAndRefresh.getByRole('button',{name:'Open Copilot'}));
+ const newChat=sendAndRefresh.getByRole('button',{name:'New chat'}) as HTMLButtonElement;
+ await waitFor(()=>assert(!newChat.disabled));
+ fireEvent.click(newChat);
+ await waitFor(()=>assert(!newChat.disabled));
+ const latestScope=scopes[scopes.length-1] as CopilotChat['scope'];
+ assert(latestScope.conversationId);
+ fireEvent.click(sendAndRefresh.getByRole('button',{name:'Analyze this chart'}));
+ fireEvent.click(sendAndRefresh.getByRole('button',{name:'Send'}));
+ assert(turnTargets[turnTargets.length-1].includes('/new-session/turns'));
+ const today=new Date();today.setHours(10,5,0,0);
+ latest={id:'new-session',scope:latestScope,title:'Latest analysis',updatedAt:today.getTime()/1000,cursor:1,activeTurn:null};
+ newTurns=[{id:'latest-turn',requestId:writes[0].requestId,feature:'chat',state:'completed',createdAt:latest.updatedAt,
+   input:{text:writes[0].text},result:{answer:'Latest chart answer'},errorCode:null}];
+ await act(async()=>{complete!(new Response(JSON.stringify({id:'latest-turn'})));});
+ await sendAndRefresh.findByText('Latest chart answer');
+ const beforeChange=reads.length;
+ await act(async()=>{fireEvent.click(sendAndRefresh.getByRole('button',{name:'Switch chart'}));});
+ assert(sendAndRefresh.getByText('Latest chart answer'));
+ assert.equal(reads.length,beforeChange,'Changing the chart must neither resolve a chat nor reopen its stream');
+ cleanup();chatSelections.clear(); // A page with no remembered selection must restore the server's latest active chat.
+ const restored=render(<Harness switched/>);
+ fireEvent.click(restored.getByRole('button',{name:'Open Copilot'}));
+ await restored.findByText('Latest chart answer');
+ assert.deepEqual(scopes[scopes.length-1],latestScope);
+ fireEvent.click(restored.getByRole('button',{name:'Chats'}));
+ const todayChat=await restored.findByRole('menuitem',{name:/Latest analysis/});
+ assert.equal(todayChat.querySelector('time')?.textContent,'10:05');
+ fireEvent.keyDown(restored.getByRole('menu'),{key:'Escape'});
+
+ const beforeEdit=reads.length;
+ fireEvent.click(restored.getByRole('button',{name:'synthetic'}));
+ const symbol=restored.getByRole('combobox',{name:'Symbol'});
+ fireEvent.change(symbol,{target:{value:'qqq'}});
+ fireEvent.change(restored.getByRole('combobox',{name:'Timeframe'}),{target:{value:'15m'}});
+ fireEvent.click(restored.getByRole('button',{name:'Save'}));
+ assert(restored.getByRole('button',{name:'QQQ · 15m'}));
+ assert(restored.getByText('Latest chart answer'));
+ assert.equal(reads.length,beforeEdit,'Updating analysis context must keep the current chat and stream');
+ fireEvent.change(restored.getByLabelText('Question'),{target:{value:'Analyze the updated context'}});
+ fireEvent.click(restored.getByRole('button',{name:'Send'}));
+ assert(turnTargets[turnTargets.length-1].includes('/new-session/turns'));
+ assert.deepEqual(writes[1].analysisContext,{instrument:'QQQ',timeframe:'15m'});
+ await act(async()=>{complete!(new Response(JSON.stringify({detail:{code:'COPILOT_UNAVAILABLE'}}),{status:503}));});
+ cleanup();clearSessionCaches();writes.length=0;turns=[];newTurns=[];latest=undefined;
  const busy=render(<Harness/>);fireEvent.click(busy.getByRole('button',{name:'Open Copilot'}));
  const busyInput=busy.getByLabelText('Question');
  await waitFor(()=>assert(!(busyInput as HTMLTextAreaElement).disabled));

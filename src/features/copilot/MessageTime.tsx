@@ -7,13 +7,20 @@ const date = (value: number | null | undefined) => {
 };
 const pad = (value: number) => String(value).padStart(2, '0');
 const day = (value: Date) => `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+const clock = (value: Date) => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
 
 /** Stored server times, shown in the browser's local timezone, never render time. */
 export function messageTimeLabel(at?: number | null, previousAt?: number | null) {
   const current = date(at), previous = date(previousAt);
   if (!current) return null;
-  const clock = `${pad(current.getHours())}:${pad(current.getMinutes())}`;
-  return `--${!previous || day(previous) !== day(current) ? day(current) + ' ' : ''}${clock}--`;
+  return `--${!previous || day(previous) !== day(current) ? day(current) + ' ' : ''}${clock(current)}--`;
+}
+
+export function ChatTime({at}: {at: number}) {
+  const current = date(at);
+  if (!current) return null;
+  const label = day(current) === day(new Date()) ? clock(current) : `${pad(current.getMonth() + 1)}:${pad(current.getDate())}`;
+  return <time className={styles.chatTime} dateTime={current.toISOString()}>{label}</time>;
 }
 
 export default function MessageTime({at, previousAt}: {at?: number | null; previousAt?: number | null}) {

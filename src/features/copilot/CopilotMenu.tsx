@@ -12,6 +12,9 @@ export default function CopilotMenu({label,children,above=false,onOpen}:{label:R
   document.addEventListener('pointerdown',outside);
   return()=>document.removeEventListener('pointerdown',outside);
  },[open]);
+ useEffect(()=>{
+  if(open&&document.activeElement===trigger.current)menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+ },[open,children]);
  return <div ref={root} className={styles.menuRoot}>
   <button ref={trigger} type="button" className={styles.menuTrigger} aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
    onClick={()=>{if(!open)onOpen?.();setOpen(value=>!value);}}>{label}<span aria-hidden="true">⌄</span></button>

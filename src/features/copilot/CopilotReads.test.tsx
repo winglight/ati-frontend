@@ -34,6 +34,7 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     if(url.pathname==='/copilot/status')return json({enabled:true});
     if(url.pathname.endsWith('/resolve'))return json({id:'session',cursor:0});
     if(url.pathname==='/copilot/sessions'){
+      if(url.searchParams.has('has_activity'))return json({items:[]});
       chatSignals.push(init!.signal!);
       return new Promise(resolve=>{finishChats=()=>resolve(json({items:[]}));});
     }
@@ -67,7 +68,7 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     fireEvent.click(view.getByText('Toggle Copilot'));
     await waitFor(()=>assert(view.container.querySelector('[data-connected="true"]')));
     fireEvent.click(view.getByRole('button',{name:/Chats/}));
-    await waitFor(()=>assert(calls.includes('/copilot/sessions')));
+    await waitFor(()=>assert.equal(chatSignals.length,1));
     for(let i=0;i<3;i++)fireEvent.resize(window);
     await act(async()=>{store.dispatch({type:'renew'});await Promise.resolve();});
     fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});

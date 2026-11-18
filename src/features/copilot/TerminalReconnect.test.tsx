@@ -19,6 +19,7 @@ for(const native of [false,true])for(const count of [1,2])it(`${native?'native A
     if(!path.endsWith('/events'))reads.push(path);
     const json=(value:unknown)=>new Response(JSON.stringify(value));
     if(path.endsWith('/resolve'))return json({id:'terminal-peer',cursor:0,writerOwned:false});
+    if(path==='/copilot/sessions')return json({items:[]});
     if(path.endsWith('/capabilities'))return json({authorized:true,available:true,modes:['inference'],features:[]});
     if(path.endsWith('/messages')||path.endsWith('/history'))return json({items:[],nextCursor:null});
     if(path.endsWith('/events')){
