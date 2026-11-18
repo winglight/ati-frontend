@@ -35,12 +35,13 @@ class SharedPush {
       // transport; existing readers deduplicate the server replay themselves.
       this.stopTransport();
       this.cursor=Math.min(...[...this.listeners].map(item=>item.cursor));
-      this.floor=this.cursor;this.replay=[];this.bytes=0;this.terminal=false;
+      this.floor=this.cursor;this.replay=[];this.bytes=0;
     } else {
       for(const {event} of this.replay)this.deliver(listener,event);
       if(this.connected)this.opened(listener);
     }
-    if(!this.controller&&!this.timer&&!this.terminal)void this.connect();
+    if(this.terminal)listener.handlers.error('COPILOT_STREAM_UNAVAILABLE');
+    else if(!this.controller&&!this.timer)void this.connect();
     return ()=>{
       this.listeners.delete(listener);
       if(this.listeners.size)return;
@@ -49,6 +50,14 @@ class SharedPush {
       if(this.terminal||this.timer)this.dispose();
       else this.release=setTimeout(()=>{if(!this.listeners.size)this.dispose();},0);
     };
+  }
+
+  retryTerminal() {
+    if(!this.terminal||!this.listeners.size)return;
+    // Only an explicit user retry can reopen a terminal failure. Keep the
+    // shared identity and replay cursor so surviving peers recover together.
+    this.stopTransport();this.terminal=false;this.attempt=0;
+    void this.connect();
   }
 
   private opened(listener:Listener) {
@@ -79,7 +88,7 @@ class SharedPush {
     let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
     try {
       const credential=[...this.listeners].map(item=>item.token()).find(Boolean);
-      if(!credential){this.terminal=true;return;}
+      if(!credential){this.terminal=true;throw new Error('COPILOT_STREAM_UNAVAILABLE');}
       const response=await fetch(resolveRequestUrl(this.path),{headers:{Accept:'text/event-stream',Authorization:'Bearer '+credential,'Last-Event-ID':String(this.cursor)},credentials:'include',signal:controller.signal});
       if(!current())return;
       if(!response.ok){
@@ -114,7 +123,7 @@ class SharedPush {
       if(!current())return;
       if(error instanceof SessionSupersededError){this.dispose();return;}
       if(error instanceof AuthApiError&&error.status===401)this.terminal=true;
-      for(const item of this.listeners)item.handlers.error('COPILOT_STREAM_UNAVAILABLE');
+      for(const item of [...this.listeners])item.handlers.error('COPILOT_STREAM_UNAVAILABLE');
     } finally {
       if(reader){await reader.cancel().catch(()=>undefined);reader.releaseLock();}
       if(current()){
@@ -126,6 +135,11 @@ class SharedPush {
 }
 
 registerSessionCache(()=>{for(const stream of streams.values())stream.dispose();});
+
+/** Retry one owned shared stream after an explicit Reconnect action. */
+export function retryPush(path:string,ownerKey:string) {
+  streams.get(JSON.stringify([getCacheGeneration(),ownerKey,path]))?.retryTerminal();
+}
 
 export function subscribePush(path:string,token:()=>string|null,cursor:number,handlers:PushHandlers,ownerKey?:string) {
   // Legacy callers remain isolated by credential; owned consumers provide a

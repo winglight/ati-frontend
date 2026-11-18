@@ -10,7 +10,7 @@ import NativeAgentConversation from './NativeAgentConversation';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
-import {copilotRequest,subscribeCopilot,pendingRequests,composerDrafts,CopilotApiError,chatSelections,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
+import {copilotRequest,subscribeCopilot,retryPush,pendingRequests,composerDrafts,CopilotApiError,chatSelections,type CopilotChat,type CopilotScope,type CopilotTurn,type Capabilities} from './api';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
@@ -164,7 +164,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       <span role="status" className={styles.connectionDot} data-connected={live} title={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')} aria-label={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')}/>
     </header>
     {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</p>}
-    {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:t('copilot.unavailable')})}<button type="button" className={styles.textButton} onClick={()=>setRefreshVersion(value=>value+1)}>{t('copilot.retryConnection')}</button></div>}
+    {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:t('copilot.unavailable')})}<button type="button" className={styles.textButton} onClick={()=>{
+      if(session)retryPush(`/copilot/sessions/${encodeURIComponent(session)}/events`,JSON.stringify([loginScope,ownerKey]));
+      setRefreshVersion(value=>value+1);
+    }}>{t('copilot.retryConnection')}</button></div>}
     {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
     {capabilities&&!capabilities.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">

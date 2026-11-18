@@ -3,6 +3,7 @@ import { resolveRequestUrl } from '@services/config';
 import { registerSessionCache } from '@services/sessionCache';
 import { subscribePush, type PushEvent, type PushHandlers } from './pushStream';
 export { subscribePush, type PushEvent, type PushHandlers };
+export { retryPush } from './pushStream';
 
 export type CopilotScope = Record<string,string|number|null>;
 export interface CopilotChat {id:string;scope:CopilotScope;title:string;updatedAt:number;cursor:number;activeTurn:string|null}
