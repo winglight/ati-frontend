@@ -457,11 +457,11 @@ class ManagedWebSocket {
     if (!this.subscribers.size) {
       this.teardown();
     } else if (removed) {
-      // Removing an offscreen quote listener must release its native symbol
-      // without disturbing another view of that symbol on this shared socket.
+      // Release unused domain topics and offscreen quote symbols while
+      // preserving topics the other views still need.
       const unused = [...removed.topicWires].filter(([topic]) =>
-        topic.startsWith('market.price.latest-') &&
-        ![...this.subscribers.values()].some(subscriber => subscriber.topics.has(topic))
+        (!topic.startsWith('market.') || topic.startsWith('market.price.latest-')) &&
+        !this.hasTopicOwner(topic)
       ).map(([, wireTopic]) => wireTopic);
       if (unused.length) {
         this.send({ action: 'unsubscribe', topics: unused });
@@ -469,17 +469,37 @@ class ManagedWebSocket {
     }
   }
 
+  private hasTopicOwner(topic: string, exceptId?: number): boolean {
+    for (const subscriber of this.subscribers.values()) {
+      if (subscriber.id !== exceptId && subscriber.topics.has(topic)) return true;
+    }
+    return false;
+  }
+
   private send(message: unknown, subscriberId?: number): boolean {
+    if (subscriberId != null && !this.subscribers.has(subscriberId)) return false;
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       this.log('send attempted while socket not open');
       return false;
     }
     try {
-      if (typeof message === 'string') {
-        this.socket.send(message);
-      } else {
-        this.socket.send(JSON.stringify(message));
+      const payload = this.coerceRecord(message);
+      let wireMessage = message;
+      if (subscriberId != null && this.normalizeString(payload?.action) === 'unsubscribe' &&
+          Array.isArray(payload?.topics) && payload.topics.length) {
+        const topics = payload.topics.filter((rawTopic) => {
+          if (typeof rawTopic !== 'string') return true;
+          const topic = this.normalizeTopic(rawTopic);
+          // Native market subscriptions have their own symbol and timeframe selectors.
+          return !topic || topic.startsWith('market.') || !this.hasTopicOwner(topic, subscriberId);
+        });
+        if (!topics.length) {
+          this.applySubscriptionIntent(message, subscriberId);
+          return true;
+        }
+        if (topics.length !== payload.topics.length) wireMessage = { ...payload, topics };
       }
+      this.socket.send(typeof wireMessage === 'string' ? wireMessage : JSON.stringify(wireMessage));
       this.applySubscriptionIntent(message, subscriberId);
       return true;
     } catch (error) {
