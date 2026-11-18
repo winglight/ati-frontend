@@ -61,7 +61,7 @@ it('lists only active strategies and displays their already pinned versions as s
     fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
     const pinned = await view.findByRole('checkbox', { name: 'Momentum · v0' }) as HTMLInputElement;
     assert.equal(pinned.checked, true);
-    assert.equal(pinned.disabled, true);
+    assert.equal(pinned.disabled, false);
     assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, false);
     fireEvent.click(view.getByRole('checkbox', { name: 'Pullback · v2' }));
     assert.equal((view.getByRole('checkbox', { name: 'Pullback · v2' }) as HTMLInputElement).checked, true);
@@ -71,6 +71,38 @@ it('lists only active strategies and displays their already pinned versions as s
   }, async (path, init) => new Response(JSON.stringify({
     items: path === '/specs/packages' ? packages : [active, { ...binding(2), enabled: Boolean(init?.body) }]
   })));
+});
+
+it('pauses the pinned strategy only after saving an unchecked selection', async () => {
+  const active = { ...binding(1), versionId: 10, versionLabel: 'v0', revision: 4 };
+  await fixture(async (calls, view) => {
+    const configure = view.getByRole('button', { name: 'Set automatic trading' });
+    fireEvent.click(configure);
+    const pinned = await view.findByRole('checkbox', { name: 'Momentum · v0' }) as HTMLInputElement;
+    fireEvent.click(view.getByRole('button', { name: 'Clear' }));
+    assert.equal(pinned.checked, false);
+    assert.equal(postCalls(calls).length, 0);
+    fireEvent.click(view.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(configure);
+    const reopened = await view.findByRole('checkbox', { name: 'Momentum · v0' }) as HTMLInputElement;
+    assert.equal(reopened.checked, true);
+    fireEvent.click(reopened);
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
+    await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
+    assert.deepEqual(postCalls(calls), [
+      { path: '/spec/screener-bindings/binding-1', body: { enabled: false, expectedRevision: 4 } }
+    ]);
+    assert.equal(view.queryByText('Momentum · v0'), null);
+    view.getByText('Automatic trading settings saved.');
+  }, async (path, init) => {
+    if (path === '/specs/packages') return Response.json({ items: packages });
+    if (path === '/spec/screener-bindings/binding-1') {
+      assert.equal(init?.method, 'PATCH');
+      return Response.json({ items: [{ ...active, enabled: false, revision: 5 }] });
+    }
+    return Response.json({ items: [active] });
+  });
 });
 
 it('renders English and switches the card and portal between English and Chinese', async () => {
@@ -147,7 +179,7 @@ it('saves the pinned version once under repeated clicks and displays the enabled
     assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).disabled, true);
     await act(async () => { resolvePost?.(new Response(JSON.stringify({ items: [binding(1)] }))); });
     await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
-    view.getByText('Automatic trading enabled.');
+    view.getByText('Automatic trading settings saved.');
     view.getByText('Momentum · v1');
     await open(view);
     assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, true);
@@ -267,7 +299,7 @@ it('keeps the dialog open when an older execution service only saved a disabled 
     fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     await view.findByText(/Automatic trading could not be enabled/);
     assert.ok(view.getByRole('dialog'));
-    assert.equal(view.queryByText('Automatic trading enabled.'), null);
+    assert.equal(view.queryByText('Automatic trading settings saved.'), null);
   }, async (path, init) => new Response(JSON.stringify({ items: path === '/specs/packages' ? packages :
     init?.body ? [{ ...binding(1), enabled: false }] : [] })));
 });

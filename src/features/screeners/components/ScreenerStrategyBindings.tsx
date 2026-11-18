@@ -35,6 +35,7 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
   const [items, setItems] = useState<Binding[]>([]);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
+  const [uncheckedBindings, setUncheckedBindings] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [listLoading, setListLoading] = useState(true);
   const [packagesLoading, setPackagesLoading] = useState(false);
@@ -50,12 +51,15 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
   const pinnedVersions = new Set(enabled.map(item => item.versionId));
   const editablePackages = packages.filter(pkg => pkg.latestVersionId && !pinnedVersions.has(pkg.latestVersionId));
   const pending = selected.filter(id => editablePackages.some(pkg => pkg.id === id));
+  const removals = enabled.filter(item => uncheckedBindings.includes(item.bindingId));
+  const changed = pending.length > 0 || removals.length > 0;
 
   useEffect(() => {
     const controller = new AbortController();
     setItems([]);
     setEditing(false);
     setSelected([]);
+    setUncheckedBindings([]);
     setSaved(false);
     setBusy(false);
     setListLoading(true);
@@ -92,19 +96,38 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
     if (busyRef.current) return;
     setEditing(false);
     setSelected([]);
+    setUncheckedBindings([]);
     setEditorError(null);
   };
 
   const openEditor = () => {
     setSelected([]);
+    setUncheckedBindings([]);
     setEditorError(null);
     setSaved(false);
     setBusy(false);
     setEditing(true);
   };
 
+  function togglePinned(item: Binding, checked: boolean) {
+    setUncheckedBindings(current => checked ? current.filter(id => id !== item.bindingId) : [...current, item.bindingId]);
+    if (!checked && packages.some(pkg => pkg.id === item.packageId && pkg.latestVersionId === item.versionId)) {
+      setSelected(current => current.filter(id => id !== item.packageId));
+    }
+  }
+
+  async function pauseBinding(item: Binding, signal: AbortSignal) {
+    const response = await request(tokenRef.current, `/${encodeURIComponent(item.bindingId)}`, signal,
+      { enabled: false, expectedRevision: item.revision }, 'PATCH');
+    if (signal.aborted) return;
+    setItems(response);
+    if (!response.some(binding => binding.bindingId === item.bindingId && !binding.enabled)) {
+      throw new Error('requestFailed');
+    }
+  }
+
   async function save() {
-    if (busyRef.current || packagesLoading || !pending.length) return;
+    if (busyRef.current || packagesLoading || !changed) return;
     const versions = pending.map(id => editablePackages.find(pkg => pkg.id === id));
     if (versions.some(pkg => !pkg?.latestVersionId)) {
       setEditorError('versionUnavailable');
@@ -117,6 +140,11 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
     const controller = new AbortController();
     saveController.current = controller;
     try {
+      for (const item of removals) {
+        await pauseBinding(item, controller.signal);
+        if (controller.signal.aborted) return;
+        setUncheckedBindings(current => current.filter(id => id !== item.bindingId));
+      }
       for (const pkg of versions) {
         if (!pkg?.latestVersionId) continue;
         const response = await request(tokenRef.current, '', controller.signal, {
@@ -150,9 +178,8 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
     const controller = new AbortController();
     saveController.current = controller;
     try {
-      const response = await request(token, `/${encodeURIComponent(item.bindingId)}`, controller.signal,
-        { enabled: false, expectedRevision: item.revision }, 'PATCH');
-      if (!controller.signal.aborted) { setItems(response); setListError(false); }
+      await pauseBinding(item, controller.signal);
+      if (!controller.signal.aborted) setListError(false);
     } catch {
       if (!controller.signal.aborted) setListError(true);
     } finally {
@@ -179,18 +206,19 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
     <Modal open={editing} onClose={closeEditor} title={t('configure')} size="lg"
       footer={<div className={styles.bindingActions}>
         <button type="button" className={styles.secondaryButton} disabled={busy} onClick={closeEditor}>{t('cancel')}</button>
-        <button type="button" className={styles.primaryButton} disabled={busy || packagesLoading || !pending.length} onClick={() => void save()}>
+        <button type="button" className={styles.primaryButton} disabled={busy || packagesLoading || !changed} onClick={() => void save()}>
           {t(busy ? 'saving' : 'save')}
         </button>
       </div>}>
       <div className={styles.bindingToolbar}>
-        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || !editablePackages.length} onClick={() => setSelected(editablePackages.map(pkg => pkg.id))}>{t('selectAll')}</button>
-        <button type="button" className={styles.secondaryButton} disabled={busy || !pending.length} onClick={() => setSelected([])}>{t('clear')}</button>
-        <span>{t('selected', { count: pending.length + enabled.length })}</span>
+        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || (!editablePackages.length && !removals.length)} onClick={() => { setSelected(editablePackages.map(pkg => pkg.id)); setUncheckedBindings([]); }}>{t('selectAll')}</button>
+        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || pending.length + enabled.length === removals.length} onClick={() => { setSelected([]); setUncheckedBindings(enabled.map(item => item.bindingId)); }}>{t('clear')}</button>
+        <span>{t('selected', { count: pending.length + enabled.length - removals.length })}</span>
       </div>
       {packagesLoading ? <p role="status">{t('loading')}</p> : <div className={styles.bindingOptions}>
         {enabled.map(item => <label key={item.bindingId} className={styles.bindingOption}>
-          <input type="checkbox" disabled checked />
+          <input type="checkbox" disabled={busy} checked={!uncheckedBindings.includes(item.bindingId)}
+            onChange={event => togglePinned(item, event.target.checked)} />
           <span>{item.strategyName} · {item.versionLabel}</span>
         </label>)}
         {editablePackages.map(pkg => <label key={pkg.id} className={styles.bindingOption}>

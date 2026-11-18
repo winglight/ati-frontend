@@ -9,7 +9,7 @@
   "cancel": "Cancel",
   "save": "Save automatic trading",
   "saving": "Saving…",
-  "saved": "Automatic trading enabled.",
+  "saved": "Automatic trading settings saved.",
   "loading": "Loading…",
   "noPackages": "No Screener strategy versions are available.",
   "requestFailed": "Could not save or load automatic trading settings. Please try again.",

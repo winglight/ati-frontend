@@ -9,7 +9,7 @@
   "cancel": "取消",
   "save": "保存自动交易",
   "saving": "正在保存…",
-  "saved": "自动交易已启用。",
+  "saved": "自动交易设置已保存。",
   "loading": "正在加载…",
   "noPackages": "暂无可用策略版本。",
   "requestFailed": "无法保存或读取自动交易设置，请重试。",
