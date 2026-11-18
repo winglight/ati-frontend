@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict';
 import {it} from 'node:test';
 import {clearSessionCaches} from '@services/sessionCache';
-import {subscribePush,type PushEvent} from './pushStream';
+import {subscribePush,retryPush,type PushEvent} from './pushStream';
 
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
+
+it('reports a retained terminal failure to a new observer without automatic retry',async()=>{
+  const original=globalThis.fetch;let calls=0;const errors:string[][]=[[],[]];
+  globalThis.fetch=async()=>{calls++;return new Response('{}',{status:403});};
+  const attach=(index:number)=>subscribePush('/copilot/sessions/retained-denied/events',()=> 'token',0,{
+    event:()=>{},connected:()=>assert.fail('denied stream cannot connect'),error:code=>errors[index].push(code)
+  },'owner');
+  try{
+    attach(0);await flush();attach(1);await flush();
+    assert.deepEqual(errors,[['COPILOT_STREAM_UNAVAILABLE'],['COPILOT_STREAM_UNAVAILABLE']]);
+    assert.equal(calls,1,'a new observer must not automatically retry authorization failures');
+  }finally{clearSessionCaches();await flush();globalThis.fetch=original;}
+});
+
+for(const status of [401,403,404,410])it(`explicit retry recovers retained peers after ${status} without losing cursor or owner isolation`,async()=>{
+  const original=globalThis.fetch;let credential='expired';
+  const requests:RequestInit[]=[],events:number[][]=[[],[]],opens:boolean[][]=[[],[]];
+  let stream:ReadableStreamDefaultController<Uint8Array>|undefined;
+  globalThis.fetch=async(_url,init)=>{
+    requests.push(init!);
+    return requests.length===1?new Response('{}',{status}):new Response(new ReadableStream({start(value){stream=value;}}));
+  };
+  const path='/copilot/sessions/recover/events';
+  const attach=(index:number)=>subscribePush(path,()=>credential,index===0?17:10,{
+    event:event=>events[index].push(event.sequence),connected:value=>opens[index].push(value),error:()=>{}
+  },'owner');
+  try{
+    attach(0);await flush();attach(1);await flush();assert.equal(requests.length,1);
+    credential='renewed';assert.equal(retryPush(path,'other-owner'),false);await flush();assert.equal(requests.length,1);
+    assert.equal(retryPush(path,'owner'),true);assert.equal(retryPush(path,'owner'),false);await flush();
+    assert.equal(requests.length,2,'one explicit retry restores the one shared transport');
+    assert.equal((requests[1].headers as Record<string,string>).Authorization,'Bearer renewed');
+    assert.equal((requests[1].headers as Record<string,string>)['Last-Event-ID'],'10');
+    assert.deepEqual(opens,[[false],[false]]);
+    stream!.enqueue(new TextEncoder().encode('data: {"sequence":11,"payload":{}}\n\ndata: {"sequence":18,"payload":{}}\n\n'));await flush();
+    assert.deepEqual(events,[[18],[11,18]]);
+    clearSessionCaches();retryPush(path,'owner');await flush();
+    assert.equal(requests.length,2,'retry after logout cannot resurrect an old stream');
+  }finally{clearSessionCaches();await flush();globalThis.fetch=original;}
+});
 
 it('does not deliver connected twice when a callback registers a peer observer',async()=>{
   const original=globalThis.fetch;let calls=0,peerOpened=0;

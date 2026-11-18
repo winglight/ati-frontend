@@ -2,7 +2,7 @@ import {useCallback,useEffect,useId,useMemo,useRef,useState,type ReactNode} from
 import {useChatScroll} from './useChatScroll';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
-import {CopilotApiError,composerDrafts,subscribePush,type PushEvent,type CopilotScope} from './api';
+import {CopilotApiError,composerDrafts,subscribePush,retryPush,type PushEvent,type CopilotScope} from './api';
 import {nativeRequest,nativeWriters,nativePending,nativeModes,mergeNativeEvents,nativePresentation,type NativeSession,type NativeCapabilities,type NativeReceipt,type NativePacket} from './nativeAgent';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
@@ -115,7 +115,12 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const tools=view.tools.filter(packet=>['item/started','item/completed','item/commandExecution/outputDelta','item/fileChange/outputDelta','item/mcpToolCall/progress'].includes(packet.method));
  return <section className={`${styles.panel} ${styles.nativePanel}`} aria-label={t('copilot.native.title')}>
   {caps&&!caps.available&&<p role="status" className={styles.error}>{t(`copilot.errors.${caps.reasonCode}`,{defaultValue:caps.reasonCode||t('copilot.native.unavailable')})}</p>}
-  {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:connectionError})}<button type="button" className={styles.textButton} onClick={()=>setReload(value=>value+1)}>{t('copilot.retryConnection')}</button></div>}
+  {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:connectionError})}<button type="button" className={styles.textButton} onClick={()=>{
+   if(session&&retryPush(`/agent/sessions/${session.id}/events`,JSON.stringify([sessionScope,ownerKey]))){
+    setConnected(false);setConnectionError(null);return;
+   }
+   setReload(value=>value+1);
+  }}>{t('copilot.retryConnection')}</button></div>}
   {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:error})}</p>}
   {session&&!session.writerOwned&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} disabled={!authorized||!caps?.available||sending||Boolean(pending)} onClick={()=>void execute('writer.takeover',{nextEpoch:session.writerEpoch+1})}>{t('copilot.native.takeover')}</button></div>}
   {pending&&<div className={styles.actions}><p className={styles.notice}>{t('copilot.pending')}</p><button type="button" className={buttons.secondaryButton} disabled={sending||!authorized||!caps?.available} onClick={()=>void execute(pending.body.method,pending.body.params)}>{t('copilot.retrySame')}</button></div>}
