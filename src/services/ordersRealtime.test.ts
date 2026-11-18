@@ -373,6 +373,7 @@ const setupFakeTimers = () => {
         id: '4278',
         symbol: 'M2K',
         status: 'Inactive',
+        rejection_reason: 'Broker marked order invalid',
         quantity: 1,
         filled_quantity: 1,
         order_type: 'market'
@@ -410,6 +411,7 @@ const setupFakeTimers = () => {
         id: 'late-fill-1',
         symbol: 'MNQ',
         status: 'Inactive',
+        rejection_reason: 'Broker marked order invalid',
         quantity: 1,
         filled_quantity: 0,
         order_type: 'market'
@@ -476,6 +478,7 @@ const setupFakeTimers = () => {
         id: 'inactive-1',
         symbol: 'MES',
         status: 'Inactive',
+        rejection_reason: 'Broker marked order invalid',
         quantity: 1,
         filled_quantity: 0,
         order_type: 'market'
@@ -495,6 +498,37 @@ const setupFakeTimers = () => {
       ),
       'Inactive notification should still emit after the grace window when no fill arrives'
     );
+  } finally {
+    timers.restore();
+  }
+}
+
+// Test: provisional Inactive never sends an alert, even when the fill arrives after the grace window
+for (const details of [
+  {},
+  { rejection_reason: 'Auto-inactive: zombie order (missing from open orders)' },
+  { rejection_reason: 'No longer found in open orders', event: { source: 'auto_sync' } }
+]) {
+  const { actions, dispatch } = createDispatch();
+  const timers = setupFakeTimers();
+  const client = new OrdersRealtimeClient({ dispatch, tokenProvider: () => 'token' });
+  const receiver = client as unknown as { handleEvent: (envelope: Record<string, unknown>) => void };
+  try {
+    const order = { id: '1847', symbol: 'QQQ', quantity: 1, order_type: 'limit' };
+    receiver.handleEvent({
+      event: 'orders.status',
+      payload: { ...order, status: 'Inactive', filled_quantity: 0, ...details },
+      timestamp: '2026-11-18T09:01:01.000Z'
+    });
+    for (const callback of Array.from(timers.timers.values())) callback();
+    receiver.handleEvent({
+      event: 'orders.status',
+      payload: { ...order, status: 'Filled', filled_quantity: 1 },
+      timestamp: '2026-11-18T09:02:06.000Z'
+    });
+    const notifications = actions.filter(action => action.type === 'notifications/pushNotification');
+    assert(notifications.length === 1 && notifications[0].payload?.event === 'order_filled',
+      'The recovered fill should be the only notification after provisional Inactive');
   } finally {
     timers.restore();
   }

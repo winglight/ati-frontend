@@ -284,6 +284,16 @@ export class OrdersRealtimeClient {
     if (!FAILURE_NOTIFICATION_STATUSES.has(statusKey)) {
       return false;
     }
+    if (statusKey === 'inactive') {
+      const reason = payload.rejection_reason?.trim().toLowerCase();
+      const source = payload.event && typeof payload.event === 'object' && 'source' in payload.event
+        ? String(payload.event.source)
+        : '';
+      // Inactive can be a provisional broker state or a local reconciliation marker.
+      if (!reason || reason.includes('auto-inactive: zombie order') || source.startsWith('auto_')) {
+        return true;
+      }
+    }
     const identifier = resolveOrderIdentifier(payload);
     const tracked = this.findTrackedOrder(identifier);
     if (tracked?.status === 'filled') {
