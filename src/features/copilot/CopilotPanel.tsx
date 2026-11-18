@@ -165,7 +165,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     </header>
     {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</p>}
     {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:t('copilot.unavailable')})}<button type="button" className={styles.textButton} onClick={()=>{
-      if(session)retryPush(`/copilot/sessions/${encodeURIComponent(session)}/events`,JSON.stringify([loginScope,ownerKey]));
+      if(session&&retryPush(`/copilot/sessions/${encodeURIComponent(session)}/events`,JSON.stringify([loginScope,ownerKey]))){
+        setConnected(false);setConnectionError(null);return;
+      }
       setRefreshVersion(value=>value+1);
     }}>{t('copilot.retryConnection')}</button></div>}
     {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={activeScope} authorized={capabilities?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>

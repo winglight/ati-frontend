@@ -32,8 +32,8 @@ for(const status of [401,403,404,410])it(`explicit retry recovers retained peers
   },'owner');
   try{
     attach(0);await flush();attach(1);await flush();assert.equal(requests.length,1);
-    credential='renewed';retryPush(path,'other-owner');await flush();assert.equal(requests.length,1);
-    retryPush(path,'owner');retryPush(path,'owner');await flush();
+    credential='renewed';assert.equal(retryPush(path,'other-owner'),false);await flush();assert.equal(requests.length,1);
+    assert.equal(retryPush(path,'owner'),true);assert.equal(retryPush(path,'owner'),false);await flush();
     assert.equal(requests.length,2,'one explicit retry restores the one shared transport');
     assert.equal((requests[1].headers as Record<string,string>).Authorization,'Bearer renewed');
     assert.equal((requests[1].headers as Record<string,string>)['Last-Event-ID'],'10');

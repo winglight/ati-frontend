@@ -116,7 +116,9 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  return <section className={`${styles.panel} ${styles.nativePanel}`} aria-label={t('copilot.native.title')}>
   {caps&&!caps.available&&<p role="status" className={styles.error}>{t(`copilot.errors.${caps.reasonCode}`,{defaultValue:caps.reasonCode||t('copilot.native.unavailable')})}</p>}
   {connectionError&&<div role="alert" className={styles.error}>{t(`copilot.errors.${connectionError}`,{defaultValue:connectionError})}<button type="button" className={styles.textButton} onClick={()=>{
-   if(session)retryPush(`/agent/sessions/${session.id}/events`,JSON.stringify([sessionScope,ownerKey]));
+   if(session&&retryPush(`/agent/sessions/${session.id}/events`,JSON.stringify([sessionScope,ownerKey]))){
+    setConnected(false);setConnectionError(null);return;
+   }
    setReload(value=>value+1);
   }}>{t('copilot.retryConnection')}</button></div>}
   {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:error})}</p>}

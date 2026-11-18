@@ -53,11 +53,12 @@ class SharedPush {
   }
 
   retryTerminal() {
-    if(!this.terminal||!this.listeners.size)return;
+    if(!this.terminal||!this.listeners.size)return false;
     // Only an explicit user retry can reopen a terminal failure. Keep the
     // shared identity and replay cursor so surviving peers recover together.
     this.stopTransport();this.terminal=false;this.attempt=0;
     void this.connect();
+    return true;
   }
 
   private opened(listener:Listener) {
@@ -138,7 +139,7 @@ registerSessionCache(()=>{for(const stream of streams.values())stream.dispose();
 
 /** Retry one owned shared stream after an explicit Reconnect action. */
 export function retryPush(path:string,ownerKey:string) {
-  streams.get(JSON.stringify([getCacheGeneration(),ownerKey,path]))?.retryTerminal();
+  return streams.get(JSON.stringify([getCacheGeneration(),ownerKey,path]))?.retryTerminal()??false;
 }
 
 export function subscribePush(path:string,token:()=>string|null,cursor:number,handlers:PushHandlers,ownerKey?:string) {
