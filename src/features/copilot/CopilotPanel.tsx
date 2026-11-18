@@ -20,6 +20,8 @@ import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{type TradePlan} from './TradePlans';
 
+type RecentChats = { scope: string; items: CopilotChat[]; status: 'loading' | 'ready' | 'error' };
+
 export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
   const {t}=useTranslation();
   const composerShortcut=useComposerShortcut();
@@ -33,11 +35,23 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const [selection,setSelection]=useState<{key:string;scope:CopilotScope}|null>(null);
   const activeScope=selection?.key===baseKey?selection.scope:chatSelections.get(baseKey)||scope;
   const scopeKey=JSON.stringify(Object.fromEntries(Object.entries(activeScope).sort(([a],[b])=>a.localeCompare(b))));
-  const [chats,setChats]=useState<CopilotChat[]>([]),[chatsLoading,setChatsLoading]=useState(false),[chatsError,setChatsError]=useState(false);
+  const recentChatScope = active && loginScope ? JSON.stringify([loginScope, ownerKey]) : null;
+  const [recentChats, setRecentChats] = useState<RecentChats | null>(null);
+  const visibleChats = recentChats?.scope === recentChatScope ? recentChats : null;
+  const chats = visibleChats?.items ?? [];
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [nativeConnected,setNativeConnected]=useState(false),[nativeConnectionFailed,setNativeConnectionFailed]=useState(false);
-  const historyRequest=useRef<AbortController>();
-  useEffect(()=>{setChats([]);setChatsError(false);return()=>historyRequest.current?.abort();},[ownerKey]);
+  const historyRequest = useRef<{ scope: string; controller: AbortController } | null>(null);
+  useEffect(() => {
+    setRecentChats(null);
+    return () => {
+      const request = historyRequest.current;
+      if (request && request.scope === recentChatScope) {
+        historyRequest.current = null;
+        request.controller.abort();
+      }
+    };
+  }, [recentChatScope]);
   const authorizationRevision=JSON.stringify([binding?.license_state,binding?.runtime_lease?.expires_at,binding?.runtime_lease?.license_status,binding?.runtime_lease?.binding_generation,binding?.runtime_lease?.product_grant?.signature]);
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
   const [mode,setMode]=useState<'inference'|'agent'>('inference');
@@ -137,10 +151,21 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   };
   const scroll=useChatScroll(rows);
   const nativeConnectionChanged=useCallback((value:boolean,failed:boolean)=>{setNativeConnected(value);setNativeConnectionFailed(failed);},[]);
-  const readChats=()=>{
-    if(!token)return;historyRequest.current?.abort();const controller=new AbortController();historyRequest.current=controller;
-    setChatsLoading(true);setChatsError(false);
-    void copilotRequest<{items:CopilotChat[]}>('sessions',token,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setChats(value.items);}).catch(()=>{if(!controller.signal.aborted)setChatsError(true);}).finally(()=>{if(!controller.signal.aborted)setChatsLoading(false);});
+  const readChats = async () => {
+    const credential = getToken();
+    if (!credential || !recentChatScope || historyRequest.current?.scope === recentChatScope) return;
+    historyRequest.current?.controller.abort();
+    const request = { scope: recentChatScope, controller: new AbortController() };
+    historyRequest.current = request;
+    setRecentChats({ scope: request.scope, items: chats, status: 'loading' });
+    try {
+      const { items } = await copilotRequest<{ items: CopilotChat[] }>('sessions', credential, { signal: request.controller.signal });
+      if (historyRequest.current === request) setRecentChats({ scope: request.scope, items, status: 'ready' });
+    } catch {
+      if (historyRequest.current === request) setRecentChats({ scope: request.scope, items: chats, status: 'error' });
+    } finally {
+      if (historyRequest.current === request) historyRequest.current = null;
+    }
   };
   const chooseScope=(next:CopilotScope)=>{chatSelections.set(baseKey,next);setSelection({key:baseKey,scope:next});};
   const strategyDraft=()=>{setMode('inference');setGoal(draft||t('copilot.defaultGoal'));setGenerationOpen(true);};
@@ -153,9 +178,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       <CopilotMenu label={t('copilot.chats')} onOpen={readChats}>{close=><>
         <button type="button" role="menuitem" disabled={loading||!capabilities?.authorized} onClick={()=>{chooseScope({...scope,conversationId:crypto.randomUUID()});close();}}><WorkspaceIcon name="plus" size={15}/>{t('copilot.newChat')}</button>
         <strong className={styles.menuHeading}>{t('copilot.recentChats')}</strong>
-        {chatsLoading&&<span className={styles.menuNotice}>{t('common.loading')}</span>}
-        {chatsError&&<button type="button" role="menuitem" onClick={readChats}>{t('common.retry')}</button>}
-        {!chatsLoading&&!chatsError&&!chats.length&&<span className={styles.menuNotice}>{t('copilot.noRecentChats')}</span>}
+        {visibleChats?.status==='loading'&&<span className={styles.menuNotice}>{t('common.loading')}</span>}
+        {visibleChats?.status==='error'&&<button type="button" role="menuitem" onClick={readChats}>{t('common.retry')}</button>}
+        {visibleChats?.status==='ready'&&!chats.length&&<span className={styles.menuNotice}>{t('copilot.noRecentChats')}</span>}
         {chats.map(chat=><button type="button" role="menuitem" key={chat.id} aria-current={session===chat.id?'true':undefined} title={chat.title} onClick={()=>{chooseScope(chat.scope);close();}}><span className={styles.chatTitle}>{chat.title||[chat.scope.instrument,chat.scope.timeframe].filter(Boolean).join(' · ')||t('copilot.newChat')}</span></button>)}
       </>}</CopilotMenu>
       <span className={styles.contextChip} title={t('copilot.context')}>{[activeScope.instrument,activeScope.timeframe].filter(Boolean).join(' · ')||String(activeScope.domain||'')}</span>

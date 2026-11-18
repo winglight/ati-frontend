@@ -26,14 +26,17 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
   globalThis.WebSocket=Socket as unknown as typeof WebSocket;
   const initial={auth:{token:'first',user:{username:'user',roles:['admin']}},license:{snapshot:{install_id:'install',environment_id:'env',runtime_lease:{user_id:'cloud',tenant_id:'tenant'}}}};
   const store=configureStore({reducer:(state=initial,action:{type:string})=>action.type==='renew'?{...state,auth:{...state.auth,token:'renewed'}}:state});
-  const calls:string[]=[],signals:AbortSignal[]=[];let finishChats:()=>void=()=>{};
+  const calls:string[]=[],signals:AbortSignal[]=[],chatSignals:AbortSignal[]=[];let finishChats:()=>void=()=>{};
   let stream:ReadableStreamDefaultController<Uint8Array>|undefined,lastReadCredential='';
   globalThis.fetch=async(input,init)=>{
     const url=new URL(String(input),'http://localhost');calls.push(url.pathname);
     const json=(value:unknown)=>new Response(JSON.stringify(value));
     if(url.pathname==='/copilot/status')return json({enabled:true});
     if(url.pathname.endsWith('/resolve'))return json({id:'session',cursor:0});
-    if(url.pathname==='/copilot/sessions')return new Promise(resolve=>{finishChats=()=>resolve(json({items:[]}));});
+    if(url.pathname==='/copilot/sessions'){
+      chatSignals.push(init!.signal!);
+      return new Promise(resolve=>{finishChats=()=>resolve(json({items:[]}));});
+    }
     if(url.pathname.endsWith('/capabilities'))return json({authorized:true,modes:['inference'],features:[]});
     if(url.pathname.endsWith('/messages')){lastReadCredential=(init!.headers as Record<string,string>).Authorization;return json({items:[],nextCursor:null});}
     if(url.pathname.endsWith('/events')){signals.push(init!.signal!);return new Response(new ReadableStream({start(value){stream=value;}}));}
@@ -60,9 +63,17 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     await waitFor(()=>assert(calls.includes('/copilot/sessions')));
     for(let i=0;i<3;i++)fireEvent.resize(window);
     await act(async()=>{store.dispatch({type:'renew'});await Promise.resolve();});
+    fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});
+    fireEvent.click(view.getByRole('button',{name:/Chats/}));
+    assert.equal(chatSignals.length,1,'reopening a pending list must share its existing read');
+    assert.equal(chatSignals[0].aborted,false,'a menu toggle and credential renewal must not discard an in-flight read');
     assert.deepEqual(relevant(),before,'a pending recent-chat read and layout cannot refresh unrelated snapshots');
     assert.equal(calls.filter(path=>path==='/copilot/status').length,1,'credential rotation does not reset discovery');
     assert.equal(signals.length,1);assert.equal(signals[0].aborted,false);
+    await act(async()=>{finishChats();});
+    fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});
+    fireEvent.click(view.getByRole('button',{name:/Chats/}));
+    assert.equal(chatSignals.length,2,'a subsequent open refreshes a completed list');
     await act(async()=>{finishChats();});
     fireEvent.keyDown(view.getByRole('menu'),{key:'Escape'});
     assert.deepEqual(relevant(),before);assert.equal(calls.filter(path=>path.endsWith('/resolve')).length,1);
