@@ -37,6 +37,16 @@ async function fixture(run: (calls: Array<{ path: string; body?: Record<string, 
     globalThis.fetch = original;
   }
 }
+
+it('retains the binding read across a same-session credential rotation', async () => {
+  await fixture(async (calls, view) => {
+    view.rerender(<ScreenerStrategyBindings token="current" sessionScope="mock-token" screenerId="mock-screener" />);
+    await act(async () => { await Promise.resolve(); });
+    assert.equal(calls.filter(call => call.path === '/spec/screener-bindings').length, 1);
+    view.rerender(<ScreenerStrategyBindings token="next-user" sessionScope="new-scope" screenerId="mock-screener" />);
+    await waitFor(() => assert.equal(calls.filter(call => call.path === '/spec/screener-bindings').length, 2));
+  });
+});
 async function open(view: ReturnType<typeof render>) {
   fireEvent.click(view.getByRole('button', { name: 'Set trading strategies' }));
   await view.findByRole('checkbox', { name: 'Momentum · v1' });

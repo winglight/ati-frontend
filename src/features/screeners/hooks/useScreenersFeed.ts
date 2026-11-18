@@ -19,6 +19,8 @@ export const useScreenersFeed = ({summaryOnly = false, definitionsOnly = false, 
   const { scopeKey, getToken } = useAuthenticatedScope();
   const state = useAppSelector((root) => root.screeners);
   const activeId = definitionsOnly ? (selectedId && state.itemsById[selectedId] ? selectedId : state.order[0]) : undefined;
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const repairs = useRef(new Map<string, { abort: () => void }>());
   const gapRequest = useRef<{ abort: () => void } | null>(null);
 
@@ -53,8 +55,9 @@ export const useScreenersFeed = ({summaryOnly = false, definitionsOnly = false, 
         dispatch(screenersRealtimeConnectionChanged(connected));
         if (connected && opened) {
           reconnectTask?.abort();
-          reconnectTask = definitionsOnly && activeId
-            ? dispatch(loadScreenerDashboard(activeId))
+          const id = activeIdRef.current;
+          reconnectTask = definitionsOnly && id
+            ? dispatch(loadScreenerDashboard(id))
             : dispatch(loadScreenerSummaries(definitionsOnly ? {definitionsOnly:true} : summaryOnly ? {summaryOnly:true} : undefined));
         }
         if (connected) opened = true;
@@ -65,7 +68,7 @@ export const useScreenersFeed = ({summaryOnly = false, definitionsOnly = false, 
         // Preview events are keyed by runId (including unsaved/new definitions).
         // Observe sequence metadata for hidden runtime events without storing
         // their payload, otherwise intentional filtering looks like packet loss.
-        const selected = !definitionsOnly || id === activeId || envelope.event === 'screener.preview.event';
+        const selected = !definitionsOnly || id === activeIdRef.current || envelope.event === 'screener.preview.event';
         if (!selected && envelope.payload.eventType === 'screener.dashboard.snapshot') return;
         dispatch(screenersRealtimeEnvelopeReceived(selected ? envelope : {
           ...envelope, payload: { sequence: envelope.payload.sequence }
@@ -73,7 +76,7 @@ export const useScreenersFeed = ({summaryOnly = false, definitionsOnly = false, 
       }
     });
     return () => { disposed = true; reconnectTask?.abort(); subscription.dispose(); };
-  }, [dispatch, getToken, scopeKey, summaryOnly, definitionsOnly, activeId]);
+  }, [dispatch, getToken, scopeKey, summaryOnly, definitionsOnly]);
 
   useEffect(() => () => {
     gapRequest.current?.abort();

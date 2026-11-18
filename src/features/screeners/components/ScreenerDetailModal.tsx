@@ -1,4 +1,5 @@
 import ScreenerStrategyBindings from './ScreenerStrategyBindings';
+import { useAuthenticatedScope } from '../../../hooks/useAuthenticatedScope';
 import { candidateColumns as buildCandidateColumns } from '../candidateFields';
 import { deploymentLaunch } from './deploymentLaunch';
 import DeploymentRiskEEThresholdFields, { invalidDeploymentThresholds } from './DeploymentRiskEEThresholdFields';
@@ -83,6 +84,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const itemTimezone = item?.definition.timezone ?? 'America/New_York';
   const tabs: Array<[Tab, string]> = TAB_KEYS.map((key) => [key, key === 'strategies' ? t('screenerBindings:title') : t(`screeners.detail.tabs.${key}`)]);
   const [tab, setTab] = useState<Tab>(createMode ? 'configuration' : initialTab ?? 'overview');
+  const [bindingsScreener, setBindingsScreener] = useState<string | null>(null);
   const [definition, setDefinition] = useState<ScreenerDefinition | null>(null);
   const [capability, setCapability] = useState<ScreenerCapabilityProfile | null>(null);
   const [items, setItems] = useState<Array<Record<string, unknown>>>([]);
@@ -114,6 +116,8 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
   const deploymentLaunchRef = useRef<ReturnType<typeof deploymentLaunch> | null>(null);
   const deploymentBusyRef = useRef(false);
   const token = useAppSelector((state) => state.auth.token);
+  const { scopeKey } = useAuthenticatedScope();
+  useEffect(() => { if (tab === 'strategies') setBindingsScreener(itemId); }, [itemId, tab]);
   const recentRuntimeEvents = useAppSelector((state) => itemId ? state.screeners.recentEventsById[itemId] ?? EMPTY_RUNTIME_EVENTS : EMPTY_RUNTIME_EVENTS);
   const requestControllers = useRef(new Set<AbortController>());
   const handledRuntimeEvent = useRef<Record<string, unknown> | undefined>(recentRuntimeEvents[0]);
@@ -625,7 +629,9 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
           }} />
         )
       ) : <div className={styles.empty}>{loading ? t('screeners.detail.capabilityLoading') : t('screeners.detail.capabilityUnavailable')}</div> : null}
-      {tab === 'strategies' && token && itemId ? <ScreenerStrategyBindings token={token} screenerId={itemId}/> : null}
+      {token && scopeKey && itemId && (tab === 'strategies' || bindingsScreener === itemId) ? (
+        <div hidden={tab !== 'strategies'}><ScreenerStrategyBindings key={scopeKey} token={token} sessionScope={scopeKey} screenerId={itemId}/></div>
+      ) : null}
       {tab === 'actions' ? (
         <div className={styles.actionPanel}>
           <section className={styles.actionCard}>

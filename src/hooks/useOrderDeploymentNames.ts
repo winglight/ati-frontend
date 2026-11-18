@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import type {OrderItem} from '@features/dashboard/types';
 import {orderDeploymentId, orderStrategyName, type OrderDeploymentNames} from '@features/workbench/orderTablePresentation';
 import {fetchSpecDeployments} from '@services/specApi';
+import {readTradingSnapshot} from '@services/tradingSnapshots';
 import {useAuthenticatedScope} from './useAuthenticatedScope';
 
 const emptyNames: OrderDeploymentNames = {};
@@ -11,14 +12,14 @@ const emptyNames: OrderDeploymentNames = {};
 export function useOrderDeploymentNames(orders: OrderItem[]): OrderDeploymentNames {
   const {scopeKey, getToken} = useAuthenticatedScope();
   const [catalog, setCatalog] = useState<{scope: string | null; names: OrderDeploymentNames}>({scope: null, names: emptyNames});
-  const missingIds = [...new Set(orders.filter(order => !orderStrategyName(order)).map(orderDeploymentId).filter(id => id != null))].sort((a, b) => a - b).join(',');
+  const needsNames = orders.some(order => !orderStrategyName(order) && orderDeploymentId(order) != null);
 
   useEffect(() => {
-    if (!scopeKey || !missingIds) return;
+    if (!scopeKey || !needsNames) return;
     const token = getToken();
     if (!token) return;
     let active = true;
-    void fetchSpecDeployments(token).then(deployments => {
+    void readTradingSnapshot(scopeKey, 'deployments', () => fetchSpecDeployments(token)).then(deployments => {
       if (!active || !getToken()) return;
       const names: Record<number, string> = {};
       for (const deployment of deployments) {
@@ -30,7 +31,7 @@ export function useOrderDeploymentNames(orders: OrderItem[]): OrderDeploymentNam
       if (active && getToken()) setCatalog({scope: scopeKey, names: emptyNames});
     });
     return () => { active = false; };
-  }, [getToken, missingIds, scopeKey]);
+  }, [getToken, needsNames, scopeKey]);
 
   return catalog.scope === scopeKey ? catalog.names : emptyNames;
 }

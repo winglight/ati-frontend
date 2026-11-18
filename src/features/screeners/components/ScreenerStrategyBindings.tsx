@@ -28,8 +28,8 @@ async function request(token: string, path: string, signal?: AbortSignal, body?:
   return payload.items;
 }
 
-export default function ScreenerStrategyBindings({ token, screenerId, initialPackageId }: {
-  token: string; screenerId: string; initialPackageId?: number;
+export default function ScreenerStrategyBindings({ token, sessionScope = token, screenerId, initialPackageId }: {
+  token: string; sessionScope?: string; screenerId: string; initialPackageId?: number;
 }) {
   const { t } = useTranslation('screenerBindings');
   const helpId = useId();
@@ -45,6 +45,8 @@ export default function ScreenerStrategyBindings({ token, screenerId, initialPac
   const [saved, setSaved] = useState(false);
   const busyRef = useRef(false);
   const saveController = useRef<AbortController | null>(null);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,7 +57,7 @@ export default function ScreenerStrategyBindings({ token, screenerId, initialPac
     setBusy(false);
     setListLoading(true);
     setListError(false);
-    request(token, `?${new URLSearchParams({ screenerId })}`, controller.signal)
+    request(tokenRef.current, `?${new URLSearchParams({ screenerId })}`, controller.signal)
       .then(response => { if (!controller.signal.aborted) setItems(response); })
       .catch(() => { if (!controller.signal.aborted) setListError(true); })
       .finally(() => { if (!controller.signal.aborted) setListLoading(false); });
@@ -64,14 +66,14 @@ export default function ScreenerStrategyBindings({ token, screenerId, initialPac
       saveController.current?.abort();
       busyRef.current = false;
     };
-  }, [token, screenerId]);
+  }, [sessionScope, screenerId]);
 
   useEffect(() => {
     if (!editing) return;
     const controller = new AbortController();
     setPackages([]);
     setPackagesLoading(true);
-    fetchSpecPackages(token, controller.signal)
+    fetchSpecPackages(tokenRef.current, controller.signal)
       .then(response => {
         if (controller.signal.aborted) return;
         const available = response.filter(pkg => pkg.usage === 'SCREENER' && pkg.latestVersionId);
@@ -81,7 +83,7 @@ export default function ScreenerStrategyBindings({ token, screenerId, initialPac
       .catch(() => { if (!controller.signal.aborted) setEditorError('packagesFailed'); })
       .finally(() => { if (!controller.signal.aborted) setPackagesLoading(false); });
     return () => controller.abort();
-  }, [editing, initialPackageId, token]);
+  }, [editing, initialPackageId, sessionScope]);
 
   const closeEditor = () => {
     if (busyRef.current) return;
@@ -114,7 +116,7 @@ export default function ScreenerStrategyBindings({ token, screenerId, initialPac
     try {
       for (const pkg of versions) {
         if (!pkg?.latestVersionId) continue;
-        const response = await request(token, '', controller.signal, {
+        const response = await request(tokenRef.current, '', controller.signal, {
           screenerId, packageId: pkg.id, versionId: pkg.latestVersionId
         });
         if (controller.signal.aborted) return;

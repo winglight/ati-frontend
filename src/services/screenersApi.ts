@@ -1,4 +1,4 @@
-import { resolveRequestUrl } from './config.js';
+import { coalesceGetJsonRequest, resolveRequestUrl } from './config.js';
 import type {
   ScreenerCapabilityProfile,
   ScreenerCandidateCalendar,
@@ -105,7 +105,14 @@ export const fetchScreenerDashboardSnapshot = (
 ): Promise<Record<string, unknown>> => {
   // Reject corrupt selection state before it can become a literal URL segment.
   const validId = definitionSummary({ id }).id;
-  return request(`/screeners/definitions/${encodeURIComponent(validId)}/runtime/dashboard`, { signal });
+  signal?.throwIfAborted();
+  const path = `/screeners/definitions/${encodeURIComponent(validId)}/runtime/dashboard`;
+  // A selection and a missed push may request the same projection together.
+  // Cancelling one caller must not start a second HTTP read for the other.
+  return coalesceGetJsonRequest(resolveRequestUrl(path), () => request<Record<string, unknown>>(path)).then(snapshot => {
+    signal?.throwIfAborted();
+    return snapshot;
+  });
 };
 
 export const fetchScreenerCapability = (signal?: AbortSignal): Promise<ScreenerCapabilityProfile> =>

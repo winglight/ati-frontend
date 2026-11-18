@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { fetchScreenerSummaries } from './screenersApi.js';
+import { fetchScreenerDashboardSnapshot, fetchScreenerSummaries } from './screenersApi.js';
+
+it('coalesces concurrent dashboard reads without tying them to one caller abort', async () => {
+  const original = globalThis.fetch;
+  let requests = 0;
+  let finish: (response: Response) => void = () => {};
+  globalThis.fetch = async () => {
+    requests += 1;
+    return new Promise(resolve => { finish = resolve; });
+  };
+  try {
+    const firstCaller = new AbortController();
+    const first = fetchScreenerDashboardSnapshot('shared', firstCaller.signal);
+    const second = fetchScreenerDashboardSnapshot('shared');
+    firstCaller.abort();
+    finish(new Response(JSON.stringify({ sequence: 1 })));
+    await assert.rejects(first, { name: 'AbortError' });
+    assert.deepEqual(await second, { sequence: 1 });
+    assert.equal(requests, 1);
+  } finally { globalThis.fetch = original; }
+});
 
 it('loads persisted candidates independently of an empty current runtime', async () => {
   const originalFetch = globalThis.fetch;

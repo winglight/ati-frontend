@@ -11,7 +11,6 @@ import WorkspaceIcon from '../../workbench/WorkspaceIcon';
 import AppErrorBoundary from '@components/layout/AppErrorBoundary';
 import {
   fetchSpecDeployments,
-  fetchSpecDeploymentDailyMetrics,
   mapSpecDeploymentSummary,
   startSpecDeployment,
   stopSpecDeployment,
@@ -21,6 +20,7 @@ import {
   type SpecRuntimeLogGroupsResponse,
   type SpecDeploymentSummary
 } from '@services/specApi';
+import { clearTradingMetrics, readTradingMetrics, readTradingSnapshot, updateTradingMetric, updateTradingSnapshot } from '@services/tradingSnapshots';
 import { subscribeWebSocket } from '@services/websocketHub';
 import { useTranslation } from '@i18n';
 import styles from './SpecStrategiesPanel.module.css';
@@ -266,6 +266,11 @@ interface SpecStrategiesPanelProps {
 const noPositions: PositionItem[] = [];
 const noExitTargets: Record<string, ExitOverlayTarget> = {};
 
+const upsertDeployment = (rows: SpecDeploymentSummary[], deployment: SpecDeploymentSummary) => {
+  if (!rows.some(row => row.deploymentId === deployment.deploymentId)) return [...rows, deployment];
+  return rows.map(row => row.deploymentId === deployment.deploymentId ? deployment : row);
+};
+
 function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTargets, compact = false, focused = false, table = false, packageIds, onManage, selectedId, detailRequest = 0, detailTab = 'overview', onSelect, onSelectionUpdated, reloadRequest = 0, onChart }: SpecStrategiesPanelProps) {
   useWorkbenchLocale();
   const [initialDetailTab, setInitialDetailTab] = useState<StrategyDetailTarget>('overview');
@@ -297,9 +302,10 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
     Record<number, SpecDailyMetrics>
   >({});
 
-  const refresh = useCallback(async () => {
+  const lastReload = useRef(reloadRequest);
+  const refresh = useCallback(async (force = false) => {
     const accessToken = getToken();
-    if (!accessToken) {
+    if (!accessToken || !scopeKey) {
       return;
     }
     const request = ++refreshRequest.current;
@@ -307,12 +313,13 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
     const logsAtStart = { ...logRevisions.current };
     let nextDeployments: SpecDeploymentSummary[];
     try {
-      nextDeployments = await fetchSpecDeployments(accessToken);
+      nextDeployments = await readTradingSnapshot(scopeKey, 'deployments', () => fetchSpecDeployments(accessToken), force);
     } catch (error) {
       if (!getToken() || request !== refreshRequest.current) return;
       throw error;
     }
     if (!getToken() || request !== refreshRequest.current) return;
+    if (force) clearTradingMetrics(scopeKey);
     setDeployments((current) => {
       const newer = new Map(current.filter((item) =>
         runtimeRevisions.current[item.deploymentId] !== revisionsAtStart[item.deploymentId]
@@ -337,13 +344,15 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       return next;
     });
     setError(null);
-  }, [getToken]);
+  }, [getToken, scopeKey]);
 
   useEffect(() => {
     if (!scopeKey) {
       return;
     }
-    void refresh().catch((nextError) => {
+    const force = lastReload.current !== reloadRequest;
+    lastReload.current = reloadRequest;
+    void refresh(force).catch((nextError) => {
       setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.load'));
     });
   }, [refresh, t, scopeKey, reloadRequest]);
@@ -366,7 +375,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       onOpen: () => {
         if (!active) return;
         subscribed = subscription.send({ action: 'subscribe', topics });
-        if (opened) void refresh().catch(() => undefined);
+        if (opened) void refresh(true).catch(() => undefined);
         opened = true;
       },
       onMessage: (raw) => {
@@ -408,10 +417,13 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
             if (updatedAt && updatedAt < (lastMetricUpdate.current[deploymentId] ?? '')) return;
             if (updatedAt) lastMetricUpdate.current[deploymentId] = updatedAt;
             metricRevisions.current[deploymentId] = (metricRevisions.current[deploymentId] ?? 0) + 1;
+            const metric = { deploymentId, tradingDate: typeof payload.tradingDate === 'string' ? payload.tradingDate : undefined,
+              dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), qualityIssueCodes: dailyMetricsIssueCodes(payload.quality) };
+            updateTradingMetric(scopeKey, today(), metric);
             setMetricsError(null);
             setDailyMetricsByDeploymentId((current) => ({
               ...current,
-              [deploymentId]: { tradingDate: typeof payload.tradingDate === 'string' ? payload.tradingDate : null, dailyPnl, dailyTrades: dailyTrades === null ? null : Math.round(dailyTrades), qualityIssueCodes: dailyMetricsIssueCodes(payload.quality) }
+              [deploymentId]: metric
             }));
           }
           return;
@@ -440,15 +452,8 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
         }
         const runtimeLogGroups = mapRuntimeLogGroups(payload?.runtimeLogGroups);
         runtimeRevisions.current[updated.deploymentId] = (runtimeRevisions.current[updated.deploymentId] ?? 0) + 1;
-        setDeployments((current) => {
-          const index = current.findIndex((item) => item.deploymentId === updated.deploymentId);
-          if (index < 0) {
-            return [...current, updated];
-          }
-          const next = [...current];
-          next[index] = updated;
-          return next;
-        });
+        updateTradingSnapshot<SpecDeploymentSummary[]>(scopeKey, 'deployments', current => current && upsertDeployment(current, updated));
+        setDeployments(current => upsertDeployment(current, updated));
         if (runtimeLogGroups) {
           logRevisions.current[updated.deploymentId] = (logRevisions.current[updated.deploymentId] ?? 0) + 1;
           setRuntimeLogGroupsByDeploymentId((current) => ({
@@ -553,14 +558,15 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
     operation: (accessToken: string) => Promise<SpecDeploymentSummary>
   ) => {
     const accessToken = getToken();
-    if (!accessToken || inFlightOperations.current.has(id)) return;
+    if (!accessToken || !scopeKey || inFlightOperations.current.has(id)) return;
     inFlightOperations.current.add(id);
     setBusyDeploymentIds(new Set(inFlightOperations.current));
     setError(null);
     try {
       const updated = await operation(accessToken);
       if (!getToken()) return;
-      setDeployments((current) => current.map((item) => item.deploymentId === id ? updated : item));
+      updateTradingSnapshot<SpecDeploymentSummary[]>(scopeKey, 'deployments', current => current && upsertDeployment(current, updated));
+      setDeployments(current => upsertDeployment(current, updated));
       return updated;
     } catch (nextError) {
       if (getToken()) setError(nextError instanceof Error ? nextError.message : t('spec_panel.errors.update_status'));
@@ -569,7 +575,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       inFlightOperations.current.delete(id);
       setBusyDeploymentIds(new Set(inFlightOperations.current));
     }
-  }, [getToken, t]);
+  }, [getToken, scopeKey, t]);
 
   const handleToggle = useCallback((deployment: SpecDeploymentSummary) =>
     runDeploymentOperation(deployment.deploymentId, (accessToken) => deployment.status === 'running'
@@ -605,13 +611,13 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
   const metricsIdsKey = JSON.stringify([...new Set([...displayedStrategies.map((item) => item.deployment.deploymentId), ...(selectedId != null && specStrategies.some(item => item.deployment.deploymentId === selectedId) ? [selectedId] : [])])].sort((a, b) => a - b));
   useEffect(() => {
     const accessToken = getToken();
-    if (!accessToken) return;
+    if (!accessToken || !scopeKey) return;
     let active = true;
     const ids = JSON.parse(metricsIdsKey) as number[];
     const metricUpdatesAtStart = { ...metricRevisions.current };
     setMetricsError(null);
     if (ids.length === 0) return;
-    void fetchSpecDeploymentDailyMetrics(accessToken, ids).then((metrics) => {
+    void readTradingMetrics(scopeKey, today(), accessToken, ids).then((metrics) => {
       if (!active) return;
       setDailyMetricsByDeploymentId((current) => {
         const next = { ...current };
@@ -637,7 +643,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
       setMetricsError(messageKey ? t(messageKey) : nextError instanceof Error ? nextError.message : String(nextError));
     });
     return () => { active = false; };
-  }, [getToken, metricsIdsKey, metricsRevision, t]);
+  }, [getToken, scopeKey, metricsIdsKey, metricsRevision, t]);
 
   return (
     <>
@@ -653,7 +659,7 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
               <option value="stopped">{wt('已停止')}</option><option value="attention">{wt('需关注')}</option>
             </select>
             <button type="button" aria-label={wt('策略库')} onClick={onManage ?? (() => navigate('/strategies'))}><WorkspaceIcon name="strategies"/></button>
-            <button type="button" aria-label={t('settings.refresh')} onClick={() => void refresh().catch(reason => setError(String(reason)))}><WorkspaceIcon name="refresh"/></button>
+            <button type="button" aria-label={t('settings.refresh')} onClick={() => void refresh(true).catch(reason => setError(String(reason)))}><WorkspaceIcon name="refresh"/></button>
             <button type="button" aria-label={wt('创建策略')} onClick={onManage ?? (() => navigate('/strategies'))}><WorkspaceIcon name="plus"/></button>
           </div> : <div className={styles.headerControls}>
             <div className={styles.filterGroup}>

@@ -1,8 +1,10 @@
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useStore } from 'react-redux';
 import PanelCard from '@features/dashboard/components/PanelCard';
 import { useTranslation } from '@i18n';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
+import type { RootState } from '@store/index';
 import { loadScreenerSummaries, loadScreenerDashboard } from '@store/thunks/screeners';
 import { controlScreenerRuntime, ScreenersApiError, type ScreenerRuntimeCommand } from '@services/screenersApi';
 import { useScreenersFeed } from '../hooks/useScreenersFeed';
@@ -17,6 +19,7 @@ export default function ScreenersPanel({compact=false,workspace=false}:{compact?
   useWorkbenchLocale();
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const token = useAppSelector((current) => current.auth.token);
   const [focusId, setFocusId] = useState<string|null>(null);
   const state = useScreenersFeed({definitionsOnly: workspace, selectedId: focusId});
@@ -34,9 +37,10 @@ export default function ScreenersPanel({compact=false,workspace=false}:{compact?
   const focusedId = focusId && state.itemsById[focusId] ? focusId : state.order[0];
   useEffect(() => {
     if (!workspace || !focusedId) return;
+    if (store.getState().screeners.dashboardVersions[focusedId]) return;
     const task = dispatch(loadScreenerDashboard(focusedId));
     return () => { task.abort(); };
-  }, [dispatch, focusedId, workspace]);
+  }, [dispatch, focusedId, store, workspace]);
 
   useEffect(() => {
     setBusyId(null);

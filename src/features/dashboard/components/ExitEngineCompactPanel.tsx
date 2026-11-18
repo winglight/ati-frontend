@@ -5,6 +5,7 @@ import {
   type ExitEngineSummaryResponse,
   type StrategyPositionExitSummary
 } from '@services/riskApi';
+import { readTradingSnapshot, updateTradingSnapshot } from '@services/tradingSnapshots';
 import {
   isAuthenticationFailureCloseEvent,
   subscribeWebSocket,
@@ -235,10 +236,11 @@ function ExitEngineCompactPanel({
 
   const applySummary = useCallback((summaryPayload: unknown) => {
     const normalizedSummary = normalizeExitEngineSummary(summaryPayload);
+    if (scopeKey) updateTradingSnapshot(scopeKey, 'exit-summary', () => normalizedSummary);
     setSummary((current) => (hasSameSummarySignature(current, normalizedSummary) ? current : normalizedSummary));
-  }, []);
+  }, [scopeKey]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     const accessToken = getToken();
     if (!accessToken || !scopeKey) {
       return;
@@ -253,7 +255,7 @@ function ExitEngineCompactPanel({
     setLoading(true);
     setError(null);
     try {
-      const summaryPayload = await fetchExitEngineSummary(accessToken, { limit: 80 });
+      const summaryPayload = await readTradingSnapshot(scopeKey, 'exit-summary', () => fetchExitEngineSummary(accessToken, { limit: 80 }), force);
       if (current() && pushedAtStart === pushRevision.current) applySummary(summaryPayload);
     } catch (err) {
       if (!current() || pushedAtStart !== pushRevision.current) return;
@@ -282,7 +284,7 @@ function ExitEngineCompactPanel({
         if (!active || !getToken()) return;
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
-        if (opened) void refresh();
+        if (opened) void refresh(true);
         opened = true;
       },
       onMessage: (raw) => {
@@ -325,7 +327,7 @@ function ExitEngineCompactPanel({
       <div className={styles.header}>
         <div className={styles.title}>{l('Exit Engine Summary', '退出引擎简报')}</div>
         <div className={styles.actions}>
-          <button type="button" className={styles.button} onClick={() => void refresh()} disabled={loading || !token}>
+          <button type="button" className={styles.button} onClick={() => void refresh(true)} disabled={loading || !token}>
             {loading ? l('Refreshing', '刷新中') : l('Refresh', '刷新')}
           </button>
           <button type="button" className={styles.button} onClick={onOpenDetails}>

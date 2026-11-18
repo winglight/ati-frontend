@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import {today} from '@features/reports/period';
 import { setLanguage } from '@i18n';
+import { clearSessionCaches } from '@services/sessionCache';
 import SpecStrategiesPanel, {type SpecStrategyCardView} from './SpecStrategiesPanel';
 import {useState} from 'react';
 import StrategyInspector from '@features/workbench/StrategyInspector';
@@ -75,13 +76,15 @@ try {
 
   fireEvent.click(view.getByRole('button', {name:/^All$/}));
   await waitFor(() => assert.equal(pending.length, 2));
-  assert.equal(pending[1].ids.length, 27);
-  await act(async () => pending[1].finish(result(222)));
-  await waitFor(() => assert(view.queryByText('3')));
-  assert.equal(view.queryByText('222.00'),null,'left list never shows daily realized PnL');
+  assert.deepEqual(pending[1].ids, deployments.slice(1).map(row => row.deploymentId));
+  await act(async () => pending[1].finish({items:[]}));
   await act(async () => pending[0].finish(result(111)));
-  assert.equal(view.queryByText('111.00'), null, 'late previous-view response must not overwrite');
+  await waitFor(() => assert(view.queryByText('3')));
+  assert.equal(view.queryByText('111.00'),null,'left list never shows daily realized PnL');
   fireEvent.click(view.getByRole('button', {name:/^Running$/}));
+  await act(async () => { await Promise.resolve(); });
+  assert.equal(pending.length, 2, 'local filter changes reuse metrics already read');
+  view.rerender(<Provider store={store}><MemoryRouter><SpecStrategiesPanel reloadRequest={1}/></MemoryRouter></Provider>);
   await waitFor(() => assert.equal(pending.length, 3));
   assert.deepEqual(pending[2].ids, [1]);
   await act(async () => pending[2].finish({detail:{code:'ACCOUNT_SCOPE_UNAVAILABLE',reason:'ACCOUNT_UNBOUND'}}, 503));
@@ -93,7 +96,7 @@ try {
   assert.equal(view.queryByText(/Daily statistics unavailable. Check the broker service and account configuration./), null, 'metric event clears unavailable guidance');
   await act(async () => FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2,'starting')}}));
   await waitFor(() => assert.equal(pending.length, 4));
-  assert.deepEqual(pending[3].ids, [1,2], 'newly visible WS deployment receives metrics');
+  assert.deepEqual(pending[3].ids, [2], 'newly visible WS deployment fills only missing metrics');
   await act(async () => {
     FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(1)}});
     FakeWebSocket.instances[0].message({type:'event',event:'strategy_spec.runtime',payload:{deployment:deployment(2)}});
@@ -103,6 +106,7 @@ try {
   await act(async () => pending[3].finish({detail:{code:'STALE_ERROR'}},409));
   assert.equal(view.queryByText('STALE_ERROR'), null, 'old error cannot poison empty current view');
   cleanup();
+  clearSessionCaches();
   pending.length = 0;
   function SelectedInspector() {
     const [selected, setSelected] = useState<SpecStrategyCardView | null>(null);
@@ -128,6 +132,6 @@ try {
   await act(async () => pending[1].finish({items:[{deploymentId:1,dailyPnl:null,dailyTrades:null}]}));
   assert(inspector.textContent?.includes('+55.00'), 'late REST null cannot erase a newer WS value without updatedAt');
 } finally {
-  cleanup(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket;
+  cleanup(); clearSessionCaches(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket;
 }
 

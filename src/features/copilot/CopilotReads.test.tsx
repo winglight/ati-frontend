@@ -47,9 +47,13 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
   };
   function Harness(){
     const [open,setOpen]=useState(false),enabled=useCopilotAvailability();
+    const [strategyLayout,setStrategyLayout]=useState(0),[exitLayout,setExitLayout]=useState(0);
     const token=useAppSelector(state=>state.auth.token),{scopeKey,getToken}=useAuthenticatedScope();
-    return <><button onClick={()=>setOpen(value=>!value)}>Toggle Copilot</button><SpecStrategiesPanel compact/>
-      <ExitEngineCompactPanel hidden token={token} sessionScope={scopeKey} tokenProvider={getToken} onOpenDetails={()=>{}}/>
+    return <><button onClick={()=>setOpen(value=>!value)}>Toggle Copilot</button>
+      <button onClick={()=>setStrategyLayout(value=>value+1)}>Change strategy layout</button>
+      <button onClick={()=>setExitLayout(value=>value+1)}>Change exit layout</button>
+      <SpecStrategiesPanel key={`strategy-${strategyLayout}`} compact/>
+      <ExitEngineCompactPanel key={`exit-${exitLayout}`} hidden token={token} sessionScope={scopeKey} tokenProvider={getToken} onOpenDetails={()=>{}}/>
       <CopilotDock id="test" open={open&&enabled} onClose={()=>setOpen(false)}><CopilotConversation scope={{domain:'chart',instrument:'AAA'}} embedded/></CopilotDock></>;
   }
   const relevant=()=>calls.filter(path=>path==='/specs/deployments'||path==='/orders/spec-daily-metrics'||path==='/risk/exit/summary');
@@ -57,7 +61,11 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     clearSessionCaches();setLanguage('en');
     const view=render(<Provider store={store}><MemoryRouter><Harness/></MemoryRouter></Provider>);
     await waitFor(()=>assert.equal(relevant().length,3));
-    const before=[...relevant()];fireEvent.click(view.getByText('Toggle Copilot'));
+    const before=[...relevant()];
+    await act(async()=>{fireEvent.click(view.getByText('Change strategy layout'));});
+    await act(async()=>{fireEvent.click(view.getByText('Change exit layout'));});
+    assert.deepEqual(relevant(),before,'layout remounts must reuse the three snapshots');
+    fireEvent.click(view.getByText('Toggle Copilot'));
     await waitFor(()=>assert(view.container.querySelector('[data-connected="true"]')));
     fireEvent.click(view.getByRole('button',{name:/Chats/}));
     await waitFor(()=>assert(calls.includes('/copilot/sessions')));
