@@ -1038,10 +1038,7 @@ function MobileMonitorPage() {
                       <div className={styles.positionPnl}><strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong><small>{formatPct(resolvePositionPnlPct(position))} · {l('Held','持有')} {formatHoldingDuration(position, orders, clockMs)}</small></div>
                     </div>
                     <div className={styles.positionPrices}>
-                      <div><span>{l('Average','均价')}</span><strong>{formatNumber(position.avgPrice)}</strong>
-                        {owner && formatNumber(owner.avg_cost) !== formatNumber(position.avgPrice)
-                          ? <small>{l('Strategy entry cost','策略入场成本')} {formatNumber(owner.avg_cost)}</small> : null}
-                      </div>
+                      <div><span>{l('Average','均价')}</span><strong>{formatNumber(position.avgPrice)}</strong></div>
                       <div><span>{l('Last price','现价')}</span><strong>{position.markPrice == null ? '—' : formatNumber(position.markPrice)}</strong></div>
                       <div><span>{l('Stop SL','止损 SL')}</span><strong>{stop == null ? '—' : formatNumber(stop)}</strong></div>
                       <div><span>{l('Target','策略目标')}</span><strong>{target == null ? '—' : formatNumber(target)}</strong></div>

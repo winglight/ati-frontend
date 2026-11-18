@@ -82,7 +82,7 @@ test('strategy scope uses verified allocations and never borrows the account net
   assert(html.includes('27,900.00'));assert(html.includes('27,828.50'));assert(!html.includes('28,010.00'));assert(!html.includes('+600.00'));
 });
 
-test('an account short displays the broker cost and the strategy basis for its unchanged SL and TP', () => {
+test('an account short displays the broker cost and the strategy SL and TP', () => {
   const short = { ...position, symbol: 'QQQ', localSymbol: 'QQQ', contractId: 320227571,
     direction: 'short' as const, quantity: -40, avgPrice: 661, markPrice: 665.93, pnl: -197.40 };
   const owner = { ...allocations[0], position_qty: -40, avg_cost: 655.45,
@@ -90,5 +90,6 @@ test('an account short displays the broker cost and the strategy basis for its u
   const html = renderToStaticMarkup(<PositionsPanel compact positions={[short]}
     exitTargets={{ 'CONTRACT:320227571': { sl: 657.45, tp: 651.45, strategyPositions: [owner] } }}
     onSelectSymbol={() => {}} onConfigureRiskRule={() => {}} />);
-  assert.match(html, />-40<.*>661\.00<.*>(Strategy entry cost|策略入场成本): 655\.45<.*>657\.45<.*>651\.45<.*>-197\.40</);
+  assert.match(html, />-40<.*>661\.00<.*>657\.45<.*>651\.45<.*>-197\.40</);
+  assert.doesNotMatch(html, /655\.45|Strategy entry cost|策略入场成本/);
 });

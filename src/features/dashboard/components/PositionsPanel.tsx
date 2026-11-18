@@ -1073,12 +1073,7 @@ function PositionsPanel({
           return rows.map(row=><tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
             <td className={tableStyles.numeric}>{row.qty}</td>
-            <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>
-              {price(row.cost)}
-              {deploymentId == null && owner && price(owner.avg_cost) !== price(row.cost) ? (
-                <div className={tableStyles.muted}>{t('dashboard.positions.labels.strategy_entry_cost', 'Strategy entry cost')}: {price(owner.avg_cost)}</div>
-              ) : null}
-            </td>
+            <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', row.qty !== 0 ? row.sl : null)}>{row.qty!==0?price(row.sl):'—'}</td><td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
