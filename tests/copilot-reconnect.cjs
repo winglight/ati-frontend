@@ -10,8 +10,7 @@ function setup(){
   let handlers, reads=0, fail=false, deferred=null, stopped=false;
   const pendingRequests=new Map();
   const context={active:true,token:'token',hasSelectedScope:true,getToken:()=> 'token',loginScope:'login',ownerKey:'owner',key:'scope',scopeKey:'{}',tokenRef:{current:'token'},requestRead:{current:null},pendingRequests,composerDrafts:new Map(),AbortController,CopilotApiError:class extends Error{},subscribeCopilot:(_id,_token,_cursor,h)=>{handlers=h;return()=>{stopped=true;}},copilotRequest:async(path)=>{
-    if(path==='sessions/resolve')return{id:'session',cursor:9};
-    if(path.startsWith('capabilities'))return{};
+    if(path==='sessions/resolve')return{id:'session',cursor:9,authorized:true,canAdopt:false};
     reads++;
     if(deferred)return deferred;
     if(fail)throw Error('network');

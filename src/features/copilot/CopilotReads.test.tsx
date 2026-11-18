@@ -32,13 +32,12 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     const url=new URL(String(input),'http://localhost');calls.push(url.pathname);
     const json=(value:unknown)=>new Response(JSON.stringify(value));
     if(url.pathname==='/copilot/status')return json({enabled:true});
-    if(url.pathname.endsWith('/resolve'))return json({id:'session',cursor:0});
+    if(url.pathname.endsWith('/resolve'))return json({id:'session',cursor:0,authorized:true,canAdopt:false});
     if(url.pathname==='/copilot/sessions'){
       if(url.searchParams.has('has_activity'))return json({items:[]});
       chatSignals.push(init!.signal!);
       return new Promise(resolve=>{finishChats=()=>resolve(json({items:[]}));});
     }
-    if(url.pathname.endsWith('/capabilities'))return json({authorized:true,modes:['inference'],features:[]});
     if(url.pathname.endsWith('/messages')){lastReadCredential=(init!.headers as Record<string,string>).Authorization;return json({items:[],nextCursor:null});}
     if(url.pathname.endsWith('/events')){signals.push(init!.signal!);return new Response(new ReadableStream({start(value){stream=value;}}));}
     if(url.pathname==='/specs/deployments')return json({items:[{deploymentId:1,packageId:1,versionId:1,packageName:'Fixture',symbol:'AAA',status:'running',subscriptionBindings:[]}]});

@@ -29,7 +29,7 @@ export interface CopilotTurn {
   input:{text:string;feature:string;constraints?:Record<string,unknown>};
   result:Record<string,unknown>|null; errorCode:string|null;
 }
-export interface Capabilities {authorized:boolean;reasonCode:string|null;modes:string[];agentMode:boolean;features:Array<{id:string;title:string}>}
+export interface ResolvedCopilotSession {id:string;cursor:number;authorized:boolean;canAdopt:boolean}
 export class CopilotApiError extends Error {
   constructor(public code:string,public status:number){super(code);}
 }

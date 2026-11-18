@@ -25,11 +25,10 @@ globalThis.fetch=async(input,init)=>{
  if(url.endsWith('/interrupt')){interruptions.push(url);turns=turns.map(row=>({...row,state:'cancelled'}));return new Response('{}');}
  if(url.endsWith('/turns')){turnTargets.push(url);writes.push(JSON.parse(String(init?.body)));return new Promise(resolve=>{complete=resolve;});}
  reads.push(url);
- if(url.endsWith('/sessions/resolve')){const scope=JSON.parse(String(init?.body)).scope;scopes.push(scope);return new Response(JSON.stringify({id:scope.conversationId?'new-session':'synthetic-session',cursor:0}));}
+ if(url.endsWith('/sessions/resolve')){const scope=JSON.parse(String(init?.body)).scope;scopes.push(scope);return new Response(JSON.stringify({id:scope.conversationId?'new-session':'synthetic-session',cursor:0,authorized:true,canAdopt:false}));}
  if(url.includes('/sessions?limit=1&has_activity=true'))return new Response(JSON.stringify({items:latest?[latest]:[]}));
  if(url.endsWith('/sessions'))return new Response(JSON.stringify({items:[...(latest?[latest]:[]),
    {id:'synthetic-session',scope:{domain:'chart',instrument:'synthetic'},title:'Synthetic question',cursor:1,activeTurn:null,updatedAt:new Date(2025,2,8,10,20).getTime()/1000}]}));
- if(url.includes('/capabilities'))return new Response(JSON.stringify({authorized:true,modes:['inference'],features:[]}));
  if(url.includes('/messages'))return new Response(JSON.stringify({items:url.includes('/new-session/')?newTurns:turns,nextCursor:null}));
  if(url.includes('/contexts/'))return new Response(JSON.stringify({contextHash:'fixture-hash',capturedAt:'2026-11-16T15:00:00Z',atomicSnapshot:false,missingInputs:[],parts:[]}));
  if(url.endsWith('/events'))return new Response(new ReadableStream({start(controller){stream=controller;init?.signal?.addEventListener('abort',()=>{try{controller.close();}catch{/* Already closed. */}});}}));
