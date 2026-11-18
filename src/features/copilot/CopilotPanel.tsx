@@ -11,7 +11,7 @@ import NativeAgentConversation from './NativeAgentConversation';
 import Modal from '@components/modals/Modal';
 import {useAppSelector} from '@store/hooks';
 import {useTranslation} from '@i18n';
-import {copilotRequest,subscribeCopilot,retryPush,pendingRequests,composerDrafts,CopilotApiError,chatSelections,analysisContexts,withAnalysisContext,type AnalysisContext,type CopilotChat,type CopilotScope,type CopilotTurn,type ResolvedCopilotSession} from './api';
+import {copilotRequest,subscribeCopilot,retryPush,pendingRequests,composerDrafts,CopilotApiError,chatSelections,analysisContexts,withAnalysisContext,type AnalysisContext,type CopilotChat,type CopilotScope,type CopilotTurn,type PendingRequest,type ResolvedCopilotSession} from './api';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
@@ -142,28 +142,34 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
   },[active,getToken,key,scopeKey,hasSelectedScope,ownerKey,loginScope,refreshVersion,authorizationRevision]);
 
-  const submit=useCallback(async(text:string,feature='chat',sourceTurnId?:string)=>{
-    if(!token||!session||inFlight.current||!text.trim()||loading||!permissions?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
+  const sendRequest=async(payload:PendingRequest['payload'],{clearDraft=false,retryPending=false}={})=>{
+    if(!token||!session||inFlight.current||!payload.text.trim()||loading||!permissions?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
     const atKey=key;
-    let queued=pendingRequests.get(atKey);
-    if(!queued){
-      queued={session,requestId:crypto.randomUUID(),payload:{text,feature,
-        constraints:{contextReferences:analysisScope,...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})},
-        ...(analysisContext&&feature!=='plan.prepare'?{analysisContext}:{})}};
-      pendingRequests.set(atKey,queued);
-    }
+    const pending=pendingRequests.get(atKey);
+    if(retryPending!==Boolean(pending))return;
+    const queued=pending??{session,requestId:crypto.randomUUID(),payload};
+    pendingRequests.set(atKey,queued);
     inFlight.current=true;setSending(true);setError(null);setPendingVersion(value=>value+1);
     try{
       const result=await copilotRequest<{id:string}>(`sessions/${queued.session}/turns`,token,{method:'POST',body:JSON.stringify({requestId:queued.requestId,...queued.payload})});
       queued.acceptedId=result.id;
       if(liveKey.current!==atKey)return;
-      if(feature==='chat'){setDraft('');composerDrafts.delete(atKey);}
+      if(clearDraft&&queued.payload.feature==='chat'&&composerDrafts.get(atKey)===queued.payload.text){setDraft('');composerDrafts.delete(atKey);}
       setGenerationOpen(false);await requestRead.current();
     }catch(error){
       if(error instanceof CopilotApiError&&error.status<500)pendingRequests.delete(atKey);
       if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
     }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
-  },[token,session,key,analysisScope,analysisContext,strategyUsage,loading,permissions,rows]);
+  };
+  const submit=(text:string,feature:PendingRequest['payload']['feature']='chat',sourceTurnId?:string)=>sendRequest({text,feature,
+    constraints:{contextReferences:analysisScope,...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})},
+    ...(analysisContext&&feature!=='plan.prepare'?{analysisContext}:{})}, {clearDraft:feature==='chat'});
+  const retryTurn=({feature,input}:CopilotTurn)=>{
+    if(feature==='chat'||feature==='strategy.generate'||feature==='plan.prepare'){
+      void sendRequest({text:input.text,feature,constraints:input.constraints??{},
+        ...(input.analysis_context?{analysisContext:input.analysis_context}:{})});
+    }
+  };
 
   const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
   const unavailable=!permissions?.authorized||!session||loading||sending||Boolean(activeTurn)||Boolean(pending);
@@ -253,12 +259,15 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         {row.errorCode&&<div role="alert" className={styles.error}>
           <p>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.errors.COPILOT_REQUEST_FAILED')})}</p>
           <small>{row.errorCode} · {t('copilot.requestId', {defaultValue:'Request ID'})}: {row.requestId}</small>
+          {row.state==='failed'&&row.feature!=='strategy.adopt'&&<div className={styles.retryMessage}>
+            <button type="button" className={styles.textButton} disabled={unavailable} onClick={()=>retryTurn(row)}>{t('common.retry')}</button>
+          </div>}
         </div>}
       </article>)}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
     </div>
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
-      <button type="button" className={buttons.secondaryButton} onClick={()=>void submit(pending.payload.text,pending.payload.feature)}>{t('copilot.retrySame')}</button></div>}
+      <button type="button" className={buttons.secondaryButton} onClick={()=>void sendRequest(pending.payload,{clearDraft:true,retryPending:true})}>{t('copilot.retrySame')}</button></div>}
     <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();if(!unavailable)void submit(draft);}}>
       <label className={styles.srOnly} htmlFor={composerId}>{t('copilot.question')}</label><textarea ref={composerRef} id={composerId} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} value={draft} disabled={unavailable} placeholder={t('copilot.placeholder',{context:String(analysisScope.instrument||'ATI')})} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={composerId+'-help'} maxLength={20000}/>
       <small id={composerId+'-help'} className={styles.srOnly}>{t('copilot.questionHint')}</small>

@@ -26,7 +26,7 @@ export function withAnalysisContext(scope:CopilotScope,context?:AnalysisContext)
 }
 export interface CopilotTurn {
   id:string; contextId?:string|null; requestId:string; feature:string; state:string; createdAt:number; respondedAt?:number|null;
-  input:{text:string;feature:string;constraints?:Record<string,unknown>};
+  input:{text:string;feature:string;constraints?:Record<string,unknown>;analysis_context?:AnalysisContext};
   result:Record<string,unknown>|null; errorCode:string|null;
 }
 export interface ResolvedCopilotSession {id:string;cursor:number;authorized:boolean;canAdopt:boolean}

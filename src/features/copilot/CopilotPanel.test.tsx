@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
+import {within} from '@testing-library/dom';
 import {setLanguage} from '@i18n';
 import CopilotPanel from './CopilotPanel';
 import {chatSelections,pendingRequests,composerDrafts,type CopilotChat,type CopilotScope} from './api';
@@ -54,7 +55,7 @@ try{
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(document.activeElement,strategy);
  const question=view.getByLabelText('Question');
  fireEvent.click(view.getByRole('button',{name:'Analyze this chart'}));
- assert.equal((question as HTMLTextAreaElement).value,'Analyze the current chart using available evidence. Gimme an actionable trading plan.');
+ assert.match((question as HTMLTextAreaElement).value,/upside breakout, a downside breakdown, and continued range trading/);
  assert.equal(writes.length,0,'The suggestion fills the composer without sending');
  assert.equal(document.activeElement,question,'Analyze this chart focuses the composer');
  fireEvent.change(question,{target:{value:'  \n  '}});
@@ -185,11 +186,24 @@ try{
  await waitFor(()=>assert.equal(interruptions.length,1));
  await waitFor(()=>assert(busy.getByRole('button',{name:'Send'})));
  assert.equal(writes.length,0,'Stopping cannot submit a new turn');
- turns=[{id:'failed-inference',requestId:'diagnostic-request',feature:'chat',state:'failed',createdAt:1700000000,input:{text:'Analyze chart'},result:null,errorCode:'COPILOT_AGENT_CONNECTION_INTERRUPTED'}];
+ const failedInput={text:'Analyze chart',constraints:{contextReferences:{instrument:'QQQ'}},analysis_context:{instrument:'QQQ',timeframe:'15m'}};
+ turns=[{id:'failed-inference',requestId:'diagnostic-request',feature:'chat',state:'failed',createdAt:1700000000,input:failedInput,result:null,errorCode:'COPILOT_AGENT_CONNECTION_INTERRUPTED'}];
  await act(async()=>{stream!.enqueue(new TextEncoder().encode('id: 3\nevent: copilot\ndata: {"sequence":3,"type":"turn.failed","payload":{}}\n\n'));});
  await waitFor(()=>assert(busy.getByText(/Agent connection dropped during inference/)));
  assert(busy.getByText(/Request ID: diagnostic-request/));
  await act(async()=>{setLanguage('zh');});
  assert(busy.getByText(/Agent 在推理期间断线/));
  assert(busy.getByText(/请求编号: diagnostic-request/));
+ const retry=within(busy.getByRole('alert')).getByRole('button',{name:'重试'}) as HTMLButtonElement;
+ fireEvent.click(retry);fireEvent.click(retry);
+ assert.equal(writes.length,1,'Double-clicking Retry submits once');
+ assert(retry.disabled);
+ assert.notEqual(writes[0].requestId,'diagnostic-request','A terminal failure requires a new request ID');
+ assert.deepEqual(writes[0],{requestId:writes[0].requestId,feature:'chat',text:failedInput.text,
+   constraints:failedInput.constraints,analysisContext:failedInput.analysis_context});
+ turns=[...turns,{id:'retried-inference',requestId:writes[0].requestId,feature:'chat',state:'completed',createdAt:1700000001,
+   input:failedInput,result:{answer:'Retry succeeded'},errorCode:null}];
+ await act(async()=>{complete!(new Response(JSON.stringify({id:'retried-inference'})));});
+ await busy.findByText('Retry succeeded');
+ assert.equal((busyInput as HTMLTextAreaElement).value,'Keep this draft while a remote turn runs');
 }finally{cleanup();clearSessionCaches();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

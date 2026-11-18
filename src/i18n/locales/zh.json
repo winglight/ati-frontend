@@ -2320,7 +2320,7 @@
     "noRecentChats": "暂无最近聊天",
     "welcome": "有什么可以帮您？",
     "analyzeChart": "分析这张图表",
-    "chartPrompt": "Analyze the current chart using available evidence. Gimme an actionable trading plan.",
+    "chartPrompt": "根据现有证据分析当前图表，给出当前建议，以及向上突破、向下跌破和继续震荡时的预案。有证据支持时，请注明触发价位。",
     "placeholder": "询问有关 {{context}} 的内容…",
     "more": "更多操作",
     "refreshStatus": "刷新状态",

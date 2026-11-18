@@ -2320,7 +2320,7 @@
     "noRecentChats": "No recent chats",
     "welcome": "How can I help?",
     "analyzeChart": "Analyze this chart",
-    "chartPrompt": "Analyze the current chart using available evidence. Gimme an actionable trading plan.",
+    "chartPrompt": "Analyze the current chart using available evidence. Give the current recommendation and a plan for an upside breakout, a downside breakdown, and continued range trading. Include the trigger levels where the evidence supports them.",
     "placeholder": "Ask about {{context}}…",
     "more": "More actions",
     "refreshStatus": "Refresh status",
