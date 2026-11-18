@@ -16,13 +16,13 @@ const locale=require('../src/i18n/locales/en.json');
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
-  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'},holdRead=false,releaseRead;
+  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'},holdRead=false,releaseRead,failRead=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const request=route.request();
    if(request.resourceType()==='document')return route.fulfill({contentType:'text/html',body:`<style>:root{--color-primary:#5265c7;--color-text-primary:#24324a;--color-text-secondary:#607089;--color-border-subtle:#dce3ec;--color-surface:#fff}body{font:14px system-ui;margin:0;background:#f5f7fb}*{box-sizing:border-box}${css}</style><div id="app"></div>`});
    if(request.method()==='POST'){writes.push(request.postDataJSON());receipt={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order:{id:1565,status:'Submitted'},orderType:'market',marketPrice:101,orders:[{id:1565,status:'Submitted',quantity:2,filled_quantity:0}]};return route.fulfill({json:receipt});}
-   reads.push(request.url());if(holdRead)await new Promise(resolve=>releaseRead=resolve);return route.fulfill({json:receipt});
+   reads.push(request.url());if(holdRead)await new Promise(resolve=>releaseRead=resolve);return failRead?route.fulfill({status:409,json:{detail:{code:'COPILOT_PLAN_REVALIDATION_FAILED'}}}):route.fulfill({json:receipt});
   });
   await page.goto('https://fixture.invalid');await page.addScriptTag({content:js});
   const trigger=page.getByRole('button',{name:'Execute this plan'}).first();await trigger.waitFor();
@@ -46,6 +46,21 @@ const locale=require('../src/i18n/locales/en.json');
   assert.deepEqual(await startButton.boundingBox(),beforeRefresh,'loading occupies a permanent line; buttons do not jump');
   assert.equal(await startButton.isDisabled(),false,'a background read does not disable the confirmed not-started action');
   holdRead=false;releaseRead();await page.waitForFunction(()=>!document.querySelector('[aria-busy=true]'));
+  for(const width of [1400,390]){
+   await page.setViewportSize({width,height:900});
+   await startButton.scrollIntoViewIfNeeded();
+   const stableButton=await startButton.boundingBox();
+   failRead=true;await page.getByRole('button',{name:'Read execution status'}).click();
+   await page.getByRole('alert').filter({hasText:'COPILOT_PLAN_REVALIDATION_FAILED'}).waitFor();
+   assert.deepEqual(await startButton.boundingBox(),stableButton,'a failed status read must not move the execution button at width '+width);
+   holdRead=true;failRead=false;await page.getByRole('button',{name:'Read execution status'}).click();
+   await page.locator('[aria-busy=true]').waitFor();
+   assert.deepEqual(await startButton.boundingBox(),stableButton,'retrying a failed read must not move the execution button at width '+width);
+   holdRead=false;releaseRead();await page.waitForFunction(()=>!document.querySelector('[aria-busy=true]'));
+   await page.getByRole('alert').waitFor({state:'hidden'});
+   assert.deepEqual(await startButton.boundingBox(),stableButton,'successful read recovery must preserve button position at width '+width);
+  }
+  await page.setViewportSize({width:1400,height:900});
   const quantity=page.getByRole('spinbutton',{name:'Quantity (units / contracts)'});await quantity.fill('2');
   const split=page.getByRole('checkbox',{name:'Split take profit'});assert.equal(await split.isChecked(),false);
   assert.equal(await page.getByRole('combobox',{name:'Second take-profit price (TP2)'}).count(),0);

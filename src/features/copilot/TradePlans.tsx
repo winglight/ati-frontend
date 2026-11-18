@@ -114,7 +114,7 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
     <Modal open={open} title={t('copilot.plans.title')} onClose={()=>setOpen(false)} size="lg">
       <p id={id+'-help'} className={styles.notice}>{t(stored?.status==='armed'||(mutation&&mutation.body.executionMode!=='direct')?'copilot.plans.legacyHelp':'copilot.plans.help')}</p>
       <p>{plan.symbol} · {plan.timeframe} · {plan.side.toUpperCase()} · {t('copilot.plans.'+plan.trigger)} {plan.entryPrice} · {t('copilot.plans.suggestedStop',{price:plan.stopLossPrice})}</p>
-      {error&&<p role="alert">{t('copilot.plans.validation.'+error,{defaultValue:t('copilot.plans.error',{code:error})})}</p>}
+      <p role={error?'alert':undefined} aria-hidden={!error} tabIndex={error?0:undefined} className={styles.planErrorStatus}>{error?t('copilot.plans.validation.'+error,{defaultValue:t('copilot.plans.error',{code:error})}):'\u00a0'}</p>
       <p role="status" aria-live="polite" aria-busy={reading} className={styles.planReadStatus}>{reading?t('common.loading'):'\u00a0'}</p>
       {mutation&&!mutation.receipt&&<p role="status">{t('copilot.plans.pending')}</p>}
       {hasStarted?<div role="status"><p>{t('copilot.plans.'+(stored?.status==='armed'?'armed':stored?.status==='rejected'?(stored?.deploymentId?'rejected':'orderRejected'):stored?.deploymentId?'submitted':'orderSubmitted'),{id:stored?.deploymentId})} {stored?.deploymentStatus||''}</p>
