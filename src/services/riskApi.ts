@@ -419,15 +419,11 @@ export const clearGlobalHalt = async (
   if (!token || !brokerAccountId) {
     throw new Error('Authentication and a selected broker account are required');
   }
-  const result = await fetchJson<GlobalHaltResetResponse>(
+  return fetchJson<GlobalHaltResetResponse>(
     `/risk/global-halt/clear?broker_account_id=${encodeURIComponent(brokerAccountId)}${expectedScopeHash ? `&expected_scope_hash=${encodeURIComponent(expectedScopeHash)}` : ''}${expectedHaltStateHash ? `&expected_halt_state_hash=${encodeURIComponent(expectedHaltStateHash)}` : ''}&reset_request_id=${encodeURIComponent(crypto.randomUUID())}`,
     token,
     { method: 'POST' }
   );
-  if (result.cleared && !result.targetChanged && !result.currentAccountRiskStillApplies && typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('risk-global-halt-changed'));
-  }
-  return result;
 };
 
 export const mapRiskRules = (

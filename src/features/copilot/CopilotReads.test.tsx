@@ -42,7 +42,6 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     if(url.pathname.endsWith('/events')){signals.push(init!.signal!);return new Response(new ReadableStream({start(value){stream=value;}}));}
     if(url.pathname==='/specs/deployments')return json({items:[{deploymentId:1,packageId:1,versionId:1,packageName:'Fixture',symbol:'AAA',status:'running',subscriptionBindings:[]}]});
     if(url.pathname==='/orders/spec-daily-metrics')return json({items:[]});
-    if(url.pathname==='/risk/exit/summary')return json({items:[],timestamp:null});
     assert.fail(`Unexpected endpoint ${url.pathname}`);
   };
   function Harness(){
@@ -60,11 +59,11 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
   try{
     clearSessionCaches();setLanguage('en');
     const view=render(<Provider store={store}><MemoryRouter><Harness/></MemoryRouter></Provider>);
-    await waitFor(()=>assert.equal(relevant().length,3));
+    await waitFor(()=>assert.equal(relevant().length,2));
     const before=[...relevant()];
     await act(async()=>{fireEvent.click(view.getByText('Change strategy layout'));});
     await act(async()=>{fireEvent.click(view.getByText('Change exit layout'));});
-    assert.deepEqual(relevant(),before,'layout remounts must reuse the three snapshots');
+    assert.deepEqual(relevant(),before,'layout remounts must reuse the existing reads');
     fireEvent.click(view.getByText('Toggle Copilot'));
     await waitFor(()=>assert(view.container.querySelector('[data-connected="true"]')));
     fireEvent.click(view.getByRole('button',{name:/Chats/}));
@@ -90,10 +89,10 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     await waitFor(()=>assert.equal(lastReadCredential,'Bearer renewed','push-triggered reads use the current credential'));
     assert.deepEqual(relevant(),before);
     await act(async()=>{Socket.instances[0].dispatchEvent(new Event('open'));});
-    assert.deepEqual(relevant(),before,'another open notification on the same socket cannot trigger the three snapshot reads');
+    assert.deepEqual(relevant(),before,'another open notification on the same socket cannot trigger snapshot reads');
     await act(async()=>{Socket.instances[0].disconnect();});
     await waitFor(()=>assert.equal(Socket.instances.length,2),{timeout:7000});
-    await waitFor(()=>assert.equal(relevant().length,before.length+3));
+    await waitFor(()=>assert.equal(relevant().length,before.length*2));
     for(const path of before)assert.equal(relevant().filter(value=>value===path).length,2,'each real reconnect gets one compensation read: '+path);
     assert.equal(signals.length,1,'the unrelated Copilot SSE remains open during websocket recovery');
   }finally{cleanup();clearSessionCaches();globalThis.fetch=originalFetch;globalThis.WebSocket=originalSocket;}

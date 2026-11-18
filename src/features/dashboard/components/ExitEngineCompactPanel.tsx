@@ -266,16 +266,11 @@ function ExitEngineCompactPanel({
   }, [applySummary, getToken, scopeKey]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  useEffect(() => {
     if (!scopeKey) {
       setWsConnected(false);
       return;
     }
     let active = true;
-    let opened = false;
     let handle: WebSocketSubscription | null = null;
     handle = subscribeWebSocket({
       name: 'ws',
@@ -284,8 +279,6 @@ function ExitEngineCompactPanel({
         if (!active || !getToken()) return;
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
-        if (opened) void refresh(true);
-        opened = true;
       },
       onMessage: (raw) => {
         if (!active || !getToken()) return;
@@ -316,7 +309,7 @@ function ExitEngineCompactPanel({
       handle?.send({ action: 'unsubscribe', topics: ['risk.exit.summary'] });
       handle?.dispose();
     };
-  }, [applySummary, getToken, scopeKey, refresh]);
+  }, [applySummary, getToken, scopeKey]);
 
   if (hidden) {
     return null;

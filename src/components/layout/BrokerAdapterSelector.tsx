@@ -6,6 +6,7 @@ import {
   BrokerRuntimeApiError,
   changeBrokerExecutionMode,
   createBrokerSwitchIdempotencyKey,
+  fetchBrokerAdapters,
   type BrokerProfile
 } from '@services/brokerRuntimeApi';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
@@ -18,6 +19,8 @@ import { addToast } from '@store/slices/toastSlice';
 import BrokerAdapterSwitchConfirmModal from '@components/modals/BrokerAdapterSwitchConfirmModal';
 import BrokerAdapterHelpModal from '@components/modals/BrokerAdapterHelpModal';
 import styles from './BrokerAdapterSelector.module.css';
+import { useAuthenticatedScope } from '../../hooks/useAuthenticatedScope';
+import { readTradingSnapshot } from '@services/tradingSnapshots';
 
 interface BrokerAdapterSelectorProps {
   align?: 'start' | 'end';
@@ -80,9 +83,11 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const runtime = useAppSelector((state) => state.brokerRuntime);
+  const { scopeKey } = useAuthenticatedScope();
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [modeChanging, setModeChanging] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -101,9 +106,12 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
     [runtime.pendingTargetId, runtime.profiles]
   );
   const operationStatus = runtime.operation?.status ?? null;
-  const perpetualSafety = (activeProfile?.adapterType ?? activeProfile?.profileId) === 'ccxt_crypto'
-    ? activeProfile?.perpetualSafety ?? null
-    : null;
+  const isPerpetualAdapter = (activeProfile?.adapterType ?? activeProfile?.profileId) === 'ccxt_crypto';
+  const detailKey = JSON.stringify([activeProfile?.profileId, activeProfile?.brokerAccountId]);
+  const [details, setDetails] = useState<{ key: string; profiles: BrokerProfile[] } | null>(null);
+  const scopedDetailKey = JSON.stringify([scopeKey, detailKey]);
+  const detailedProfiles = details?.key === scopedDetailKey ? details.profiles : null;
+  const perpetualSafety = detailedProfiles?.find((profile) => profile.profileId === activeProfile?.profileId)?.perpetualSafety;
   const manualIntervention = operationStatus === 'failed_manual_intervention';
   const switching =
     runtime.activateStatus === 'loading' ||
@@ -112,6 +120,17 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
   const interactive =
     BROKER_ADAPTER_SWITCH_UI_ENABLED &&
     runtime.availability === 'available';
+
+  useEffect(() => {
+    if (!scopeKey || (!helpOpen && !(open && isPerpetualAdapter && safetyOpen))) return;
+    let disposed = false;
+    void readTradingSnapshot(scopeKey, `broker-details:${detailKey}`, fetchBrokerAdapters)
+      .then((snapshot) => {
+        if (!disposed) setDetails({ key: scopedDetailKey, profiles: snapshot.profiles });
+      })
+      .catch(() => { /* The compact selector remains usable during a detail read failure. */ });
+    return () => { disposed = true; };
+  }, [detailKey, helpOpen, isPerpetualAdapter, open, safetyOpen, scopeKey, scopedDetailKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,6 +159,7 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
 
   const openMenu = () => {
     if (!interactive || switching || manualIntervention) return;
+    setSafetyOpen(false);
     setOpen(true);
     globalThis.setTimeout(() => {
       const activeIndex = runtime.profiles.findIndex((profile) => profile.active);
@@ -376,7 +396,13 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
             <span aria-hidden="true">⚙</span>
             <span>{t('topbar.broker_switch.manage_accounts')}</span>
           </button>
-          {perpetualSafety ? (
+          {isPerpetualAdapter ? (
+            <button type="button" className={styles.manageAccounts} aria-expanded={safetyOpen}
+              onClick={() => setSafetyOpen((value) => !value)}>
+              {t('topbar.broker_switch.safety.title')}
+            </button>
+          ) : null}
+          {safetyOpen && perpetualSafety ? (
             <div className={styles.safetySummary} aria-label={t('topbar.broker_switch.safety.title')}>
               <div className={styles.safetyHeader}>
                 <strong>{t('topbar.broker_switch.safety.title')}</strong>
@@ -462,7 +488,7 @@ function BrokerAdapterSelector({ fallback, onManageAccounts, align = 'end' }: Br
       />
       <BrokerAdapterHelpModal
         open={helpOpen}
-        profiles={runtime.profiles}
+        profiles={detailedProfiles ?? runtime.profiles.map((profile) => ({ ...profile, capabilities: null }))}
         onClose={() => {
           setHelpOpen(false);
           triggerRef.current?.focus();

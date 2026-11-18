@@ -1068,11 +1068,18 @@ function PositionsPanel({
           const owner = Math.abs(position.quantity)>0 && strategyRows.length===1 && strategyRows[0].position_qty===position.quantity ? strategyRows[0] : null;
           const rows = deploymentId != null
             ? strategyRows.filter(row=>row.deployment_id===deploymentId).map(row=>({key:row.position_id,qty:row.position_qty,cost:row.avg_cost,atr:row.atr_value,atrTimeframe:row.atr_timeframe,sl:row.stop_loss_price,tp:row.take_profit_price,pnl:null,name:row.strategy_name}))
-            : [{key:position.id,qty:position.quantity,cost:position.avgPrice,atr:owner?owner.atr_value:resolvePositionAtr(position),atrTimeframe:owner?.atr_timeframe,sl:owner?owner.stop_loss_price:target?.sl,tp:owner?owner.take_profit_price:target?.tp,pnl:position.pnl,name:position.localSymbol}];
+            : [{key:position.id,qty:position.quantity,cost:position.avgPrice,atr:owner?owner.atr_value:resolvePositionAtr(position),atrTimeframe:owner?.atr_timeframe,sl:owner?owner.stop_loss_price:strategyRows.length?null:target?.sl,tp:owner?owner.take_profit_price:strategyRows.length?null:target?.tp,pnl:position.pnl,name:position.localSymbol}];
           const price = (value:number|null|undefined) => formatPriceWithTick(value??null,position.symbol,{tickSize:resolveTickSize(position.symbol,symbols)});
           return rows.map(row=><tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
-            <td className={tableStyles.numeric}>{row.qty}</td><td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td><td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
+            <td className={tableStyles.numeric}>{row.qty}</td>
+            <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>
+              {price(row.cost)}
+              {deploymentId == null && owner && price(owner.avg_cost) !== price(row.cost) ? (
+                <div className={tableStyles.muted}>{t('dashboard.positions.labels.strategy_entry_cost', 'Strategy entry cost')}: {price(owner.avg_cost)}</div>
+              ) : null}
+            </td>
+            <td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', row.qty !== 0 ? row.sl : null)}>{row.qty!==0?price(row.sl):'—'}</td><td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
             <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>

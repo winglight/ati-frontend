@@ -81,3 +81,14 @@ test('strategy scope uses verified allocations and never borrows the account net
   const html=renderToStaticMarkup(<PositionsPanel compact deploymentId={6} positions={[position]} exitTargets={{'CONTRACT:815824267':{sl:null,tp:null,strategyPositions:allocations}}} onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);
   assert(html.includes('27,900.00'));assert(html.includes('27,828.50'));assert(!html.includes('28,010.00'));assert(!html.includes('+600.00'));
 });
+
+test('an account short displays the broker cost and the strategy basis for its unchanged SL and TP', () => {
+  const short = { ...position, symbol: 'QQQ', localSymbol: 'QQQ', contractId: 320227571,
+    direction: 'short' as const, quantity: -40, avgPrice: 661, markPrice: 665.93, pnl: -197.40 };
+  const owner = { ...allocations[0], position_qty: -40, avg_cost: 655.45,
+    contract_id: short.contractId, local_symbol: 'QQQ', stop_loss_price: 657.45, take_profit_price: 651.45 };
+  const html = renderToStaticMarkup(<PositionsPanel compact positions={[short]}
+    exitTargets={{ 'CONTRACT:320227571': { sl: 657.45, tp: 651.45, strategyPositions: [owner] } }}
+    onSelectSymbol={() => {}} onConfigureRiskRule={() => {}} />);
+  assert.match(html, />-40<.*>661\.00<.*>(Strategy entry cost|策略入场成本): 655\.45<.*>657\.45<.*>651\.45<.*>-197\.40</);
+});

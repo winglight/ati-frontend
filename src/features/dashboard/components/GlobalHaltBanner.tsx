@@ -1,19 +1,18 @@
 import {SessionRecoveryNotice} from '@components/auth/SessionRecovery';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchGlobalHaltDiagnostics, type GlobalHaltDiagnosticsResponse } from '@services/riskApi';
+import type { GlobalHaltDiagnosticsResponse } from '@services/riskApi';
+import { subscribeWebSocket, type WebSocketSubscription } from '@services/websocketHub';
 import { storedHaltState } from '@utils/globalHalt';
 import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 import styles from '@pages/DashboardPage.module.css';
 
-export default function GlobalHaltBanner({ token, brokerAccountId, revision, sessionScope, tokenProvider, withSessionNotice = false }: {
-  token: string | null; brokerAccountId: string | null; revision: string;
+export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope, tokenProvider, withSessionNotice = false }: {
+  token: string | null; brokerAccountId: string | null;
   withSessionNotice?: boolean;
   sessionScope?: string | null; tokenProvider?: () => string | null;
 }) {
   const { t, i18n } = useTranslation();
-  // Keep standalone consumers props-only. Dashboard supplies its stable scope;
-  // legacy callers retain the original credential-scoped refresh behavior.
   const scopeKey = sessionScope === undefined ? token : sessionScope;
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -22,40 +21,53 @@ export default function GlobalHaltBanner({ token, brokerAccountId, revision, ses
   const context = JSON.stringify([scopeKey, brokerAccountId]);
   const [result, setResult] = useState<{ context: string; diagnostics: GlobalHaltDiagnosticsResponse } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    let disposed = false;
-    let request = 0;
     if (!scopeKey || !brokerAccountId) return;
-    const refresh = async () => {
-      const current = ++request;
-      const accessToken = getToken();
-      if (!accessToken) return;
-      try {
-        const diagnostics = await fetchGlobalHaltDiagnostics(accessToken, brokerAccountId, { fresh: true });
-        if (!disposed && current === request) {
+    let disposed = false;
+    let latest = -Infinity;
+    const topic = `risk.global_halt.${brokerAccountId}`;
+    let socket: WebSocketSubscription | null = null;
+    socket = subscribeWebSocket({
+      name: 'ws',
+      tokenProvider: getToken,
+      onOpen: () => socket?.send({ action: 'subscribe', topics: [topic] }),
+      onMessage: (raw) => {
+        if (disposed || !getToken()) return;
+        try {
+          const envelope = JSON.parse(raw);
+          if (envelope.type !== 'event' || envelope.event !== topic || !envelope.payload) return;
+          const diagnostics = envelope.payload as GlobalHaltDiagnosticsResponse & {
+            unavailable?: boolean; broker_account_id?: string;
+          };
+          if (diagnostics.unavailable) { setError(context); return; }
+          if (diagnostics.broker_account_id !== brokerAccountId) return;
+          const timestamp = Date.parse(diagnostics.timestamp);
+          if (!Number.isFinite(timestamp) || timestamp < latest || storedHaltState(diagnostics) === 'unknown') return;
+          latest = timestamp;
           setResult({ context, diagnostics });
           setError(null);
+        } catch {
+          // Ignore frames from other shared socket consumers.
         }
-      } catch {
-        if (!disposed && current === request) setError(context);
-      }
-    };
-    void refresh();
-    const onRefresh = () => { void refresh(); };
-    window.addEventListener('risk-global-halt-changed', onRefresh);
+      },
+      onClose: () => { if (!disposed) setError(context); },
+      onError: () => { if (!disposed) setError(context); }
+    });
     return () => {
       disposed = true;
-      window.removeEventListener('risk-global-halt-changed', onRefresh);
+      socket?.send({ action: 'unsubscribe', topics: [topic] });
+      socket?.dispose();
     };
-  }, [scopeKey, getToken, brokerAccountId, context, revision]);
+  }, [scopeKey, getToken, brokerAccountId, context, retry]);
 
-  const sessionNotice = withSessionNotice ? <SessionRecoveryNotice/> : null;
-  if (!token || !brokerAccountId) return sessionNotice;
-  if (error === context) {
-    const message = t('dashboard.risk.status_unavailable', 'Unable to refresh the current account trading halt status.');
-    return withSessionNotice ? <SessionRecoveryNotice message={message} onRecovered={() => window.dispatchEvent(new Event('risk-global-halt-changed'))}/> : <div className={styles.accountWarningBanner} role="status">{message}</div>;
-  }
-  if (result?.context !== context || storedHaltState(result.diagnostics) !== 'active') return sessionNotice;
+  const message = token && brokerAccountId && error === context
+    ? t('dashboard.risk.status_unavailable', 'Unable to refresh the current account trading halt status.') : undefined;
+  const sessionNotice = withSessionNotice
+    ? <SessionRecoveryNotice message={message} onRecovered={() => setRetry(value => value + 1)}/>
+    : message ? <div className={styles.accountWarningBanner} role="status">{message}</div> : null;
+  if (!token || !brokerAccountId || result?.context !== context ||
+      storedHaltState(result.diagnostics) !== 'active') return sessionNotice;
   const diagnostics = result.diagnostics;
   const source = diagnostics.trigger_snapshot ?? diagnostics;
   const english = i18n.language.toLowerCase().startsWith('en');

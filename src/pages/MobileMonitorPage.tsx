@@ -1023,20 +1023,28 @@ function MobileMonitorPage() {
             <div className={styles.positionList}>
               {positions.length ? (showAllPositions ? positions : [positions[positionIndex % positions.length]]).map((position) => {
                 const exitTarget = resolvePositionExitTarget(position, exitOverlayTargets);
+                const allocations = exitTarget?.strategyPositions ?? [];
+                const owner = allocations.length === 1 && allocations[0].position_qty === position.quantity
+                  ? allocations[0] : null;
+                const stop = owner ? owner.stop_loss_price : allocations.length ? null : exitTarget?.sl;
+                const target = owner ? owner.take_profit_price : allocations.length ? null : exitTarget?.tp;
                 return (
                   <article key={position.id} className={styles.positionRow}>
                     <div className={styles.positionHeadline}>
                       <div><div className={styles.positionSymbolLine}>
                         <button type="button" className={styles.symbolButton} onClick={() => setSheet({type:'kline', symbol:position.symbol})}>{position.localSymbol || position.symbol} <WorkspaceIcon name="reports" size={13}/></button>
-                        <span className={position.direction === 'long' ? styles.sidePill : styles.sidePillSell}>{position.direction === 'long' ? l('Long','多') : l('Short','空')} {Math.abs(position.quantity)}</span>
+                        <span className={position.direction === 'long' ? styles.sidePill : styles.sidePillSell}>{position.direction === 'long' ? l('Long','多') : l('Short','空')} {position.quantity}</span>
                       </div><small className={styles.smallText}>{l('Account position','账户持仓')}</small></div>
                       <div className={styles.positionPnl}><strong className={position.pnl >= 0 ? styles.positive : styles.negative}>{formatSignedMoney(position.pnl)}</strong><small>{formatPct(resolvePositionPnlPct(position))} · {l('Held','持有')} {formatHoldingDuration(position, orders, clockMs)}</small></div>
                     </div>
                     <div className={styles.positionPrices}>
-                      <div><span>{l('Average','均价')}</span><strong>{formatNumber(position.avgPrice)}</strong></div>
+                      <div><span>{l('Average','均价')}</span><strong>{formatNumber(position.avgPrice)}</strong>
+                        {owner && formatNumber(owner.avg_cost) !== formatNumber(position.avgPrice)
+                          ? <small>{l('Strategy entry cost','策略入场成本')} {formatNumber(owner.avg_cost)}</small> : null}
+                      </div>
                       <div><span>{l('Last price','现价')}</span><strong>{position.markPrice == null ? '—' : formatNumber(position.markPrice)}</strong></div>
-                      <div><span>{l('Stop SL','止损 SL')}</span><strong>{exitTarget?.sl == null ? '—' : formatNumber(exitTarget.sl)}</strong></div>
-                      <div><span>{l('Target','策略目标')}</span><strong>{exitTarget?.tp == null ? '—' : formatNumber(exitTarget.tp)}</strong></div>
+                      <div><span>{l('Stop SL','止损 SL')}</span><strong>{stop == null ? '—' : formatNumber(stop)}</strong></div>
+                      <div><span>{l('Target','策略目标')}</span><strong>{target == null ? '—' : formatNumber(target)}</strong></div>
                     </div>
                     <div className={styles.quickActions}>
                       <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close','平仓')}</button>

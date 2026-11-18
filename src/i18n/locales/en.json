@@ -645,6 +645,7 @@
         "current_atr": "Current ATR",
         "entry_atr": "Entry ATR",
         "initial_sl_price": "Initial SL",
+        "strategy_entry_cost": "Strategy entry cost",
         "current_sl_price": "Strategy SL",
         "tp_trigger_price": "TP Threshold"
       },

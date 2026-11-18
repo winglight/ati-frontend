@@ -7,7 +7,7 @@ import {loadBrokerRuntime} from './brokerRuntime';
 
 it('shares one initial adapter request across consumers, route mounts and reconnects, with explicit refresh after changes',async()=>{
   const fetch=globalThis.fetch;let reads=0,release:()=>void=()=>{};
-  globalThis.fetch=async()=>{reads++;await new Promise<void>(resolve=>{release=resolve;});return new Response(JSON.stringify({profiles:[],active_profile_id:null}),{status:200});};
+  globalThis.fetch=async(input)=>{assert.match(String(input),/\/runtime\/broker-adapters\/selector$/);reads++;await new Promise<void>(resolve=>{release=resolve;});return new Response(JSON.stringify({profiles:[],active_profile_id:null}),{status:200});};
   const base=store.getState();const local=configureStore({reducer:(state:RootState=base,action)=>({...state,brokerRuntime:reducer(action.type==='test/logout'?undefined:state.brokerRuntime,action)})});
   try {
     const first=local.dispatch(loadBrokerRuntime());

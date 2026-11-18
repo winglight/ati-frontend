@@ -645,6 +645,7 @@
         "current_atr": "当前 ATR",
         "entry_atr": "开仓 ATR",
         "initial_sl_price": "初始止损价",
+        "strategy_entry_cost": "策略入场成本",
         "current_sl_price": "策略止损价",
         "tp_trigger_price": "止盈触发价"
       },

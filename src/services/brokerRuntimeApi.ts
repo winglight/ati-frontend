@@ -407,6 +407,9 @@ const requestBrokerRuntime = async (
 export const fetchBrokerAdapters = async (): Promise<BrokerRuntimeSnapshot> =>
   mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters'));
 
+export const fetchBrokerSelector = async (): Promise<BrokerRuntimeSnapshot> =>
+  mapBrokerRuntimeSnapshot(await requestBrokerRuntime('/runtime/broker-adapters/selector'));
+
 export const validateBrokerAdapter = async (
   adapterId: string,
   signal?: AbortSignal,

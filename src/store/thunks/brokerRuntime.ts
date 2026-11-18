@@ -3,7 +3,7 @@ import i18n from '@i18n';
 import {
   activateBrokerAdapter as activateBrokerAdapterRequest,
   BrokerRuntimeApiError,
-  fetchBrokerAdapters,
+  fetchBrokerSelector,
   type BrokerRuntimeSnapshot,
   type BrokerSwitchOperation
 } from '@services/brokerRuntimeApi';
@@ -34,7 +34,7 @@ export const loadBrokerRuntime = createAsyncThunk<
   'brokerRuntime/load',
   async (_, thunkAPI) => {
     try {
-      return await fetchBrokerAdapters();
+      return await fetchBrokerSelector();
     } catch (error) {
       const apiError =
         error instanceof BrokerRuntimeApiError
