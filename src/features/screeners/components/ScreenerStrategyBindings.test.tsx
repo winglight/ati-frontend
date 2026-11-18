@@ -30,7 +30,7 @@ async function fixture(run: (calls: Array<{ path: string; body?: Record<string, 
   await act(async () => { await i18n.changeLanguage('en'); });
   const view = render(<ScreenerStrategyBindings token="mock-token" screenerId="mock-screener" />);
   try {
-    await waitFor(() => assert.equal((view.getByRole('button', { name: 'Set trading strategies' }) as HTMLButtonElement).disabled, false));
+    await waitFor(() => assert.equal((view.getByRole('button', { name: 'Set automatic trading' }) as HTMLButtonElement).disabled, false));
     await run(calls, view);
   } finally {
     cleanup();
@@ -48,10 +48,30 @@ it('retains the binding read across a same-session credential rotation', async (
   });
 });
 async function open(view: ReturnType<typeof render>) {
-  fireEvent.click(view.getByRole('button', { name: 'Set trading strategies' }));
+  fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
   await view.findByRole('checkbox', { name: 'Momentum · v1' });
 }
 const postCalls = (calls: Array<{ body?: Record<string, unknown> }>) => calls.filter(call => call.body);
+
+it('lists only active strategies and displays their already pinned versions as selected', async () => {
+  const active = { ...binding(1), versionId: 10, versionLabel: 'v0' };
+  await fixture(async (calls, view) => {
+    view.getByText('Momentum · v0');
+    assert.equal(view.queryByText('Pullback · v1'), null);
+    fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
+    const pinned = await view.findByRole('checkbox', { name: 'Momentum · v0' }) as HTMLInputElement;
+    assert.equal(pinned.checked, true);
+    assert.equal(pinned.disabled, true);
+    assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, false);
+    fireEvent.click(view.getByRole('checkbox', { name: 'Pullback · v2' }));
+    assert.equal((view.getByRole('checkbox', { name: 'Pullback · v2' }) as HTMLInputElement).checked, true);
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
+    await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
+    assert.deepEqual(postCalls(calls).map(call => call.body?.packageId), [2]);
+  }, async (path, init) => new Response(JSON.stringify({
+    items: path === '/specs/packages' ? packages : [active, { ...binding(2), enabled: Boolean(init?.body) }]
+  })));
+});
 
 it('renders English and switches the card and portal between English and Chinese', async () => {
   await fixture(async (_, view) => {
@@ -61,25 +81,25 @@ it('renders English and switches the card and portal between English and Chinese
     assert.equal(view.queryByText('No version'), null);
     assert.ok(!/[\u3400-\u9fff]/u.test(document.body.textContent ?? ''));
     await act(async () => { await i18n.changeLanguage('zh'); });
-    view.getByRole('dialog', { name: '设置交易策略' });
+    view.getByRole('dialog', { name: '设置自动交易' });
     view.getByRole('button', { name: '全选' });
-    view.getByRole('button', { name: '保存绑定' });
+    view.getByRole('button', { name: '保存自动交易' });
     await act(async () => { await i18n.changeLanguage('en'); });
-    view.getByRole('dialog', { name: 'Set trading strategies' });
+    view.getByRole('dialog', { name: 'Set automatic trading' });
     view.getByRole('button', { name: 'Select all' });
   });
 });
 
 it('uses explicit system button classes inside the portal and right-aligned action containers', async () => {
   await fixture(async (_, view) => {
-    const configure = view.getByRole('button', { name: 'Set trading strategies' });
+    const configure = view.getByRole('button', { name: 'Set automatic trading' });
     assert.ok(configure.className.includes('primaryButton'));
     assert.ok(configure.parentElement?.className.includes('bindingActions'));
     await open(view);
     for (const name of ['Select all', 'Clear', 'Cancel']) {
       assert.ok(view.getByRole('button', { name }).className.includes('secondaryButton'));
     }
-    const save = view.getByRole('button', { name: 'Save bindings' });
+    const save = view.getByRole('button', { name: 'Save automatic trading' });
     assert.ok(save.className.includes('primaryButton'));
     assert.ok(save.parentElement?.className.includes('bindingActions'));
     assert.ok(save.closest('[role="dialog"]'));
@@ -94,7 +114,7 @@ it('supports select-all and clear without including general or unversioned strat
     view.getByText('2 selected');
     fireEvent.click(view.getByRole('button', { name: 'Clear' }));
     view.getByText('0 selected');
-    assert.equal((view.getByRole('button', { name: 'Save bindings' }) as HTMLButtonElement).disabled, true);
+    assert.equal((view.getByRole('button', { name: 'Save automatic trading' }) as HTMLButtonElement).disabled, true);
   });
 });
 
@@ -118,7 +138,7 @@ it('saves the pinned version once under repeated clicks and displays the enabled
   await fixture(async (calls, view) => {
     await open(view);
     fireEvent.click(view.getByRole('checkbox', { name: 'Momentum · v1' }));
-    const save = view.getByRole('button', { name: 'Save bindings' });
+    const save = view.getByRole('button', { name: 'Save automatic trading' });
     fireEvent.click(save);
     fireEvent.click(save);
     assert.equal(postCalls(calls).length, 1);
@@ -127,10 +147,10 @@ it('saves the pinned version once under repeated clicks and displays the enabled
     assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).disabled, true);
     await act(async () => { resolvePost?.(new Response(JSON.stringify({ items: [binding(1)] }))); });
     await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
-    view.getByText('Bindings saved. Automatic trading is enabled for the selected strategy versions.');
-    view.getByText('· Automatic trading enabled');
+    view.getByText('Automatic trading enabled.');
+    view.getByText('Momentum · v1');
     await open(view);
-    assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, false);
+    assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, true);
     assert.equal(calls.some(call => /report|combination|deployment|start/.test(call.path)), false);
   }, async (path, init) => init?.body ? new Promise(resolve => { resolvePost = resolve; }) :
     new Response(JSON.stringify({ items: path === '/specs/packages' ? packages : [] })));
@@ -141,12 +161,12 @@ it('shows localized save failures inside the dialog and allows a retry', async (
   await fixture(async (calls, view) => {
     await open(view);
     fireEvent.click(view.getByRole('checkbox', { name: 'Momentum · v1' }));
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     const error = await view.findByRole('alert');
     assert.ok(error.closest('[role="dialog"]'));
-    assert.equal(error.textContent, 'Could not save or load bindings. Please try again.');
+    assert.equal(error.textContent, 'Could not save or load automatic trading settings. Please try again.');
     assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, true);
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
     assert.equal(postCalls(calls).length, 2);
   }, async (path, init) => {
@@ -160,11 +180,11 @@ it('retains only unsaved selections when a later binding fails', async () => {
   await fixture(async (calls, view) => {
     await open(view);
     fireEvent.click(view.getByRole('button', { name: 'Select all' }));
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     await view.findByRole('alert');
-    assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, false);
+    assert.equal((view.getByRole('checkbox', { name: 'Momentum · v1' }) as HTMLInputElement).checked, true);
     assert.equal((view.getByRole('checkbox', { name: 'Pullback · v2' }) as HTMLInputElement).checked, true);
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     await waitFor(() => assert.equal(Boolean(view.queryByRole('dialog')), false));
     assert.deepEqual(postCalls(calls).map(call => call.body?.packageId), [1, 2, 2]);
   }, async (path, init) => {
@@ -177,10 +197,10 @@ it('retains only unsaved selections when a later binding fails', async () => {
 it('keeps a package-load failure localized and recovers after reopening', async () => {
   let loads = 0;
   await fixture(async (_, view) => {
-    fireEvent.click(view.getByRole('button', { name: 'Set trading strategies' }));
+    fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
     await view.findByRole('alert');
     view.getByText('Could not load strategy versions. Close and reopen to try again.');
-    assert.equal((view.getByRole('button', { name: 'Save bindings' }) as HTMLButtonElement).disabled, true);
+    assert.equal((view.getByRole('button', { name: 'Save automatic trading' }) as HTMLButtonElement).disabled, true);
     fireEvent.click(view.getByRole('button', { name: 'Cancel' }));
     await open(view);
     assert.equal(Boolean(view.queryByRole('alert')), false);
@@ -193,9 +213,9 @@ it('keeps a package-load failure localized and recovers after reopening', async 
 it('does not show an empty-bindings success state on a failed initial read', async () => {
   await fixture(async (_, view) => {
     view.getByRole('alert');
-    assert.equal(view.queryByText('No Screener strategies are bound yet.'), null);
+    assert.equal(view.queryByText('No strategies have automatic trading enabled.'), null);
     await act(async () => { await i18n.changeLanguage('zh'); });
-    assert.equal(view.getByRole('alert').textContent, '无法保存或读取绑定，请重试。');
+    assert.equal(view.getByRole('alert').textContent, '无法保存或读取自动交易设置，请重试。');
   }, async () => new Response('{}', { status: 503 }));
 });
 
@@ -203,11 +223,11 @@ it('ignores stale package responses after closing and reopening the editor', asy
   let resolveOld: ((response: Response) => void) | undefined;
   let loads = 0;
   await fixture(async (_, view) => {
-    fireEvent.click(view.getByRole('button', { name: 'Set trading strategies' }));
-    assert.equal((view.getByRole('button', { name: 'Save bindings' }) as HTMLButtonElement).disabled, true);
-    assert.equal(Boolean(view.queryByText('No Screener strategy versions are available. Generate and adopt a strategy in Copilot.')), false);
+    fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
+    assert.equal((view.getByRole('button', { name: 'Save automatic trading' }) as HTMLButtonElement).disabled, true);
+    assert.equal(Boolean(view.queryByText('No Screener strategy versions are available.')), false);
     fireEvent.click(view.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(view.getByRole('button', { name: 'Set trading strategies' }));
+    fireEvent.click(view.getByRole('button', { name: 'Set automatic trading' }));
     await view.findByRole('checkbox', { name: 'Fresh · v9' });
     await act(async () => { resolveOld?.(new Response(JSON.stringify({ items: packages }))); });
     assert.equal(Boolean(view.queryByRole('checkbox', { name: 'Momentum · v1' })), false);
@@ -224,16 +244,16 @@ it('aborts and ignores an old save response when the Screener changes', async ()
   await fixture(async (calls, view) => {
     await open(view);
     fireEvent.click(view.getByRole('checkbox', { name: 'Momentum · v1' }));
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
     view.rerender(<ScreenerStrategyBindings token="mock-token" screenerId="different-screener" />);
     assert.equal(signal?.aborted, true);
     await act(async () => { finish?.(new Response(JSON.stringify({ items: [binding(1)] }))); });
-    await waitFor(() => assert.equal((view.getByRole('button', { name: 'Set trading strategies' }) as HTMLButtonElement).disabled, false));
+    await waitFor(() => assert.equal((view.getByRole('button', { name: 'Set automatic trading' }) as HTMLButtonElement).disabled, false));
     assert.equal(Boolean(view.queryByRole('dialog')), false);
     assert.equal(Boolean(view.queryByText('Momentum · v1')), false);
     assert.equal(postCalls(calls).length, 1);
     await open(view);
-    assert.equal((view.getByRole('button', { name: 'Save bindings' }) as HTMLButtonElement).disabled, true);
+    assert.equal((view.getByRole('button', { name: 'Save automatic trading' }) as HTMLButtonElement).disabled, true);
   }, async (path, init) => {
     if (init?.body) { signal = init.signal; return new Promise(resolve => { finish = resolve; }); }
     return new Response(JSON.stringify({ items: path === '/specs/packages' ? packages : [] }));
@@ -244,10 +264,10 @@ it('keeps the dialog open when an older execution service only saved a disabled 
   await fixture(async (_, view) => {
     await open(view);
     fireEvent.click(view.getByRole('checkbox', { name: 'Momentum · v1' }));
-    fireEvent.click(view.getByRole('button', { name: 'Save bindings' }));
-    await view.findByText(/The binding was saved without enabling execution/);
+    fireEvent.click(view.getByRole('button', { name: 'Save automatic trading' }));
+    await view.findByText(/Automatic trading could not be enabled/);
     assert.ok(view.getByRole('dialog'));
-    assert.equal(view.queryByText('Bindings saved. Automatic trading is enabled for the selected strategy versions.'), null);
+    assert.equal(view.queryByText('Automatic trading enabled.'), null);
   }, async (path, init) => new Response(JSON.stringify({ items: path === '/specs/packages' ? packages :
     init?.body ? [{ ...binding(1), enabled: false }] : [] })));
 });

@@ -39,6 +39,9 @@
 .rowRecentTable tbody tr:last-child td { border-bottom: 0; }
 .rowRecentEmpty { color: var(--color-text-tertiary); text-align: center !important; }
 .modalTabs { display: flex; flex: 0 0 auto; max-width: 100%; gap: .25rem; border-bottom: 1px solid var(--color-border-subtle); overflow-x: auto; }
+@media (min-width: 761px) {
+  .screenerDetailDialog { height: min(880px, calc(100dvh - 64px)); }
+}
 .modalTabs button { padding: .55rem .8rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; white-space: nowrap; }
 .modalTabs .tabActive { border-bottom-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
 .overviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n';
 import { fetchSpecPackages, type SpecPackageSummary } from '@services/specApi';
 import { resolveRequestUrl } from '@services/config';
@@ -32,7 +32,6 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
   token: string; sessionScope?: string; screenerId: string; initialPackageId?: number;
 }) {
   const { t } = useTranslation('screenerBindings');
-  const helpId = useId();
   const [items, setItems] = useState<Binding[]>([]);
   const [packages, setPackages] = useState<SpecPackageSummary[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
@@ -47,6 +46,10 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
   const saveController = useRef<AbortController | null>(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const enabled = items.filter(item => item.enabled);
+  const pinnedVersions = new Set(enabled.map(item => item.versionId));
+  const editablePackages = packages.filter(pkg => pkg.latestVersionId && !pinnedVersions.has(pkg.latestVersionId));
+  const pending = selected.filter(id => editablePackages.some(pkg => pkg.id === id));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,8 +104,8 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
   };
 
   async function save() {
-    if (busyRef.current || packagesLoading || !selected.length) return;
-    const versions = selected.map(id => packages.find(pkg => pkg.id === id));
+    if (busyRef.current || packagesLoading || !pending.length) return;
+    const versions = pending.map(id => editablePackages.find(pkg => pkg.id === id));
     if (versions.some(pkg => !pkg?.latestVersionId)) {
       setEditorError('versionUnavailable');
       return;
@@ -159,47 +162,43 @@ export default function ScreenerStrategyBindings({ token, sessionScope = token, 
 
   return <div className={styles.actionPanel}>
     <section className={styles.actionCard}>
-      <strong>{t('title')}</strong>
-      <p>{t('purpose')}</p>
-      {listLoading ? <p role="status">{t('loading')}</p> : items.map(item => <div key={item.bindingId}>
+      {listLoading ? <p role="status">{t('loading')}</p> : enabled.map(item => <div key={item.bindingId}>
         <strong>{item.strategyName} · {item.versionLabel}</strong>
-        <span> · {t(item.enabled ? 'enabled' : 'disabled')}</span>
         {item.executionStatus === 'HELD' && <span role="status"> · {t('held')}</span>}
-        {item.enabled && <div className={styles.bindingActions}>
+        <div className={styles.bindingActions}>
           <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void pause(item)}>{t('pause')}</button>
-        </div>}
+        </div>
       </div>)}
-      {!listLoading && !listError && !items.length && <p>{t('unbound')}</p>}
+      {!listLoading && !listError && !enabled.length && <p>{t('unbound')}</p>}
       {listError && <p role="alert">{t('requestFailed')}</p>}
       <div className={styles.bindingActions}>
         <button type="button" className={styles.primaryButton} disabled={listLoading || busy} onClick={openEditor}>{t('configure')}</button>
       </div>
     </section>
-    <section className={styles.actionCard}>
-      <strong>{t('selectionTitle')}</strong><p>{t('selectionRules')}</p><p>{t('selectionLimit')}</p>
-    </section>
     {saved && <p role="status">{t('saved')}</p>}
-    <Modal open={editing} onClose={closeEditor} title={t('configure')} subtitle={t('subtitle')} size="lg"
+    <Modal open={editing} onClose={closeEditor} title={t('configure')} size="lg"
       footer={<div className={styles.bindingActions}>
         <button type="button" className={styles.secondaryButton} disabled={busy} onClick={closeEditor}>{t('cancel')}</button>
-        <button type="button" className={styles.primaryButton} disabled={busy || packagesLoading || !selected.length} onClick={() => void save()}>
+        <button type="button" className={styles.primaryButton} disabled={busy || packagesLoading || !pending.length} onClick={() => void save()}>
           {t(busy ? 'saving' : 'save')}
         </button>
       </div>}>
-      <p id={helpId}>{t('help')}</p>
-      <p>{t('runtimeHint')}</p>
       <div className={styles.bindingToolbar}>
-        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || !packages.length} onClick={() => setSelected(packages.map(pkg => pkg.id))}>{t('selectAll')}</button>
-        <button type="button" className={styles.secondaryButton} disabled={busy || !selected.length} onClick={() => setSelected([])}>{t('clear')}</button>
-        <span>{t('selected', { count: selected.length })}</span>
+        <button type="button" className={styles.secondaryButton} disabled={busy || packagesLoading || !editablePackages.length} onClick={() => setSelected(editablePackages.map(pkg => pkg.id))}>{t('selectAll')}</button>
+        <button type="button" className={styles.secondaryButton} disabled={busy || !pending.length} onClick={() => setSelected([])}>{t('clear')}</button>
+        <span>{t('selected', { count: pending.length + enabled.length })}</span>
       </div>
       {packagesLoading ? <p role="status">{t('loading')}</p> : <div className={styles.bindingOptions}>
-        {packages.map(pkg => <label key={pkg.id} className={styles.bindingOption}>
-          <input type="checkbox" aria-describedby={helpId} disabled={busy} checked={selected.includes(pkg.id)}
+        {enabled.map(item => <label key={item.bindingId} className={styles.bindingOption}>
+          <input type="checkbox" disabled checked />
+          <span>{item.strategyName} · {item.versionLabel}</span>
+        </label>)}
+        {editablePackages.map(pkg => <label key={pkg.id} className={styles.bindingOption}>
+          <input type="checkbox" disabled={busy} checked={pending.includes(pkg.id)}
             onChange={event => setSelected(current => event.target.checked ? [...current, pkg.id] : current.filter(id => id !== pkg.id))} />
           <span>{pkg.name} · {pkg.latestVersionLabel}</span>
         </label>)}
-        {!packages.length && !editorError && <p>{t('noPackages')}</p>}
+        {!packages.length && !enabled.length && !editorError && <p>{t('noPackages')}</p>}
       </div>}
       {editorError && <p role="alert">{t(editorError)}</p>}
     </Modal>

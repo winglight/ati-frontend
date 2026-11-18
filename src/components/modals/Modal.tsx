@@ -23,6 +23,7 @@ export interface ModalProps {
   footer?: ReactNode;
   compactHeader?: boolean;
   variant?: 'default' | 'frameless';
+  dialogClassName?: string;
   dialogRef?: Ref<HTMLDivElement>;
 }
 
@@ -60,6 +61,7 @@ function Modal({
   footer,
   compactHeader = false,
   variant = 'default',
+  dialogClassName,
   dialogRef
 }: ModalProps) {
   const { t } = useTranslation();
@@ -89,7 +91,7 @@ function Modal({
 
   const isFrameless = variant === 'frameless';
 
-  const modalClassName = clsx(styles.modal, {
+  const modalClassName = clsx(styles.modal, dialogClassName, {
     [styles.sizeMd]: size === 'md',
     [styles.sizeLg]: size === 'lg',
     [styles.sizeXl]: size === 'xl',

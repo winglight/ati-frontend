@@ -559,6 +559,7 @@ export default function ScreenerDetailModal({ item, createMode, initialTab, init
       open
       title={createMode ? t('screeners.detail.createTitle') : item?.definition.name ?? t('screeners.detail.title')}
       size="xl"
+      dialogClassName={createMode ? undefined : styles.screenerDetailDialog}
       onClose={requestClose}
       headerActions={!createMode && tab === 'configuration' ? (
         <button type="button" className={styles.headerSaveButton} disabled={!wizardSaveState.canSave} onClick={() => void saveConfiguration()}>
