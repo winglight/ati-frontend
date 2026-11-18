@@ -35,33 +35,24 @@ export async function planRequest<T>(path:string,token:string,body?:Command):Pro
   return value as T;
 }
 
-type TradePlansProps={plans:TradePlan[]} & (
-  {pendingConfirmation:true} |
-  {pendingConfirmation?:false;turnId:string;ownerKey:string;token:string;authorized:boolean}
-);
+interface PlanAccess {turnId:string;ownerKey:string;token:string;authorized:boolean}
 
-export default function TradePlans({plans,...props}:TradePlansProps){
+export default function TradePlans({plans,pendingConfirmation=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean}){
   const {t}=useTranslation();
   if(!plans.length)return null;
   return <div className={styles.candidate}><div className={styles.tableScroll}><table>
-    {props.pendingConfirmation&&<caption>{t('copilot.plans.pendingConfirmation')}</caption>}
+    {pendingConfirmation&&<caption>{t('copilot.plans.pendingConfirmation')}</caption>}
     <thead><tr><th>{t('copilot.plans.direction')}</th><th>{t('copilot.context')}</th><th>{t('copilot.plans.entry')}</th><th>SL</th><th>TP</th></tr></thead>
-    <tbody>{plans.map(plan=>props.pendingConfirmation
-      ?<tr key={plan.id}><td>{t('copilot.plans.'+(plan.side==='buy'?'long':'short'))}</td><PlanLevels plan={plan}/></tr>
-      :<Plan key={props.ownerKey+':'+props.turnId+':'+plan.id} plan={plan} turnId={props.turnId} ownerKey={props.ownerKey} token={props.token} authorized={props.authorized}/>)}</tbody>
+    <tbody>{plans.map(plan=><Plan key={access.ownerKey+':'+access.turnId+':'+plan.id} plan={plan} {...access}
+      direction={pendingConfirmation?t('copilot.plans.'+(plan.side==='buy'?'long':'short')):plan.side.toUpperCase()}/>)}</tbody>
   </table></div></div>;
-}
-
-function PlanLevels({plan}:{plan:TradePlan}){
-  const {t}=useTranslation();
-  return <><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></>;
 }
 
 function PriceField({id,label,value,suggestions,disabled,onChange,help}:{id:string;label:string;value:string;suggestions:string[];disabled:boolean;onChange:(value:string)=>void;help:string}){
   return <label className={buttons.field}>{label}<input role="combobox" aria-autocomplete="list" aria-label={label} list={id+'-list'} type="text" inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" required value={value} disabled={disabled} onChange={event=>onChange(event.target.value)} aria-describedby={id+'-help'}/><datalist id={id+'-list'}>{[...new Set(suggestions)].map(price=><option key={price} value={price}/>)}</datalist><small id={id+'-help'}>{help}</small></label>;
 }
 
-function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean}){
+function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan:TradePlan;direction:string}){
   const {t}=useTranslation(),id=useId(),key=ownerKey+':'+turnId+':'+plan.id;
   const [open,setOpen]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<string|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
   const readBusy=useRef(false),readAgain=useRef(false),visible=useRef(false),readGeneration=useRef(0);
@@ -123,7 +114,7 @@ function Plan({plan,turnId,ownerKey,token,authorized}:{plan:TradePlan;turnId:str
   const splitEnabled=currentQuantity>1&&(mutation?Boolean(mutation.body.firstTakeProfitQuantity):draft.split);
   const hasStarted=Boolean(stored&&['armed','submitted','rejected'].includes(stored.status)),locked=Boolean(mutation)||hasStarted;
   return <>
-    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{plan.side.toUpperCase()}</button>{hasStarted&&<p role="status">{stored?.order?.id?'#'+stored.order.id+' · ':''}{t('copilot.plans.state_'+stored?.status)}</p>}</td><PlanLevels plan={plan}/></tr>
+    <tr><td><button type="button" className={styles.textButton} aria-label={t(hasStarted?'copilot.plans.details':mutation?'copilot.plans.recover':'copilot.plans.execute')} disabled={!authorized} onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{direction}</button>{hasStarted&&<p role="status">{stored?.order?.id?'#'+stored.order.id+' · ':''}{t('copilot.plans.state_'+stored?.status)}</p>}</td><td>{plan.symbol} · {plan.timeframe}<div className={styles.notice}>{t('copilot.plans.'+plan.trigger)}</div></td><td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td></tr>
     <Modal open={open} title={t('copilot.plans.title')} onClose={()=>setOpen(false)} size="lg">
       <p id={id+'-help'} className={styles.notice}>{t(stored?.status==='armed'||(mutation&&mutation.body.executionMode!=='direct')?'copilot.plans.legacyHelp':'copilot.plans.help')}</p>
       <p>{plan.symbol} · {plan.timeframe} · {plan.side.toUpperCase()} · {t('copilot.plans.'+plan.trigger)} {plan.entryPrice} · {t('copilot.plans.suggestedStop',{price:plan.stopLossPrice})}</p>

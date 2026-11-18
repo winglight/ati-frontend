@@ -8,7 +8,7 @@ const locale=require('../src/i18n/locales/en.json');
   planTransport.subscribe=options=>{globalThis.planSocket=options;const socket={send:()=>true,dispose:()=>{},isOpen:()=>true};queueMicrotask(()=>options.onOpen?.(new Event('open')));return socket;};
   const plan={id:'buy',side:'buy',trigger:'close_break_retest',symbol:'QQQ',timeframe:'5m',entryPrice:'100.25',stopLossPrice:'98.25',takeProfitPrices:['104.75','108.25']};
   const plans=[plan,{...plan,id:'sell',side:'sell',entryPrice:'98.25',stopLossPrice:'100.25',takeProfitPrices:['95.25','92.25']}];
-  createRoot(document.getElementById('app')).render(<div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={plans}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={plans} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized/><Plans plans={plans} pendingConfirmation/></div>);`},
+  createRoot(document.getElementById('app')).render(<div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={plans}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={plans} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized/><Plans plans={plans} turnId={'2'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized pendingConfirmation/></div>);`},
   bundle:true,platform:'browser',format:'iife',jsx:'automatic',write:false,outdir:'/private/tmp/ati-plan-browser',
   define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'translations',setup(build){
    build.onResolve({filter:/^@i18n$/},()=>({path:'translations',namespace:'fixture'}));
@@ -17,21 +17,28 @@ const locale=require('../src/i18n/locales/en.json');
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
-  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'},holdRead=false,releaseRead,failRead=false;
+  const page=await browser.newPage({viewport:{width:1400,height:900}}),writes=[],reads=[],errors=[];let receipt={status:'not_started'},pendingReceipt={status:'not_started'},holdRead=false,releaseRead,failRead=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const request=route.request();
    if(request.resourceType()==='document')return route.fulfill({contentType:'text/html',body:`<style>:root{--color-primary:#5265c7;--color-text-primary:#24324a;--color-text-secondary:#607089;--color-border-subtle:#dce3ec;--color-surface:#fff}body{font:14px system-ui;margin:0;background:#f5f7fb}*{box-sizing:border-box}${css}</style><div id="app"></div>`});
-   if(request.method()==='POST'){writes.push(request.postDataJSON());receipt={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order:{id:1565,status:'Submitted'},orderType:'market',marketPrice:101,orders:[{id:1565,status:'Submitted',quantity:2,filled_quantity:0}]};return route.fulfill({json:receipt});}
+   if(request.method()==='POST'){
+    const body=request.postDataJSON();writes.push(body);
+    const submitted={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order:{id:1565,status:'Submitted'},orderType:'market',marketPrice:101,orders:[{id:1565,status:'Submitted',quantity:2,filled_quantity:0}]};
+    if(body.turnId==='2'.repeat(32))pendingReceipt=submitted;else receipt=submitted;
+    return route.fulfill({json:submitted});
+   }
+   if(request.url().includes('/'+ '2'.repeat(32)+'/'))return route.fulfill({json:pendingReceipt});
    reads.push(request.url());if(holdRead)await new Promise(resolve=>releaseRead=resolve);return failRead?route.fulfill({status:409,json:{detail:{code:'COPILOT_PLAN_REVALIDATION_FAILED'}}}):route.fulfill({json:receipt});
   });
   await page.goto('https://fixture.invalid');await page.addScriptTag({content:js});
   const trigger=page.getByRole('button',{name:'Execute this plan'}).first();await trigger.waitFor();
   assert.equal(await page.getByRole('table').count(),2,'The execution and contingency tables appear without a duplicate Markdown table');
   const contingency=page.getByRole('table',{name:'Trading plans awaiting confirmation'});
-  assert.equal(await contingency.getByRole('row',{name:/Long.*100\.25.*98\.25.*104\.75/}).count(),1);
-  assert.equal(await contingency.getByRole('row',{name:/Short.*98\.25.*100\.25.*95\.25/}).count(),1);
-  assert.equal(await contingency.getByRole('button').count(),0);
+  const contingencyLong=contingency.getByRole('row',{name:/100\.25.*98\.25.*104\.75/}).getByRole('button',{name:'Execute this plan'});
+  const contingencyShort=contingency.getByRole('row',{name:/98\.25.*100\.25.*95\.25/}).getByRole('button',{name:'Execute this plan'});
+  assert.equal(await contingencyLong.textContent(),'Long');
+  assert.equal(await contingencyShort.textContent(),'Short');
   assert.equal(await trigger.textContent(),'BUY');
   assert.equal(await trigger.evaluate(node=>node.closest('td')?.nextElementSibling?.nextElementSibling?.nextElementSibling?.textContent),'98.25');
   await page.screenshot({path:'../../output/bug858-20261117/plans-desktop.png'});
@@ -102,6 +109,18 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(reads.length,closedReads,'closing discards queued push reads and late responses');
   await page.getByRole('button',{name:'Execution details'}).first().click();await page.getByRole('dialog').waitFor();
   await page.screenshot({path:'../../output/bug858-20261117/plan-order-filled.png'});
-  assert.deepEqual(errors,[]);console.log('PASS plan cards, four-column modal, explicit activation, target/quantity, Escape/focus and retained draft (mock transport only)');
+  await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.setViewportSize({width:390,height:844});
+  await contingencyShort.click();
+  const pendingDialog=page.getByRole('dialog',{name:'Execute trading plan'});
+  await pendingDialog.getByText(/QQQ · 5m · SELL.*98\.25/).waitFor();
+  assert.equal(await pendingDialog.getByRole('combobox',{name:'Stop-loss price (SL)'}).inputValue(),'100.25');
+  assert.equal(await pendingDialog.getByRole('combobox',{name:'Take-profit price (TP1)'}).inputValue(),'95.25');
+  assert.equal(writes.length,1,'Opening the pending plan must not submit an order');
+  await pendingDialog.getByRole('button',{name:'Start execution plan'}).click();
+  await contingency.getByRole('button',{name:'Execution details'}).waitFor();
+  assert.equal(writes.length,2);
+  assert.equal(writes[1].turnId,'2'.repeat(32));assert.equal(writes[1].planId,'sell');assert.equal(writes[1].executionMode,'direct');
+  assert.deepEqual(errors,[]);console.log('PASS both plan tables, four-column modal, explicit activation, target/quantity, Escape/focus and retained draft (mock transport only)');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

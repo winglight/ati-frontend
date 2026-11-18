@@ -146,9 +146,11 @@ try{
  await act(async()=>{complete!(new Response(JSON.stringify({id:'latest-turn'})));});
  await sendAndRefresh.findByText('Latest chart answer');
  const planTable=within(sendAndRefresh.getByRole('table',{name:'Trading plans awaiting confirmation'}));
- assert(planTable.getByRole('row',{name:/Long.*closes beyond.*105\.125.*103\.25.*110\.50/}));
- assert(planTable.getByRole('row',{name:/Short.*retests and holds.*100\.25.*102\.5.*95\.25/}));
- assert.equal(sendAndRefresh.queryByRole('button',{name:/Execute this plan|Prepare execution plans/}),null);
+ const longRow=planTable.getByRole('row',{name:/closes beyond.*105\.125.*103\.25.*110\.50/});
+ const shortRow=planTable.getByRole('row',{name:/retests and holds.*100\.25.*102\.5.*95\.25/});
+ assert.equal(within(longRow).getByRole('button',{name:'Execute this plan'}).textContent,'Long');
+ assert.equal(within(shortRow).getByRole('button',{name:'Execute this plan'}).textContent,'Short');
+ assert.equal(sendAndRefresh.queryByRole('button',{name:/Prepare execution plans/}),null);
  const beforeChange=reads.length;
  await act(async()=>{fireEvent.click(sendAndRefresh.getByRole('button',{name:'Switch chart'}));});
  assert(sendAndRefresh.getByText('Latest chart answer'));

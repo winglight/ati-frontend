@@ -245,7 +245,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
           ...(Array.isArray(row.result.tradePlans)?row.result.tradePlans as TradePlan[]:[]),
           ...(Array.isArray(row.result.contingencyPlans)?row.result.contingencyPlans as TradePlan[]:[]),
         ]} protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
-        {row.result&&row.feature==='chat'&&Array.isArray(row.result.contingencyPlans)&&<TradePlans plans={row.result.contingencyPlans as TradePlan[]} pendingConfirmation/>}
+        {row.result&&row.feature==='chat'&&Array.isArray(row.result.contingencyPlans)&&token&&<TradePlans plans={row.result.contingencyPlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={permissions?.authorized===true} pendingConfirmation/>}
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={permissions?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
         {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
