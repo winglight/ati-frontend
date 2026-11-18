@@ -7,7 +7,8 @@ const locale=require('../src/i18n/locales/en.json');
   import React from 'react';import {createRoot} from 'react-dom/client';import Plans,{planTransport} from './src/features/copilot/TradePlans';import Markdown from './src/features/copilot/CopilotMarkdown';
   planTransport.subscribe=options=>{globalThis.planSocket=options;const socket={send:()=>true,dispose:()=>{},isOpen:()=>true};queueMicrotask(()=>options.onOpen?.(new Event('open')));return socket;};
   const plan={id:'buy',side:'buy',trigger:'close_break_retest',symbol:'QQQ',timeframe:'5m',entryPrice:'100.25',stopLossPrice:'98.25',takeProfitPrices:['104.75','108.25']};
-  createRoot(document.getElementById('app')).render(<div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={[plan,{...plan,id:'sell',side:'sell',entryPrice:'98.25',stopLossPrice:'100.25',takeProfitPrices:['95.25','92.25']}]}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={[plan,{...plan,id:'sell',side:'sell',entryPrice:'98.25',stopLossPrice:'100.25',takeProfitPrices:['95.25','92.25']}]} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized/></div>);`},
+  const plans=[plan,{...plan,id:'sell',side:'sell',entryPrice:'98.25',stopLossPrice:'100.25',takeProfitPrices:['95.25','92.25']}];
+  createRoot(document.getElementById('app')).render(<div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={plans}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={plans} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized/><Plans plans={plans} pendingConfirmation/></div>);`},
   bundle:true,platform:'browser',format:'iife',jsx:'automatic',write:false,outdir:'/private/tmp/ati-plan-browser',
   define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'translations',setup(build){
    build.onResolve({filter:/^@i18n$/},()=>({path:'translations',namespace:'fixture'}));
@@ -26,7 +27,11 @@ const locale=require('../src/i18n/locales/en.json');
   });
   await page.goto('https://fixture.invalid');await page.addScriptTag({content:js});
   const trigger=page.getByRole('button',{name:'Execute this plan'}).first();await trigger.waitFor();
-  assert.equal(await page.getByRole('table').count(),1,'Structured plans share one confirmation table');
+  assert.equal(await page.getByRole('table').count(),2,'The execution and contingency tables appear without a duplicate Markdown table');
+  const contingency=page.getByRole('table',{name:'Trading plans awaiting confirmation'});
+  assert.equal(await contingency.getByRole('row',{name:/Long.*100\.25.*98\.25.*104\.75/}).count(),1);
+  assert.equal(await contingency.getByRole('row',{name:/Short.*98\.25.*100\.25.*95\.25/}).count(),1);
+  assert.equal(await contingency.getByRole('button').count(),0);
   assert.equal(await trigger.textContent(),'BUY');
   assert.equal(await trigger.evaluate(node=>node.closest('td')?.nextElementSibling?.nextElementSibling?.nextElementSibling?.textContent),'98.25');
   await page.screenshot({path:'../../output/bug858-20261117/plans-desktop.png'});

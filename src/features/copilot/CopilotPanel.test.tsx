@@ -55,7 +55,7 @@ try{
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(document.activeElement,strategy);
  const question=view.getByLabelText('Question');
  fireEvent.click(view.getByRole('button',{name:'Analyze this chart'}));
- assert.match((question as HTMLTextAreaElement).value,/upside breakout, a downside breakdown, and continued range trading/);
+ assert.match((question as HTMLTextAreaElement).value,/structured long and short trade plans/);
  assert.equal(writes.length,0,'The suggestion fills the composer without sending');
  assert.equal(document.activeElement,question,'Analyze this chart focuses the composer');
  fireEvent.change(question,{target:{value:'  \n  '}});
@@ -137,10 +137,18 @@ try{
  assert(turnTargets[turnTargets.length-1].includes('/new-session/turns'));
  const today=new Date();today.setHours(10,5,0,0);
  latest={id:'new-session',scope:latestScope,title:'Latest analysis',updatedAt:today.getTime()/1000,cursor:1,activeTurn:null};
+ const pendingPlans=[
+   {id:'long',side:'buy',trigger:'close_break',symbol:'QQQ',timeframe:'5m',entryPrice:'105.125',stopLossPrice:'103.25',takeProfitPrices:['110.50']},
+   {id:'short',side:'sell',trigger:'close_break_retest',symbol:'QQQ',timeframe:'5m',entryPrice:'100.25',stopLossPrice:'102.5',takeProfitPrices:['95.25']},
+ ];
  newTurns=[{id:'latest-turn',requestId:writes[0].requestId,feature:'chat',state:'completed',createdAt:latest.updatedAt,
-   input:{text:writes[0].text},result:{answer:'Latest chart answer'},errorCode:null}];
+   input:{text:writes[0].text},result:{answer:'Latest chart answer',recommendation:'HOLD',tradePlans:[],contingencyPlans:pendingPlans},errorCode:null}];
  await act(async()=>{complete!(new Response(JSON.stringify({id:'latest-turn'})));});
  await sendAndRefresh.findByText('Latest chart answer');
+ const planTable=within(sendAndRefresh.getByRole('table',{name:'Trading plans awaiting confirmation'}));
+ assert(planTable.getByRole('row',{name:/Long.*closes beyond.*105\.125.*103\.25.*110\.50/}));
+ assert(planTable.getByRole('row',{name:/Short.*retests and holds.*100\.25.*102\.5.*95\.25/}));
+ assert.equal(sendAndRefresh.queryByRole('button',{name:/Execute this plan|Prepare execution plans/}),null);
  const beforeChange=reads.length;
  await act(async()=>{fireEvent.click(sendAndRefresh.getByRole('button',{name:'Switch chart'}));});
  assert(sendAndRefresh.getByText('Latest chart answer'));
@@ -149,6 +157,7 @@ try{
  const restored=render(<Harness switched/>);
  fireEvent.click(restored.getByRole('button',{name:'Open Copilot'}));
  await restored.findByText('Latest chart answer');
+ assert(restored.getByRole('table',{name:'Trading plans awaiting confirmation'}));
  assert.deepEqual(scopes[scopes.length-1],latestScope);
  fireEvent.click(restored.getByRole('button',{name:'Chats'}));
  const todayChat=await restored.findByRole('menuitem',{name:/Latest analysis/});
