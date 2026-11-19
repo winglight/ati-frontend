@@ -758,6 +758,7 @@ export const fetchRiskRuleEvents = async (
 };
 
 export interface GlobalRiskSettingsPayload {
+  stop_loss_execution?: 'broker_stp' | 'risk_market';
   max_drawdown_ratio: number;
   max_loss_streak_trades: number;
   consecutive_loss_days_threshold: number;
@@ -772,6 +773,16 @@ export interface GlobalRiskSettingsResponse {
   defaults: GlobalRiskSettingsPayload;
   defaultsVersion: string;
 }
+
+export type PositionExitField = 'sl' | 'tp';
+
+export const updatePositionExitLevel = (
+  token: string, brokerAccountId: string,
+  input: { symbol: string; contract_id: number; position_id: string; field: PositionExitField; price: number }
+) => fetchJson<{ desired_price: number; confirmed_stop_price: number | null }>(
+  `/risk/exit/position-level?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+  token, { method: 'PUT', body: JSON.stringify(input) }
+);
 
 export interface GlobalRiskStatusResponse {
   adapter_id?: string | null;
@@ -895,7 +906,7 @@ export interface ExitIntentItem {
 export interface StrategyPositionExitSummary {
   position_id: string;
   owner_id: string;
-  deployment_id: number;
+  deployment_id: number | null;
   strategy_name: string;
   position_qty: number;
   avg_cost: number;
@@ -908,6 +919,9 @@ export interface StrategyPositionExitSummary {
   initial_stop_loss_price?: number | null;
   stop_loss_price: number | null;
   take_profit_price: number | null;
+  price_editable?: boolean;
+  stop_loss_execution?: 'broker_stp' | 'risk_market';
+  confirmed_stop_price?: number | null;
 }
 
 export interface ExitSymbolSummaryItem {

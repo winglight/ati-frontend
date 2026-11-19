@@ -260,7 +260,10 @@ export default function PineEnabledMarketChart({
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const markerPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
-  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const priceLinesRef = useRef(new Map<string, IPriceLine>());
+  const overlaysRef = useRef(overlays);
+  overlaysRef.current = overlays;
+  const dragRef = useRef<{ overlay: PriceOverlay; pointerId: number; startY: number; price: number } | null>(null);
   const indicatorHandlesRef = useRef(new Map<string, { offset: number; handle: IndicatorRenderHandle }>());
   const indicatorPaneLayoutRef = useRef(new Map<string, number>());
   const indicatorPaneKeysRef = useRef<string[]>(['main']);
@@ -429,7 +432,7 @@ export default function PineEnabledMarketChart({
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
       markerPluginRef.current = null;
-      priceLinesRef.current = [];
+      priceLinesRef.current.clear();
       overlaySignatureRef.current = '';
       indicatorHandles.clear();
       dataIdentityRef.current = null;
@@ -500,18 +503,103 @@ export default function PineEnabledMarketChart({
     const signature = JSON.stringify(overlays);
     if (overlaySignatureRef.current === signature) return;
     overlaySignatureRef.current = signature;
-    for (const line of priceLinesRef.current) series.removePriceLine(line);
-    priceLinesRef.current = overlays.filter((overlay) => Number.isFinite(overlay.price)).map((overlay) =>
-      series.createPriceLine({
-        price: overlay.price,
+    for (const line of priceLinesRef.current.values()) series.removePriceLine(line);
+    priceLinesRef.current = new Map(overlays.filter((overlay) => Number.isFinite(overlay.price)).map((overlay) => [
+      overlay.id, series.createPriceLine({
+        price: dragRef.current?.overlay.id === overlay.id ? dragRef.current.price : overlay.price,
         color: overlay.color,
         lineWidth: 1,
         lineStyle: overlay.dashed ? LineStyle.Dashed : LineStyle.Solid,
         axisLabelVisible: true,
         title: overlay.label
       })
-    );
+    ]));
   }, [overlays]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const series = candleSeriesRef.current;
+    const chart = chartRef.current;
+    if (!container || !series || !chart) return;
+    const chartY = (event: PointerEvent) => event.clientY - container.getBoundingClientRect().top;
+    const inPane = (y: number) => y >= 0 && y <= (chart.panes()[0]?.getHeight() ?? 0);
+    const pick = (y: number) => {
+      if (!inPane(y)) return undefined;
+      let closest: PriceOverlay | undefined;
+      let distance = 8;
+      for (const overlay of overlaysRef.current) {
+        if (!overlay.draggable || !overlay.onDrag) continue;
+        const coordinate = series.priceToCoordinate(overlay.price);
+        if (coordinate == null) continue;
+        const delta = Math.abs(coordinate - y);
+        if (delta === distance) closest = undefined;
+        if (delta >= distance) continue;
+        distance = delta;
+        closest = overlay;
+      }
+      return closest;
+    };
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || dragRef.current) return;
+      const y = chartY(event);
+      const overlay = pick(y);
+      if (!overlay) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dragRef.current = { overlay, pointerId: event.pointerId, startY: y, price: overlay.price };
+      container.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      const y = chartY(event);
+      if (!drag) {
+        container.style.cursor = pick(y) ? 'ns-resize' : '';
+        return;
+      }
+      if (drag.pointerId !== event.pointerId) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const price = inPane(y) ? series.coordinateToPrice(y) : null;
+      if (price == null || !Number.isFinite(price) || price <= 0) return;
+      drag.price = price;
+      priceLinesRef.current.get(drag.overlay.id)?.applyOptions({ price });
+    };
+    const reset = () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      const current = overlaysRef.current.find(overlay => overlay.id === drag.overlay.id);
+      if (current) priceLinesRef.current.get(current.id)?.applyOptions({ price: current.price });
+      if (container.hasPointerCapture(drag.pointerId)) container.releasePointerCapture(drag.pointerId);
+    };
+    const finish = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      reset();
+      const y = chartY(event);
+      if (event.type === 'pointerup' && inPane(y) && Math.abs(y - drag.startY) >= 3
+          && overlaysRef.current.some(overlay => overlay.id === drag.overlay.id && overlay.draggable)) {
+        const price = series.coordinateToPrice(y);
+        if (price != null && Number.isFinite(price) && price > 0) drag.overlay.onDrag?.(price);
+      }
+    };
+    container.addEventListener('pointerdown', down, true);
+    container.addEventListener('pointermove', move, true);
+    container.addEventListener('pointerup', finish, true);
+    container.addEventListener('pointercancel', finish, true);
+    container.addEventListener('lostpointercapture', finish, true);
+    return () => {
+      reset();
+      container.style.cursor = '';
+      container.removeEventListener('pointerdown', down, true);
+      container.removeEventListener('pointermove', move, true);
+      container.removeEventListener('pointerup', finish, true);
+      container.removeEventListener('pointercancel', finish, true);
+      container.removeEventListener('lostpointercapture', finish, true);
+    };
+  }, [dataKey]);
 
   useEffect(() => {
     const chart = chartRef.current;

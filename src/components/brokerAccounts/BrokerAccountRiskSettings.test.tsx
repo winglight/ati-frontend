@@ -18,11 +18,15 @@ try {
   const view = render(<BrokerAccountRiskSettings accountId="viewed-B" token="test" readOnly={false} onDirtyChange={value => { dirty = value; }} />);
   await waitFor(() => assert(view.getByLabelText('Maximum intraday equity drawdown (%)')));
   const drawdown = view.getByLabelText('Maximum intraday equity drawdown (%)') as HTMLInputElement;
+  const execution = view.getByLabelText('Stop-loss execution') as HTMLSelectElement;
+  assert.equal(execution.value, 'broker_stp', 'older policies use the STP default');
   assert.equal(drawdown.value, '5');
+  fireEvent.change(execution, { target: { value: 'risk_market' } });
   fireEvent.change(drawdown, { target: { value: '7' } });
   assert(dirty);
   fireEvent.click(view.getByText('Restore defaults'));
   assert.equal(drawdown.value, '5');
+  assert.equal(execution.value, 'broker_stp');
   assert.equal(requests.length, 1, 'restoring defaults only changes the draft');
   fireEvent.submit(view.container.querySelector('form')!);
   await waitFor(() => assert.equal(dirty, false));
@@ -31,7 +35,7 @@ try {
   assert.equal(view.queryByRole('dialog'), null);
   assert(requests.every(request => request.url.includes('broker_account_id=viewed-B')));
   assert.equal(requests[1].method, 'POST');
-  assert.deepEqual(requests[1].body, defaults);
+  assert.deepEqual(requests[1].body, { ...defaults, stop_loss_execution: 'broker_stp' });
   cleanup();
 
   requests.length = 0;
@@ -57,9 +61,10 @@ try {
   assert.equal(requests.length, 1, 'integer fields reject fractions');
   fireEvent.click(missing.getByText('OK'));
   fireEvent.change(missing.getByLabelText('Consecutive losing trades'), { target: { value: '3' } });
+  fireEvent.change(missing.getByLabelText('Stop-loss execution'), { target: { value: 'risk_market' } });
   fireEvent.submit(missing.container.querySelector('form')!);
   await waitFor(() => assert(missing.getByRole('dialog', { name: 'Saved' })));
-  assert.deepEqual(requests[1].body, { ...defaults, max_drawdown_ratio: .04 });
+  assert.deepEqual(requests[1].body, { ...defaults, max_drawdown_ratio: .04, stop_loss_execution: 'risk_market' });
   assert(requests[1].url.includes('broker_account_id=unconfigured'));
   cleanup();
 

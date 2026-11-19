@@ -88,7 +88,7 @@ import { resetRiskRuleSave } from '@store/slices/riskSlice';
 
 import { addToast } from '@store/slices/toastSlice';
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
-import { fetchRiskRules, mapRiskRules } from '@services/riskApi';
+import { fetchRiskRules, mapRiskRules, updatePositionExitLevel, type PositionExitField, type StrategyPositionExitSummary } from '@services/riskApi';
 import { setRiskRules } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
@@ -1052,6 +1052,32 @@ function DashboardPage() {
     void dispatch(refreshAccountPositions());
   }, [dispatch]);
 
+  const pendingExitLevelEdits = useRef(new Set<string>());
+  const handleChangeExitLevel = useCallback(async (
+    row: StrategyPositionExitSummary, field: PositionExitField, price: number
+  ) => {
+    if (!token || !activeBrokerProfile?.brokerAccountId || row.contract_id == null) return;
+    const key = `${row.position_id}:${field}`;
+    if (pendingExitLevelEdits.current.has(key)) return;
+    pendingExitLevelEdits.current.add(key);
+    try {
+      const result = await updatePositionExitLevel(token, activeBrokerProfile.brokerAccountId, {
+        symbol: effectiveSymbol, contract_id: row.contract_id, position_id: row.position_id, field, price
+      });
+      setExitOverlayTargets(current => Object.fromEntries(Object.entries(current).map(([symbol, target]) => {
+        const rows = target.strategyPositions;
+        if (!rows?.some(candidate => candidate.position_id === row.position_id)) return [symbol, target];
+        return [symbol, { ...target, strategyPositions: rows.map(candidate => candidate.position_id === row.position_id
+          ? { ...candidate, [field === 'sl' ? 'stop_loss_price' : 'take_profit_price']: result.desired_price }
+          : candidate) }];
+      })));
+    } catch (reason) {
+      dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed', 'Could not change SL/TP'), variant: 'error' }));
+    } finally {
+      pendingExitLevelEdits.current.delete(key);
+    }
+  }, [activeBrokerProfile?.brokerAccountId, dispatch, effectiveSymbol, t, token]);
+
   const handleOpenExitEngineDetails = useCallback(() => {
     window.location.assign('/exit-engine');
   }, []);
@@ -1399,6 +1425,7 @@ function DashboardPage() {
                     onToggleRiskRule={handleToggleInlineRiskRule}
                     onRetryConnection={handleRetryRealtimeConnection}
                     exitTarget={selectedExitTarget}
+                    onChangeExitLevel={activeBrokerProfile?.brokerAccountId && token ? handleChangeExitLevel : undefined}
                   />
                 </Suspense>
 

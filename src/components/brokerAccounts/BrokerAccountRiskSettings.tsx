@@ -11,7 +11,7 @@ interface Props {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-type NumericField = Exclude<keyof GlobalRiskSettingsPayload, 'weekend_force_close'>;
+type NumericField = Exclude<keyof GlobalRiskSettingsPayload, 'weekend_force_close' | 'stop_loss_execution'>;
 const fields: Array<{ key: NumericField; en: string; zh: string; min: number; step: number; optional?: boolean; factor?: number; max?: number }> = [
   { key: 'max_drawdown_ratio', en: 'Maximum intraday equity drawdown (%)', zh: '日内账户净值最大回撤（%）', min: 0, max: 100, step: .01, factor: 100 },
   { key: 'max_loss_streak_trades', en: 'Consecutive losing trades', zh: '连续亏损笔数', min: 1, step: 1 },
@@ -27,6 +27,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
   const l = (en: string, zh: string) => english ? en : zh;
   const [values, setValues] = useState<Partial<Record<NumericField, string>>>({});
   const [weekend, setWeekend] = useState(false);
+  const [stopExecution, setStopExecution] = useState<'broker_stp' | 'risk_market'>('broker_stp');
   const [defaults, setDefaults] = useState<GlobalRiskSettingsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [configurationRequired, setConfigurationRequired] = useState(false);
@@ -39,6 +40,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
   const restore = useCallback((settings: GlobalRiskSettingsPayload) => {
     setValues(Object.fromEntries(fields.map(field => [field.key, settings[field.key] == null ? '' : String(Number(settings[field.key]) * (field.factor ?? 1))])));
     setWeekend(settings.weekend_force_close ?? false);
+    setStopExecution(settings.stop_loss_execution ?? 'broker_stp');
   }, []);
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
     }
     const payload = Object.fromEntries(fields.map(field => [field.key, !(values[field.key] ?? '').trim() && field.optional ? null : Number(values[field.key]) / (field.factor ?? 1)])) as unknown as GlobalRiskSettingsPayload;
     payload.weekend_force_close = weekend;
+    payload.stop_loss_execution = stopExecution;
     savePending.current = true;
     setSaving(true);
     setError(null);
@@ -116,6 +119,11 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
     {!loaded && !error ? <p>{l('Loading account settings…', '正在加载账户设置…')}</p> : null}
     {configurationRequired ? <p role="status">{l('Account risk settings are missing; checks requiring these settings cannot be evaluated. Any legacy configuration shown is reference only, not effective for this account. Enter and save a complete account policy; no fallback values have been copied. This does not add an entry block or clear an existing halt.', '缺少账户级风控配置，依赖这些配置的检查无法评估。若显示旧配置，其仅供参考，未生效到账户。请完整填写并明确保存；此表单未复制任何回退值。此状态不新增开仓阻断，也不会解除已有风控暂停。')}</p> : null}
     {loaded ? <>
+      <label>{l('Stop-loss execution', '止损执行方式')}<select value={stopExecution} disabled={readOnly || saving}
+        onChange={event => { setStopExecution(event.target.value === 'risk_market' ? 'risk_market' : 'broker_stp'); onDirtyChange(true); }}>
+        <option value="broker_stp">{l('Broker stop order (STP)', '券商止损单（STP）')}</option>
+        <option value="risk_market">{l('Risk market exit on price crossing', '风控订阅触价后市价平仓')}</option>
+      </select></label>
       {fields.map(field => <label key={field.key}>{l(field.en, field.zh)}<input type="number" required={!field.optional} min={field.min} max={field.max} step={field.step} value={values[field.key] ?? ''} placeholder={field.optional ? l('Not enabled', '未启用') : undefined} disabled={readOnly || saving} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); onDirtyChange(true); }} /></label>)}
       <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
       {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={!defaults || saving} onClick={() => { if (defaults) { restore(defaults); onDirtyChange(true); } }}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save account risk', '保存账户风控')}</button></div> : null}
