@@ -5,6 +5,10 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { fetchNotificationSettings, saveNotificationSettings } from '@store/thunks/notificationSettings';
 import type { NotificationSettingsPayload } from '@services/notificationSettingsApi';
 import { useTranslation } from '@i18n';
+import {
+  COPILOT_NOTIFICATION_LABELS, hasBrowserNotificationSupport,
+  isCopilotNotification, requestPermissionIfNeeded
+} from '@utils/browserNotifications';
 
 interface NotificationSettingsModalProps {
   open: boolean;
@@ -37,8 +41,16 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
   const settingsState = useAppSelector((state) => state.notificationSettings);
   const [formState, setFormState] = useState<NotificationSettingsPayload>(defaultPayload);
   const [touched, setTouched] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState<NotificationPermission>();
 
   const moduleDefinitions = settingsState.data?.moduleDefinitions ?? {};
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setBrowserPermission(hasBrowserNotificationSupport() ? Notification.permission : undefined);
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -291,6 +303,17 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
 
   const renderModulesTab = () => (
     <div className={styles.tabContent}>
+      {browserPermission === 'default' ? (
+        <button type="button" className={styles.outlineButton} onClick={async () => {
+          await requestPermissionIfNeeded();
+          setBrowserPermission(Notification.permission);
+        }}>
+          {l('Allow Chrome notifications', '允许 Chrome 通知')}
+        </button>
+      ) : null}
+      {browserPermission === 'denied' ? (
+        <p>{l('Chrome notifications are blocked in site settings.', 'Chrome 已在网站设置中禁止通知。')}</p>
+      ) : null}
       <div className={styles.moduleTableWrapper}>
         <table className={styles.moduleTable}>
           <thead>
@@ -304,19 +327,21 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
           <tbody>
             {Object.entries(moduleDefinitions).map(([key, label]) => {
               const prefs = formState.modules[key] ?? { chrome: true, telegram: false, email: false };
+              const eventLabel = isCopilotNotification(key) ? COPILOT_NOTIFICATION_LABELS[key][isEnglish ? 'en' : 'zh'] : label;
               return (
                 <tr key={key}>
-                  <td>{label}</td>
+                  <td>{eventLabel}</td>
                   <td>
                     <label className={styles.checkboxCell}>
                       <input
                         type="checkbox"
+                        aria-label={`${eventLabel} · Chrome`}
                         checked={prefs.chrome}
                         onChange={(event) => handleModuleToggle(key, 'chrome', event.target.checked)}
                       />
                     </label>
                   </td>
-                  <td>
+                  <td>{key === 'copilot_reply' ? '—' : (
                     <label className={styles.checkboxCell}>
                       <input
                         type="checkbox"
@@ -324,8 +349,8 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
                         onChange={(event) => handleModuleToggle(key, 'telegram', event.target.checked)}
                       />
                     </label>
-                  </td>
-                  <td>
+                  )}</td>
+                  <td>{key === 'copilot_reply' ? '—' : (
                     <label className={styles.checkboxCell}>
                       <input
                         type="checkbox"
@@ -333,7 +358,7 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
                         onChange={(event) => handleModuleToggle(key, 'email', event.target.checked)}
                       />
                     </label>
-                  </td>
+                  )}</td>
                 </tr>
               );
             })}

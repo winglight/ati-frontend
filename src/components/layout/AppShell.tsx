@@ -8,7 +8,9 @@ import NotificationCenterModal from '../modals/NotificationCenterModal';
 import NotificationsRealtimeClient from '@services/notificationsRealtime';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
+import { fetchNotificationSettings } from '@store/thunks/notificationSettings';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
+import { showBrowserNotification } from '@utils/browserNotifications';
 import TopBar from './TopBar';
 import WorkspaceStatusBanner from './WorkspaceStatusBanner';
 import ThemeMenu from './ThemeMenu';
@@ -48,6 +50,7 @@ function AppShell({ children }: AppShellProps) {
   useLayoutEffect(() => {setCopilotOpen(false);}, [location.pathname]);
   const authStatus = useAppSelector((state) => state.auth.status);
   const authToken = useAppSelector((state) => state.auth.token);
+  const hasAuthToken = Boolean(authToken);
   const user = useAppSelector((state) => state.auth.user);
   useLanguagePreferenceSync(user);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -95,20 +98,31 @@ function AppShell({ children }: AppShellProps) {
       return;
     }
 
+    const settingsReady = hasAuthToken ? dispatch(fetchNotificationSettings()) : null;
+    let active = true;
     const client = new NotificationsRealtimeClient({
       dispatch,
-      tokenProvider: () => store.getState().auth.token ?? (allowAnonymous ? 'anonymous' : null)
+      tokenProvider: () => store.getState().auth.token ?? (allowAnonymous ? 'anonymous' : null),
+      onCopilotNotification: async (notification) => {
+        await settingsReady;
+        if (!active || !settingsReady || !notification.event) return;
+        const settings = store.getState().notificationSettings.data;
+        if (settings && settings.modules[notification.event]?.chrome !== false) {
+          showBrowserNotification(notification);
+        }
+      }
     });
     notificationsRealtimeRef.current = client;
     void client.connect();
 
     return () => {
+      active = false;
       void client.disconnect();
       if (notificationsRealtimeRef.current === client) {
         notificationsRealtimeRef.current = null;
       }
     };
-  }, [allowAnonymous, dispatch, canUseBusiness, store]);
+  }, [allowAnonymous, dispatch, canUseBusiness, hasAuthToken, store]);
 
   const closeModalLayer = () => {
     setNotificationsOpen(false);

@@ -3,6 +3,7 @@ import { normalizeServerTimestampToUtc } from '../utils/timezone.js';
 import { resolveRequestUrl } from './config.js';
 
 export interface NotificationRecordPayload {
+  desktopOnly?: boolean;
   id?: string | number | null;
   message?: string;
   level?: string;

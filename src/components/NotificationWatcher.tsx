@@ -2,30 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useAppSelector } from '@store/hooks';
 import type { NotificationItem } from '@features/dashboard/types';
 import type { NotificationSettingsResponse } from '@services/notificationSettingsApi';
-import { resolveNotificationContent } from '@utils/notificationLocalization';
-import i18n from '@i18n';
-
-const hasBrowserNotificationSupport = (): boolean =>
-  typeof window !== 'undefined' && 'Notification' in window;
-
-const requestPermissionIfNeeded = async (): Promise<boolean> => {
-  if (!hasBrowserNotificationSupport()) {
-    return false;
-  }
-  if (Notification.permission === 'granted') {
-    return true;
-  }
-  if (Notification.permission === 'denied') {
-    return false;
-  }
-  try {
-    const result = await Notification.requestPermission();
-    return result === 'granted';
-  } catch (error) {
-    console.warn('请求浏览器通知权限失败：', error);
-    return false;
-  }
-};
+import { isCopilotNotification, requestPermissionIfNeeded, showBrowserNotification } from '@utils/browserNotifications';
 
 const shouldDeliverBrowserNotification = (
   notification: NotificationItem,
@@ -38,28 +15,6 @@ const shouldDeliverBrowserNotification = (
     return prefs.chrome;
   }
   return true;
-};
-
-const showBrowserNotification = (notification: NotificationItem) => {
-  if (!hasBrowserNotificationSupport() || Notification.permission !== 'granted') {
-    return;
-  }
-  const content = resolveNotificationContent(notification);
-  const title = content.title || (i18n.language.startsWith('en') ? 'Notification' : '通知');
-  const body = content.message;
-  try {
-    new Notification(title, {
-      body,
-      tag: notification.id,
-      data: {
-        event: notification.event,
-        status: notification.status,
-        channel: notification.channel
-      }
-    });
-  } catch (error) {
-    console.warn('发送浏览器通知失败：', error);
-  }
 };
 
 const MAX_DELIVERED_IDS = 300;
@@ -94,7 +49,7 @@ const NotificationWatcher = () => {
     }
     const deliver = async () => {
       const pending = notifications.filter((item) => {
-        if (deliveredRef.current.has(item.id)) {
+        if (isCopilotNotification(item.event) || deliveredRef.current.has(item.id)) {
           return false;
         }
         if (!shouldDeliverBrowserNotification(item, settings)) {

@@ -1,4 +1,6 @@
 import type { AppDispatch } from '@store/index';
+import type { NotificationItem } from '@features/dashboard/types';
+import { isCopilotNotification } from '@utils/browserNotifications';
 import { setConnectionStatus, setHeartbeat } from '@store/slices/realtimeSlice';
 import { mergeNotificationsSnapshot, pushNotification } from '@store/slices/notificationsSlice';
 import { mapNotificationRecord, type NotificationRecordPayload } from './notificationsApi';
@@ -10,6 +12,7 @@ import {
 interface NotificationsRealtimeClientOptions {
   dispatch: AppDispatch;
   tokenProvider: () => string | null;
+  onCopilotNotification?: (notification: NotificationItem) => void;
 }
 
 interface WebSocketEnvelope {
@@ -31,10 +34,12 @@ export class NotificationsRealtimeClient {
 
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
+  private readonly onCopilotNotification: NotificationsRealtimeClientOptions['onCopilotNotification'];
 
   constructor(options: NotificationsRealtimeClientOptions) {
     this.dispatch = options.dispatch;
     this.tokenProvider = options.tokenProvider;
+    this.onCopilotNotification = options.onCopilotNotification;
   }
 
   async connect() {
@@ -131,8 +136,14 @@ export class NotificationsRealtimeClient {
       return;
     }
 
-    const notification = mapNotificationRecord(payload as NotificationRecordPayload);
-    this.dispatch(pushNotification(notification));
+    const record = payload as NotificationRecordPayload;
+    const notification = mapNotificationRecord(record);
+    if (!record.desktopOnly) {
+      this.dispatch(pushNotification(notification));
+    }
+    if (isCopilotNotification(notification.event)) {
+      this.onCopilotNotification?.(notification);
+    }
     this.markHeartbeat(envelope.timestamp);
   }
 
