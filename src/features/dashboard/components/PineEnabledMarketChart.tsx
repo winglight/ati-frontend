@@ -504,9 +504,10 @@ export default function PineEnabledMarketChart({
     if (overlaySignatureRef.current === signature) return;
     overlaySignatureRef.current = signature;
     for (const line of priceLinesRef.current.values()) series.removePriceLine(line);
+    const drag = dragRef.current;
     priceLinesRef.current = new Map(overlays.filter((overlay) => Number.isFinite(overlay.price)).map((overlay) => [
       overlay.id, series.createPriceLine({
-        price: dragRef.current?.overlay.id === overlay.id ? dragRef.current.price : overlay.price,
+        price: drag && drag.overlay.id === overlay.id ? drag.price : overlay.price,
         color: overlay.color,
         lineWidth: 1,
         lineStyle: overlay.dashed ? LineStyle.Dashed : LineStyle.Solid,
