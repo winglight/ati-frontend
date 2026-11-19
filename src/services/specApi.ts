@@ -209,6 +209,18 @@ export interface SpecCloudWorkflowSummary {
   boundStrategyId?: string | null;
   boundStrategyName?: string | null;
   online: boolean;
+  symbol?: string | null;
+  timeframe?: string | null;
+  versionNumber?: number | null;
+  sourceType?: string | null;
+  sourceAuditId?: string | null;
+  sourceAuditTitle?: string | null;
+  sourceBranchTitle?: string | null;
+  latestBacktest?: {
+    totalPnl: number | null;
+    annualizedReturn: number | null;
+    sharpeRatio: number | null;
+  } | null;
   updatedAt?: string | null;
   requestedSymbols: string[];
   requestedAssetClasses: string[];

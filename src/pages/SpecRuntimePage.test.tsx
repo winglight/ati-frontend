@@ -24,6 +24,8 @@ const initialDeployments = [1, 2, 3].map((id) => ({
 let deployments = [...initialDeployments];
 let failId: number | null = null;
 const deletes: number[] = [];
+const cloudImports: unknown[] = [];
+let cloudReads = 0;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = new URL(String(input), 'http://localhost').pathname;
@@ -36,7 +38,21 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(null, { status: 204 });
   }
   let payload: unknown = {};
-  if (path.endsWith('/specs/packages')) payload = { items: packages };
+  if (path.endsWith('/specs/cloud/workflows')) {
+    cloudReads++;
+    payload = { items: [
+      { workflowId: 'cloud-a', name: 'Cloud strategy', status: 'draft', symbol: 'MNQ', timeframe: '5m', versionNumber: 4,
+        sourceAuditId: 'audit-a', sourceAuditTitle: 'Audit A', sourceBranchTitle: 'Branch A',
+        latestBacktest: { totalPnl: -123.45, annualizedReturn: 1.75, sharpeRatio: 0 }, updatedAt: '2026-11-18T12:00:00Z' },
+      { workflowId: 'older', name: 'Legacy cloud strategy', status: 'draft' },
+    ] };
+  } else if (path.endsWith('/specs/cloud/workflows/import')) {
+    cloudImports.push(JSON.parse(String(init?.body)));
+    payload = {
+      importResult: { ok: true, accepted: true, issues: [], summary: { packageKey: 'spec-1', versionLabel: 'v1' } },
+      package: packages[0], version: { id: 1, versionLabel: 'v1' },
+    };
+  } else if (path.endsWith('/specs/packages')) payload = { items: packages };
   else if (path.endsWith('/specs/deployments')) payload = { items: deployments };
   else if (/\/specs\/packages\/\d+$/.test(path)) payload = { package: packages[Number(path.split('/').pop()) - 1], versions: [], agentStrategy: false };
   else if (match) payload = deployments.find((item) => item.deploymentId === Number(match[1]));
@@ -68,6 +84,28 @@ try {
   assert(view.getByRole('link', {name: 'Reports'}).getAttribute('href') === '/reports', 'Reports keeps its original entry on the merged page');
   assert(view.getByRole('button', {name: 'Performance'}), 'native performance entry remains available from either layer');
   assert(!view.container.querySelector('a[href="/spec-runtime"]'), 'only the retired Specs page entry is removed');
+  const importEntry = view.getByRole('button', { name: 'Import from Studio' });
+  assert(importEntry.className === view.getByRole('button', { name: 'Performance' }).className, 'header import uses the toolbar button style');
+  assert(cloudReads === 0, 'closed import modal must not load Studio strategies');
+  fireEvent.click(importEntry);
+  const importDialog = within(view.getByRole('dialog', { name: 'Import strategies' }));
+  const importTable = within(await importDialog.findByRole('table', { name: 'Studio strategies' }));
+  assert(importTable.getAllByRole('columnheader').map(header => header.textContent).join('|') === 'Strategy name|Research provenance|Version|PnL|ANN|Sharpe|Updated|Actions', 'table must match the Studio strategy columns');
+  const [, currentStrategy, legacyStrategy] = importTable.getAllByRole('row');
+  assert(within(currentStrategy).getAllByRole('cell').slice(2, 6).map(cell => cell.textContent).join('|') === 'v4|-123.45|175%|0', 'metrics must preserve values and units');
+  assert(within(legacyStrategy).getAllByRole('cell').slice(2, 6).every(cell => cell.textContent === '—'), 'older catalog rows show missing values');
+  assert(!importDialog.queryByText('draft') && !importDialog.queryByText('Import from Studio'), 'obsolete badge and copy must be absent');
+  const refresh = importDialog.getByRole('button', { name: 'Refresh Studio strategies' });
+  assert(refresh.querySelector('svg') && !refresh.textContent?.trim(), 'refresh is icon-only');
+  fireEvent.click(refresh);
+  await waitFor(() => assert(cloudReads === 2 && !refresh.hasAttribute('disabled'), 'explicit refresh reads the catalogue once'));
+  assert(!cloudImports.length, 'listing and refresh do not import');
+  const importIcon = within(currentStrategy).getByRole('button', { name: 'Import Cloud strategy' });
+  assert(importIcon.querySelector('svg') && !importIcon.textContent?.trim() && importIcon.closest('td') === currentStrategy.lastElementChild, 'import is an icon in the rightmost cell');
+  fireEvent.click(importIcon);
+  await waitFor(() => assert(JSON.stringify(cloudImports) === '[{"workflowId":"cloud-a","overwriteExisting":false}]', 'only the explicitly selected strategy is imported'));
+  fireEvent.click(importDialog.getByRole('button', { name: 'Close' }));
+
   const openDetails = async (name: string) => {
     const dialogs = view.queryAllByRole('dialog');
     if (dialogs.length) fireEvent.click(within(dialogs[0]).getByRole('button', {name: 'Close'}));

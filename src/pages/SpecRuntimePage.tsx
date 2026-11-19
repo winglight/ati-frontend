@@ -6,6 +6,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Modal from '@components/modals/Modal';
 import ScreenerStrategyRules from './components/ScreenerStrategyRules';
 import StrategyManagementOverview from './components/StrategyManagementOverview';
+import StudioStrategyImportTable from './components/StudioStrategyImportTable';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import StrategyScreenerBindingModal from './components/StrategyScreenerBindingModal';
 import {CopilotConversation} from '@features/copilot/CopilotPanel';
 import CopilotDock from '@features/copilot/CopilotDock';
@@ -341,6 +343,7 @@ function StrategyManagementPage() {
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('local');
   const [cloudWorkflows, setCloudWorkflows] = useState<SpecCloudWorkflowSummary[]>([]);
   const [cloudWorkflowsLoaded, setCloudWorkflowsLoaded] = useState(false);
+  const [cloudWorkflowsLoading, setCloudWorkflowsLoading] = useState(false);
   const [cloudWorkflowsError, setCloudWorkflowsError] = useState<string | null>(null);
   const [cloudLoginRequired, setCloudLoginRequired] = useState(false);
   const [visibleLocalSpecCount, setVisibleLocalSpecCount] = useState(SPEC_LIST_PAGE_SIZE);
@@ -416,9 +419,14 @@ function StrategyManagementPage() {
   const refreshCloudWorkflows = useCallback(async (authToken: string) => {
     setCloudWorkflowsError(null);
     setCloudLoginRequired(false);
-    const items = await fetchSpecCloudWorkflows(authToken);
-    setCloudWorkflows(items);
-    setCloudWorkflowsLoaded(true);
+    setCloudWorkflowsLoading(true);
+    try {
+      const items = await fetchSpecCloudWorkflows(authToken);
+      setCloudWorkflows(items);
+      setCloudWorkflowsLoaded(true);
+    } finally {
+      setCloudWorkflowsLoading(false);
+    }
   }, []);
 
   const handleOpenCloudLogin = useCallback(() => {
@@ -1347,8 +1355,10 @@ function StrategyManagementPage() {
           <Link className={styles.secondaryButton} to="/exit-engine" title={l('Exit Engine protection and positions', '退出引擎与仓位保护')}>EE</Link>
           <Link className={styles.secondaryButton} to="/reports">{l('Reports', '报表')}</Link>
           <button type="button" className={styles.secondaryButton} onClick={() => setPerformanceOpen(true)}>{l('Performance', '绩效')}</button>
+          <button type="button" className={styles.secondaryButton} onClick={() => { setSidebarMode('cloud'); setStudioImportOpen(true); }}>
+            {l('Import from Studio', '导入 Studio 策略')}
+          </button>
         </>}
-        actions={[{label: l("Import from Studio", "导入 Studio 策略"), variant: "outline", onClick: () => {setSidebarMode("cloud"); setStudioImportOpen(true);}}]}
       />
 
       {performanceOpen && <Suspense fallback={<LoadingIndicator message={l('Loading performance…', '正在加载绩效…')}/>}>
@@ -1701,81 +1711,49 @@ function StrategyManagementPage() {
         </div> : <LoadingIndicator message={l('Loading strategy details…', '正在读取策略详情…')}/>}
       </Modal>
       <Modal open={studioImportOpen} onClose={() => { setStudioImportOpen(false); setSidebarMode('local'); }}
-        title={l('Import strategies', '导入策略')} size="xl">
-                  <div className={styles.sectionHeader}>
-                    <div>
-                      <h2 className={styles.sectionTitle}>{l('Import from Studio', 'Studio 导入')}</h2>
-                      <p className={styles.sectionHint}>{l('Import directly from Cloud Studio into the local SPEC library.', '从云端studio直接导入到本地 SPEC 库。')}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.secondaryButton}
-                      onClick={() => {
-                        setCloudWorkflowsLoaded(false);
-                        if (token) {
-                          void refreshCloudWorkflows(token).catch((nextError) => {
-                            handleCloudWorkflowLoadError(nextError, l('Failed to refresh cloud workflows', '刷新云端 workflows 失败'));
-                          });
-                        }
-                      }}
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  <div className={styles.list} onScroll={(event) => handleSpecListScroll(event, 'cloud')}>
-                    {cloudWorkflowsError ? (
-                      <div className={styles.cloudAuthNotice}>
-                        <div>{cloudWorkflowsError}</div>
-                        {cloudLoginRequired ? (
-                          <button
-                            type="button"
-                            className={styles.secondaryButton}
-                            onClick={handleOpenCloudLogin}
-                          >
-                            {l('Sign In to Cloud Platform', '登录云平台')}
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {visibleCloudWorkflows.map((item) => (
-                      <div key={item.workflowId} className={styles.cloudCard}>
-                        <div className={styles.cloudCardBody}>
-                          <div className={styles.cloudTitleRow}>
-                            <span className={styles.listTitle}>{item.name}</span>
-                            <span className={styles.statusPill} data-status={item.status??'draft'}>{item.status ?? 'draft'}</span>
-                          </div>
-                          {item.description ? <div className={styles.listDescription}>{item.description}</div> : null}
-                          <div className={styles.listMeta}>
-                            {item.boundStrategyName ?? item.boundStrategyId
-                              ? `${item.boundStrategyName ?? item.boundStrategyId} · ${formatDateTime(item.updatedAt)}`
-                              : formatDateTime(item.updatedAt)}
-                          </div>
-                          {item.adapterCompatibility?.requiresSymbolChange ? (
-                            <div className={styles.listMeta}>
-                              {l(
-                                `The current adapter ${item.adapterCompatibility.adapterId} does not support all declared workflow asset classes (${item.adapterCompatibility.requestedAssetClasses.join(', ')}). Review symbols before deployment.`,
-                                `当前交易接口 ${item.adapterCompatibility.adapterId} 不支持该 workflow 声明的全部交易对象（${item.adapterCompatibility.requestedAssetClasses.join('、')}），部署前需检查 symbol。`,
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          className={styles.primaryButton}
-                          onClick={() => void handleImportCloudWorkflow(item)}
-                          disabled={busyAction === `import-cloud-${item.workflowId}`}
-                        >
-                          Import
-                        </button>
-                      </div>
-                    ))}
-                    {!cloudWorkflowsError && cloudWorkflows.length === 0 ? <div className={styles.empty}>{l('No cloud workflows are available to import.', '当前没有可导入的云端 workflows。')}</div> : null}
-                    {!cloudWorkflowsError && cloudSpecsHasMore ? (
-                      <div className={styles.listPagerHint}>{l(`Showing ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}. Scroll to load more.`, `已显示 ${visibleCloudWorkflows.length} / ${cloudWorkflows.length}，滚动到底加载下一页。`)}</div>
-                    ) : !cloudWorkflowsError && cloudWorkflows.length > SPEC_LIST_PAGE_SIZE ? (
-                      <div className={styles.listPagerHint}>{l(`Showing all ${cloudWorkflows.length}.`, `已显示全部 ${cloudWorkflows.length} 条。`)}</div>
-                    ) : null}
-                  </div>
+        title={l('Import strategies', '导入策略')} size="xl"
+        headerActions={
+          <button type="button" className={`${styles.iconActionButton} ${styles.cloudIconButton}`}
+            aria-label={l('Refresh Studio strategies', '刷新 Studio 策略')} title={l('Refresh Studio strategies', '刷新 Studio 策略')}
+            disabled={!token || cloudWorkflowsLoading}
+            onClick={() => {
+              if (!token) return;
+              void refreshCloudWorkflows(token).catch((nextError) => {
+                handleCloudWorkflowLoadError(nextError, l('Failed to refresh Studio strategies', '刷新 Studio 策略失败'));
+              });
+            }}>
+            <WorkspaceIcon name="refresh" size={17} />
+          </button>
+        }>
+        <div className={styles.cloudCatalog} onScroll={(event) => handleSpecListScroll(event, 'cloud')} aria-busy={cloudWorkflowsLoading}>
+          {cloudWorkflowsError && (
+            <div className={styles.cloudAuthNotice} role="alert">
+              <div>{cloudWorkflowsError}</div>
+              {cloudLoginRequired && (
+                <button type="button" className={styles.secondaryButton} onClick={handleOpenCloudLogin}>
+                  {l('Sign In to Cloud Platform', '登录云平台')}
+                </button>
+              )}
+            </div>
+          )}
+          {visibleCloudWorkflows.length > 0 && (
+            <StudioStrategyImportTable items={visibleCloudWorkflows}
+              importing={busyAction?.startsWith('import-cloud-') ? busyAction.slice('import-cloud-'.length) : null}
+              onImport={(item) => void handleImportCloudWorkflow(item)} />
+          )}
+          {cloudWorkflowsLoading && !cloudWorkflows.length && (
+            <LoadingIndicator message={l('Loading Studio strategies…', '正在读取 Studio 策略…')} />
+          )}
+          {!cloudWorkflowsLoading && !cloudWorkflowsError && cloudWorkflows.length === 0 && (
+            <div className={styles.empty}>{l('No Studio strategies are available to import.', '当前没有可导入的 Studio 策略。')}</div>
+          )}
+        </div>
+        {!cloudWorkflowsError && cloudSpecsHasMore && (
+          <button type="button" className={styles.secondaryButton}
+            onClick={() => setVisibleCloudSpecCount((current) => Math.min(current + SPEC_LIST_PAGE_SIZE, cloudWorkflows.length))}>
+            {l('Load more', '加载更多')}
+          </button>
+        )}
 
         <details className={styles.subPanel}><summary>{l('Import a local bundle / advanced creation', '导入本地策略包 / 高级创建')}</summary>
           <p className={styles.sectionHint}>{l('These actions validate a local package. Saving does not create or start a running instance.', '这些操作会校验本地策略包。保存不会创建或启动运行实例。')}</p>

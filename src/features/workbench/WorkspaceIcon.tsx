@@ -20,6 +20,7 @@ const paths: Record<string,string> = {
   market:'M5 3v18M2 7h6v8H2zM17 3v18M14 9h6v8h-6z',
   notifications:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 21h4M12 2v2',
   refresh:'M20 8a8 8 0 1 0 0 8M20 3v5h-5',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   filter:'M4 4h16l-6 7v7l-4 2v-9z',
   plus:'M12 5v14M5 12h14',
   eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
