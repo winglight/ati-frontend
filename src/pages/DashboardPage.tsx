@@ -1052,27 +1052,38 @@ function DashboardPage() {
     void dispatch(refreshAccountPositions());
   }, [dispatch]);
 
-  const pendingExitLevelEdits = useRef(new Set<string>());
+  const pendingExitLevelEdits = useRef(new Map<string, { price: number }>());
   const handleChangeExitLevel = useCallback(async (
     row: StrategyPositionExitSummary, field: PositionExitField, price: number
   ) => {
     if (!token || !activeBrokerProfile?.brokerAccountId || row.contract_id == null) return;
-    const key = `${row.position_id}:${field}`;
-    if (pendingExitLevelEdits.current.has(key)) return;
-    pendingExitLevelEdits.current.add(key);
+    const key = `${activeBrokerProfile.brokerAccountId}:${row.position_id}:${field}`;
+    const pending = pendingExitLevelEdits.current.get(key);
+    if (pending) {
+      pending.price = price;
+      return;
+    }
+    const edit = { price };
+    pendingExitLevelEdits.current.set(key, edit);
     try {
-      const result = await updatePositionExitLevel(token, activeBrokerProfile.brokerAccountId, {
-        symbol: effectiveSymbol, contract_id: row.contract_id, position_id: row.position_id, field, price
-      });
-      setExitOverlayTargets(current => Object.fromEntries(Object.entries(current).map(([symbol, target]) => {
-        const rows = target.strategyPositions;
-        if (!rows?.some(candidate => candidate.position_id === row.position_id)) return [symbol, target];
-        return [symbol, { ...target, strategyPositions: rows.map(candidate => candidate.position_id === row.position_id
-          ? { ...candidate, [field === 'sl' ? 'stop_loss_price' : 'take_profit_price']: result.desired_price }
-          : candidate) }];
-      })));
-    } catch (reason) {
-      dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed', 'Could not change SL/TP'), variant: 'error' }));
+      let submittedPrice: number;
+      do {
+        submittedPrice = edit.price;
+        try {
+          const result = await updatePositionExitLevel(token, activeBrokerProfile.brokerAccountId, {
+            symbol: effectiveSymbol, contract_id: row.contract_id, position_id: row.position_id, field, price: submittedPrice
+          });
+          setExitOverlayTargets(current => Object.fromEntries(Object.entries(current).map(([symbol, target]) => {
+            const rows = target.strategyPositions;
+            if (!rows?.some(candidate => candidate.position_id === row.position_id)) return [symbol, target];
+            return [symbol, { ...target, strategyPositions: rows.map(candidate => candidate.position_id === row.position_id
+              ? { ...candidate, [field === 'sl' ? 'stop_loss_price' : 'take_profit_price']: result.desired_price }
+              : candidate) }];
+          })));
+        } catch (reason) {
+          dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed'), variant: 'error' }));
+        }
+      } while (edit.price !== submittedPrice);
     } finally {
       pendingExitLevelEdits.current.delete(key);
     }

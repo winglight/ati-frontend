@@ -631,6 +631,7 @@
         "refresh": "刷新"
       },
       "empty": "暂无持仓记录",
+      "protection_edit_failed": "修改止损或止盈失败",
       "direction": {
         "long": "多头",
         "short": "空头"
