@@ -578,7 +578,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
         <nav className={styles.primaryNavigation} aria-label={wt("工作区导航")}>{[['/',wt("工作台"),'Workspace'],['/strategies',wt("策略"),'Strategies'],['/orders',wt("交易"),'Trades'],['/screeners','Screener','Screener']].filter(([path]) => path !== '/screeners' || screenersVisible).map(([path,zh,en])=><NavLink key={path} end={path==='/'} to={path} className={({isActive})=>isActive?styles.primaryNavigationActive:undefined}>{activeLanguage==='zh'?zh:en}</NavLink>)}</nav>
       </div>
       <div className={styles.centerGroup}>
-        {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/inbox" className={styles.iconButton} title={wt("期权交易 / Options")}>Options</a>}
+        {import.meta.env.VITE_OPTIONS_UI_ENABLED === 'true' && <a href="/options/chain" className={styles.iconButton} title={wt("期权交易 / Options")}>Options</a>}
         <div className={styles.statusIcons}>
           <div
             className={clsx(styles.statusIcon, statusToneClass)}
