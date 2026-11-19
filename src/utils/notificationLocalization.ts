@@ -161,13 +161,48 @@ const localizeLegacyMarketData = (
   };
 };
 
+export type OrderNotificationEvent = 'order_filled' | 'order_cancelled' | 'order_rejected' | 'order_inactive';
+
+export const buildOrderNotificationContent = (
+  event: OrderNotificationEvent, order: string | undefined, quantity?: string | null, identifier?: string | null
+): Record<'en' | 'zh', ResolvedNotificationContent> => {
+  const format = (lng: 'en' | 'zh') => {
+    const subject = `${order || i18n.t('notifications.order_status.order', { lng })}${identifier ? ` (${identifier})` : ''}`;
+    return {
+      title: i18n.t(`notifications.order_status.${event}.title`, { lng }),
+      message: event === 'order_filled' && quantity
+        ? i18n.t('notifications.order_status.order_filled.with_quantity', { lng, order: subject, quantity })
+        : i18n.t(`notifications.order_status.${event}.message`, { lng, order: subject })
+    };
+  };
+  return { en: format('en'), zh: format('zh') };
+};
+
+const legacyOrderTemplates = {
+  order_filled: { title: '订单已成交', message: /^(.+?) 已成交(?:，成交量 (\S+))?$/ },
+  order_cancelled: { title: '订单已撤销', message: /^(.+) 已撤销$/ },
+  order_rejected: { title: '订单被拒绝', message: /^(.+) 被交易所拒绝$/ },
+  order_inactive: { title: '订单已失效', message: /^(.+) 已失效$/ }
+};
+
+const localizeLegacyOrder = (notification: NotificationItem, locale: 'en' | 'zh') => {
+  const event = notification.event as OrderNotificationEvent;
+  if (!Object.prototype.hasOwnProperty.call(legacyOrderTemplates, event)) return undefined;
+  const template = legacyOrderTemplates[event];
+  if (notification.title !== template.title) return undefined;
+  const match = notification.message.match(template.message);
+  if (!match) return undefined;
+  const anonymous = match[1].match(/^订单(?: \(([^)]+)\))?$/);
+  return buildOrderNotificationContent(event, anonymous ? undefined : match[1], match[2], anonymous?.[1])[locale];
+};
+
 export const resolveNotificationContent = (
   notification: NotificationItem,
   language = i18n.resolvedLanguage ?? i18n.language
 ): ResolvedNotificationContent => {
   const locale = language.toLowerCase().startsWith('en') ? 'en' : 'zh';
   const localized = notification.localizedContent?.[locale];
-  const legacy = localizeLegacyMarketData(notification, locale);
+  const legacy = localizeLegacyOrder(notification, locale) ?? localizeLegacyMarketData(notification, locale);
   return {
     title: localized?.title?.trim() || legacy?.title || notification.title,
     message: localized?.message?.trim() || legacy?.message || notification.message

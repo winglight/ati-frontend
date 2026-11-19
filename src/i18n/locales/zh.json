@@ -23,6 +23,13 @@
     }
   },
   "notifications": {
+    "order_status": {
+      "order": "订单",
+      "order_filled": { "title": "订单已成交", "message": "{{order}} 已成交。", "with_quantity": "{{order}} 已成交，成交量 {{quantity}}。" },
+      "order_cancelled": { "title": "订单已撤销", "message": "{{order}} 已撤销。" },
+      "order_rejected": { "title": "订单被拒绝", "message": "{{order}} 被拒绝。" },
+      "order_inactive": { "title": "订单已失效", "message": "{{order}} 已失效。" }
+    },
     "risk_alert": {
       "title": "风险告警 · {{symbol}}"
     },

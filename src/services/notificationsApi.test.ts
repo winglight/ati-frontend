@@ -1,6 +1,7 @@
 import { mapNotificationRecord } from './notificationsApi';
 import {
   buildGlobalHaltLocalizedContent,
+  buildOrderNotificationContent,
   resolveNotificationContent
 } from '@utils/notificationLocalization';
 
@@ -78,3 +79,14 @@ assert(resolveNotificationContent(unknownStalePrice, 'en').message === 'VX lates
 assert(resolveNotificationContent(unknownStalePrice, 'zh').message === unknownStalePrice.message, 'The original Chinese unknown-delay evidence must remain unchanged');
 assert(resolveNotificationContent({ ...unknownStalePrice, localizedContent: { en: { title: 'Source title', message: 'Source message' } } }, 'en').message === 'Source message', 'Explicit source translations must still win for unknown delay');
 assert(resolveNotificationContent({ ...unknownStalePrice, message: 'VX 最新价格已延迟 unavailable 秒，Market Data 正在重新订阅。' }, 'en').title === stalePrice.title, 'Unrecognized historical message contracts must not be rewritten');
+
+const legacyOrderRejection = mapNotificationRecord({
+  id: '1951', title: '订单被拒绝', message: 'MNQ (1951) 被交易所拒绝', level: 'error',
+  metadata: { event: 'order_rejected' }
+});
+const englishOrderRejection = resolveNotificationContent(legacyOrderRejection, 'en-US');
+assert(englishOrderRejection.title === 'Order rejected', 'Legacy order notifications follow the display language');
+assert(englishOrderRejection.message === 'MNQ (1951) was rejected.', 'The English alert preserves the order identity and avoids guessing who rejected it');
+assert(resolveNotificationContent(legacyOrderRejection, 'zh').message === 'MNQ (1951) 被拒绝。', 'Chinese accounts retain localized order alerts');
+const filledOrder = buildOrderNotificationContent('order_filled', 'MNQ', '1', '1866');
+assert(filledOrder.en.message === 'MNQ (1866) was filled. Filled quantity 1.', 'Live notifications include order ID and fill quantity in English');

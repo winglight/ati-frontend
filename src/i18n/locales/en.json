@@ -23,6 +23,13 @@
     }
   },
   "notifications": {
+    "order_status": {
+      "order": "Order",
+      "order_filled": { "title": "Order filled", "message": "{{order}} was filled.", "with_quantity": "{{order}} was filled. Filled quantity {{quantity}}." },
+      "order_cancelled": { "title": "Order cancelled", "message": "{{order}} was cancelled." },
+      "order_rejected": { "title": "Order rejected", "message": "{{order}} was rejected." },
+      "order_inactive": { "title": "Order inactive", "message": "{{order}} became inactive." }
+    },
     "risk_alert": {
       "title": "Risk Alert · {{symbol}}"
     },

@@ -13,6 +13,8 @@ import {
 } from './websocketHub';
 import { pushNotification } from '@store/slices/notificationsSlice';
 import type { NotificationItem, OrderItem } from '@features/dashboard/types';
+import { buildOrderNotificationContent, type OrderNotificationEvent } from '@utils/notificationLocalization';
+import i18n from '@i18n';
 
 interface OrdersRealtimeClientOptions {
   dispatch: AppDispatch;
@@ -180,43 +182,13 @@ export class OrdersRealtimeClient {
       return;
     }
 
-    const descriptors: Record<string, { title: string; message: string; severity: NotificationItem['severity']; event: string }> = {
-      filled: {
-        title: '订单已成交',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 已成交${formattedFilled ? `，成交量 ${formattedFilled}` : ''}`,
-        severity: 'info',
-        event: 'order_filled'
-      },
-      cancelled: {
-        title: '订单已撤销',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 已撤销`,
-        severity: 'warning',
-        event: 'order_cancelled'
-      },
-      canceled: {
-        title: '订单已撤销',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 已撤销`,
-        severity: 'warning',
-        event: 'order_cancelled'
-      },
-      apicancelled: {
-        title: '订单已撤销',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 已撤销`,
-        severity: 'warning',
-        event: 'order_cancelled'
-      },
-      rejected: {
-        title: '订单被拒绝',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 被交易所拒绝`,
-        severity: 'error',
-        event: 'order_rejected'
-      },
-      inactive: {
-        title: '订单已失效',
-        message: `${symbol ?? '订单'}${identifier ? ` (${identifier})` : ''} 已失效`,
-        severity: 'warning',
-        event: 'order_inactive'
-      }
+    const descriptors: Record<string, { severity: NotificationItem['severity']; event: OrderNotificationEvent }> = {
+      filled: { severity: 'info', event: 'order_filled' },
+      cancelled: { severity: 'warning', event: 'order_cancelled' },
+      canceled: { severity: 'warning', event: 'order_cancelled' },
+      apicancelled: { severity: 'warning', event: 'order_cancelled' },
+      rejected: { severity: 'error', event: 'order_rejected' },
+      inactive: { severity: 'warning', event: 'order_inactive' }
     };
 
     const descriptor = descriptors[statusKey];
@@ -240,11 +212,13 @@ export class OrdersRealtimeClient {
       typeof payload.timestamp === 'string' && payload.timestamp.trim()
         ? payload.timestamp
         : undefined;
+    const localizedContent = buildOrderNotificationContent(descriptor.event, symbol, formattedFilled, identifier);
+    const locale = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? 'en' : 'zh';
     const notification: NotificationItem = {
       id: `order-${identifier ?? symbol ?? 'unknown'}-${Date.now()}`,
       severity: descriptor.severity,
-      title: descriptor.title,
-      message: descriptor.message,
+      ...localizedContent[locale],
+      localizedContent,
       timestamp: timestamp ?? new Date().toISOString(),
       channel: 'orders',
       status: statusRaw,
