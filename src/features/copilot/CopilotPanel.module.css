@@ -18,7 +18,5 @@
 .newChatButton{flex:none;padding:6px}
 button.contextChip{min-width:0;border:0;border-radius:4px;padding:6px 8px;background:var(--color-bg-subtle,#f3f5f9);cursor:pointer}
 .newChatButton:disabled,button.contextChip:disabled{opacity:.55;cursor:default}
-.planReadStatus{height:1.5em;line-height:1.5;margin:1em 0;color:var(--color-text-secondary,#64748b);overflow:hidden}
-.planErrorStatus{height:3em;line-height:1.5;margin:1em 0;overflow:auto;overflow-wrap:anywhere}
 .evidenceLinks{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.evidenceLinks .textButton,.candidate td .textButton{text-decoration:underline;text-underline-offset:3px}.candidate table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}.candidate th,.candidate td{padding:8px 10px;text-align:left;white-space:nowrap}.candidate th{background:var(--color-bg-subtle,#f3f5f9)}.candidate .textButton:disabled{opacity:.5;cursor:default}
 .candidate td:nth-child(2){white-space:normal;min-width:160px;max-width:240px}

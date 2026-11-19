@@ -1,0 +1,151 @@
+.dialog {
+  width: min(520px, 100%);
+}
+
+.dialog h2, .protection h3, .hint, .receipt p, .footer p {
+  margin: 0;
+}
+
+.form, .protection, .footer, .receipt {
+  display: grid;
+  gap: 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-subtle, #cbd5e1);
+  border-radius: 6px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text-primary, #0f172a);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.hint, .rowStatus {
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.protection {
+  padding: 13px;
+  border-radius: 8px;
+  background: var(--color-bg-subtle, #f3f5f9);
+}
+
+.protection h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.footer {
+  width: 100%;
+}
+
+.footerActions, .receiptHeader, .manage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.footerActions {
+  justify-content: flex-end;
+}
+
+.receipt {
+  padding: 10px;
+  border: 1px solid var(--color-border-subtle, #dce3ec);
+  border-radius: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.receipt p {
+  line-height: 1.5;
+}
+
+.manage {
+  align-items: end;
+}
+
+.manage .field {
+  flex: 0 1 140px;
+}
+
+.manage button {
+  min-height: 40px;
+}
+
+.cancelOrder {
+  padding: 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-danger, #b91c1c);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancelOrder:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.error {
+  color: var(--color-danger, #b91c1c);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 760px) {
+  .dialog[role="dialog"] {
+    align-self: flex-end;
+    height: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    border-radius: 16px 16px 0 0;
+  }
+
+  .receipt {
+    max-width: calc(100vw - 32px);
+  }
+
+  .footerActions button {
+    min-height: 44px;
+  }
+}
