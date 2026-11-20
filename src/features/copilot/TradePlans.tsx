@@ -12,14 +12,14 @@ import styles from './CopilotPanel.module.css';
 import ticket from './TradePlans.module.css';
 
 export interface TradePlan {id:string;side:'buy'|'sell';trigger:'close_break'|'close_break_retest';symbol:string;timeframe:string;entryPrice:string;stopLossPrice:string;takeProfitPrices:string[]}
-interface Command {turnId:string;planId:string;quantity:number;targetIndex:number;expiresAt:number;executionMode?:'direct'|'conditional';entryPrice?:number;stopLossPrice?:number;takeProfitPrices?:number[];firstTakeProfitQuantity?:number}
+interface Command {turnId:string;planId:string;quantity:number;targetIndex:number;expiresAt:number;executionMode?:'direct'|'conditional';eeMode?:'fixed'|'trail_stop';entryPrice?:number;stopLossPrice?:number;takeProfitPrices?:number[];firstTakeProfitQuantity?:number}
 interface PlanOrder {id?:number;status:string;order_type?:string;limit_price?:number;broker_native_status?:string;adapter_id?:string;filled_quantity?:number;quantity?:number;fill_price?:number;avg_fill_price?:number;position_effect?:string;exit_reason_semantic?:string;notes?:string;rejection_reason?:string;rejectionReason?:string}
-interface Receipt {status:string;operationId?:string;executionMode?:string;deploymentId?:number;request?:Command;orderType?:string;entryPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string;confirmedStopLossPrice?:string;confirmedTakeProfitPrices?:string[];firstTakeProfitQuantity?:number}
+interface Receipt {status:string;eeMode?:'trail_stop';trailingPoints?:{copilotStop:number;copilotTarget:number;copilotPartialTarget?:number};operationId?:string;executionMode?:string;deploymentId?:number;request?:Command;orderType?:string;entryPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string;confirmedStopLossPrice?:string;confirmedTakeProfitPrices?:string[];firstTakeProfitQuantity?:number}
 interface Mutation {body:Command;sending:boolean;receipt?:Receipt;error?:string}
 const pending=new CopilotSessionMap<Mutation>('ati.copilot.plan-writes.v1',(value):value is Mutation=>{
   const item=value as Mutation;return Boolean(item?.body)&&typeof item.body.turnId==='string'&&typeof item.body.planId==='string'&&Number.isFinite(item.body.quantity)&&Number.isFinite(item.body.expiresAt);
 },value=>({...value,sending:false}));
-interface Draft {quantity:string;entry?:string;minutes:string;target:string;stop:string;tp1:string;tp2:string;split:boolean;firstQuantity:string}
+interface Draft {quantity:string;trailStop?:boolean;entry?:string;minutes:string;target:string;stop:string;tp1:string;tp2:string;split:boolean;firstQuantity:string}
 const drafts=new CopilotSessionMap<Draft>('ati.copilot.plan-drafts.v1',(value):value is Draft=>{
   const item=value as Draft;return Boolean(item)&&typeof item.quantity==='string'&&typeof item.minutes==='string';
 });
@@ -118,7 +118,7 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
   },[observing,key,token]);
   const start=async()=>{
     if(!authorized||pending.get(key)?.sending)return;
-    const body=mutation?.body||{turnId,planId:plan.id,quantity:Number(draft.quantity),targetIndex:0,expiresAt:Date.now()/1000+Number(draft.minutes)*60,executionMode:'direct' as const,entryPrice:Number(draft.entry??plan.entryPrice),stopLossPrice:Number(draft.stop),takeProfitPrices:splitEnabled?[Number(draft.tp1),Number(draft.tp2)]:[Number(draft.tp1)],...(splitEnabled?{firstTakeProfitQuantity:Number(draft.firstQuantity)}:{})};
+    const body=mutation?.body||{turnId,planId:plan.id,quantity:Number(draft.quantity),targetIndex:0,expiresAt:Date.now()/1000+Number(draft.minutes)*60,executionMode:'direct' as const,...(draft.trailStop?{eeMode:'trail_stop' as const}:{}),entryPrice:Number(draft.entry??plan.entryPrice),stopLossPrice:Number(draft.stop),takeProfitPrices:splitEnabled?[Number(draft.tp1),Number(draft.tp2)]:[Number(draft.tp1)],...(splitEnabled?{firstTakeProfitQuantity:Number(draft.firstQuantity)}:{})};
     const current={body,sending:true};pending.set(key,current);changed();setError(null);
     try{
       const value=await planRequest<Receipt>('execute',token,body);
@@ -172,6 +172,7 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
     defaultValue: t('copilot.plans.error', {code}),
   });
   const formDisabled = Boolean(mutation);
+  const trailStop = mutation ? mutation.body.eeMode === 'trail_stop' : Boolean(draft.trailStop);
   const orderLabel = expanded ? t('copilot.plans.hideDetails') : t('copilot.plans.details');
   const buttonLabel = hasStarted ? orderLabel : t(mutation ? 'copilot.plans.recover' : 'copilot.plans.execute');
   const formId = id+'-entry-form';
@@ -212,7 +213,12 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
             </p>;
           })}
           {stored?.confirmedStopLossPrice && <p className={styles.notice}>
-            SL {stored.confirmedStopLossPrice} · {stored.confirmedTakeProfitPrices?.map((price,index)=>'TP'+(index+1)+' '+price).join(' · ')}
+            {stored.eeMode === 'trail_stop' && stored.trailingPoints
+              ? t('copilot.plans.trailingReceipt', {
+                stop: stored.trailingPoints.copilotStop,
+                targets: [stored.trailingPoints.copilotPartialTarget, stored.trailingPoints.copilotTarget].filter(value=>value != null).join(' / '),
+              })
+              : 'SL '+stored.confirmedStopLossPrice+' · '+stored.confirmedTakeProfitPrices?.map((price,index)=>'TP'+(index+1)+' '+price).join(' · ')}
             {stored.firstTakeProfitQuantity ? ' · '+t('copilot.plans.splitReceipt',{first:stored.firstTakeProfitQuantity}) : ''}
           </p>}
           {stored?.status==='armed' && !orders.length && <p>{t('copilot.plans.waiting')}</p>}
@@ -261,6 +267,13 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
         <p className={ticket.hint}>{t('copilot.plans.'+(plan.side==='buy'?'routeLong':'routeShort'))}</p>
         <div className={ticket.protection}>
           <h3>{t('copilot.plans.protection')}</h3>
+          <label className={ticket.toggle}>
+            <input type="checkbox" checked={trailStop} disabled={formDisabled}
+              aria-describedby={trailStop ? id+'-trailing-help' : undefined}
+              onChange={event=>update('trailStop',event.target.checked)}/>
+            {t('copilot.plans.trailStop')}
+          </label>
+          {trailStop && <p className={ticket.hint} id={id+'-trailing-help'}>{t('copilot.plans.trailStopHelp')}</p>}
           <div className={ticket.grid}>
             <PriceField id={id+'-stop'} label={t('copilot.plans.stop')} value={String(mutation?.body.stopLossPrice ?? draft.stop)}
               suggestions={[plan.stopLossPrice]} disabled={formDisabled} onChange={value=>update('stop',value)}/>

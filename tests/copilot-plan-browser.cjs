@@ -30,7 +30,9 @@ const locale=require('../src/i18n/locales/en.json');
     const order={id:short?1566:1565,status:'Submitted',order_type:short?'MKT':'LMT',adapter_id:'ibkr_paper',
       limit_price:short?null:body.entryPrice,quantity:body.quantity,filled_quantity:0};
     const submitted={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order,entryPrice:body.entryPrice,
-      orderType:short?'market':'limit',orders:[order]};
+      orderType:short?'market':'limit',orders:[order],
+      ...(body.eeMode==='trail_stop'?{eeMode:body.eeMode,confirmedStopLossPrice:'98.5',
+        trailingPoints:{copilotStop:1.5,copilotPartialTarget:5,copilotTarget:9}}:{})};
     if(short)pendingReceipt=submitted;else receipt=submitted;
     return route.fulfill({json:submitted});
    }
@@ -67,6 +69,9 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(reads.length,openingReads,'Unrelated order events cannot trigger refreshes');
   assert.equal(await entry.inputValue(),'100.25');
   await entry.fill('100');await quantity.fill('2');
+  const trail=dialog.getByRole('checkbox',{name:'Trail stop (fixed points)'});
+  assert.equal(await trail.isChecked(),false);await trail.check();
+  await dialog.getByText(/The stop only tightens/).waitFor();
   const split=dialog.getByRole('checkbox',{name:'Split take profit'});
   assert.equal(await split.isChecked(),false);
   await dialog.getByLabel('Stop-loss price (SL)',{exact:true}).fill('98.5');
@@ -82,6 +87,7 @@ const locale=require('../src/i18n/locales/en.json');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Plan table must scroll inside the panel on mobile');
   await trigger.click();
   assert.equal(await entry.inputValue(),'100');assert.equal(await quantity.inputValue(),'2');
+  assert.equal(await trail.isChecked(),true);
   if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-ticket-mobile.png')});
   await submit.click();await dialog.waitFor({state:'hidden'});
   const details=page.getByRole('region',{name:'Execution details'});
@@ -90,6 +96,8 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(writes[0].entryPrice,100);assert.equal(writes[0].quantity,2);assert.equal(writes[0].targetIndex,0);
   assert.equal(writes[0].stopLossPrice,98.5);assert.deepEqual(writes[0].takeProfitPrices,[105,109]);
   assert.equal(writes[0].firstTakeProfitQuantity,1);assert.equal(writes[0].executionMode,'direct');
+  assert.equal(writes[0].eeMode,'trail_stop');
+  await details.getByText(/Initial SL distance 1.5 pts.*Initial TP distance 5 \/ 9 pts/).waitFor();
   const price=details.getByRole('textbox',{name:'Limit price'});
   assert.equal(await price.inputValue(),'100');
   await price.fill('99.75');await details.getByRole('button',{name:'Save price'}).click();
@@ -116,7 +124,7 @@ const locale=require('../src/i18n/locales/en.json');
   const market=contingency.getByRole('region',{name:'Execution details'});
   await market.getByText('Market order',{exact:true}).waitFor();
   assert.equal(await market.getByRole('button',{name:'Cancel order'}).count(),0);
-  assert.equal(writes.length,2);assert.equal(writes[1].turnId,'2'.repeat(32));assert.equal(writes[1].planId,'sell');
+  assert.equal(writes.length,2);assert.equal(writes[1].turnId,'2'.repeat(32));assert.equal(writes[1].planId,'sell');assert.equal(writes[1].eeMode,undefined);
   assert.deepEqual(errors,[]);console.log('PASS desktop/mobile ticket, editable entry, single submission, inline receipt, native status push, amendment and cancellation (mock transport)');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
