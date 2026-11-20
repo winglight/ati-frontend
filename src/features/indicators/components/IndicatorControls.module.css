@@ -1,8 +1,8 @@
 .controls { position: relative; }
-.indicatorsButton, .picker button, .libraryDialog button, .editorDialog button, .settingsDialog button { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; padding: 5px 9px; cursor: pointer; }
-.indicatorsButton { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 999px; }
+.picker button, .libraryDialog button, .editorDialog button, .settingsDialog button { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; padding: 5px 9px; cursor: pointer; }
+.indicatorsButton { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--color-text-primary); cursor: pointer; }
 .indicatorsButton svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.indicatorsButton:hover { border-color: #93c5fd; background: #eff6ff; color: #2563eb; }
+.indicatorsButton:hover, .indicatorsButton[aria-expanded="true"] { background: var(--color-primary-soft); color: var(--color-primary); }
 .badge { position: absolute; top: -5px; right: -5px; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 3px; border: 2px solid #fff; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; }
 .picker { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: min(520px, calc(100vw - 24px)); padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; box-shadow: 0 14px 32px rgba(15,23,42,.16); }
 .picker input, .libraryTools input, .editorDialog input, .editorDialog textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 8px; }

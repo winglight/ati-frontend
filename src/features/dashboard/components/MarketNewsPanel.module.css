@@ -1,9 +1,135 @@
 .panel {
   min-width: 0;
-  padding: 0.85rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 12px;
+  min-height: 0;
+  padding: 1rem;
+  border-inline-start: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
   color: var(--color-text-secondary);
+  box-sizing: border-box;
+}
+
+.fitted {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.asset {
+  padding-bottom: 1rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.assetName {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.assetMeta,
+.quoteTime {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+}
+
+.assetPrice {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.45rem;
+  margin-top: 0.65rem;
+  color: var(--color-text-primary);
+}
+
+.assetPrice strong {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.assetPrice > span {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.assetChange {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.asset [data-tone="up"] { color: #087965; }
+.asset [data-tone="down"] { color: #bc2a45; }
+
+.assetPrice,
+.assetChange,
+.quoteSides,
+.rangeValues {
+  font-variant-numeric: tabular-nums;
+}
+
+.quoteSides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+  font-size: 0.79rem;
+}
+
+.quoteSides > span {
+  padding: 0.24rem 0.55rem;
+  border-radius: 999px;
+  overflow-wrap: anywhere;
+}
+
+.bid { background: #ebefff; color: #3457a4; }
+.ask { background: #fbeaf0; color: #aa2a46; }
+
+.range {
+  margin-top: 0.85rem;
+}
+
+.rangeValues {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.rangeValues > :last-child { text-align: end; }
+
+.rangeLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.rangeTrack {
+  position: relative;
+  height: 0.3rem;
+  margin: 0.38rem 0 0.55rem;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+}
+
+.rangeMarker {
+  position: absolute;
+  top: 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-primary);
+  transform: translate(-50%, -22%);
 }
 
 .header {
@@ -14,22 +140,6 @@
   font-size: 0.8rem;
 }
 
-.fitted {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.fitted .header { flex: none; }
-
-.fitted .list {
-  flex: 1 1 0;
-  min-height: 0;
-  max-height: none;
-}
-
 .header h3 {
   margin: 0;
   color: var(--color-text-primary);
@@ -37,9 +147,18 @@
 }
 
 .refreshButton {
-  composes: actionButton from './MarketMonitorPanel.module.css';
-  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  padding: 0.3rem 0.65rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.header .refreshButton {
   font-size: 1.2rem;
+  line-height: 1;
 }
 
 .refreshButton:disabled {
@@ -48,20 +167,26 @@
 }
 
 .list {
-  max-height: 34rem;
-  overflow-y: auto;
+  display: grid;
+  gap: 0.55rem;
   list-style: none;
   margin: 0.65rem 0 0;
   padding: 0;
 }
 
+.panel:not(.fitted) .list {
+  max-height: 34rem;
+  overflow-y: auto;
+}
+
 .item {
   display: grid;
-  gap: 0.25rem;
-  border-top: 1px solid var(--color-border-subtle);
-  padding: 0.6rem 0;
+  gap: 0.35rem;
+  padding: 0.72rem 0.8rem;
+  border-radius: 8px;
+  background: var(--color-primary-soft);
   overflow-wrap: anywhere;
-  font-size: 0.78rem;
+  font-size: 0.73rem;
 }
 
 .headlineButton {
@@ -76,8 +201,9 @@
   text-align: left;
   white-space: normal;
   color: var(--color-text-primary);
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
 .headlineButton:hover {
@@ -96,4 +222,11 @@
 .articleContent {
   white-space: pre-wrap;
   line-height: 1.6;
+}
+
+@media (max-width: 1080px) {
+  .panel {
+    border-inline-start: 0;
+    border-top: 1px solid var(--color-border-subtle);
+  }
 }

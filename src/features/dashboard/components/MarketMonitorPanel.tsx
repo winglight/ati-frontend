@@ -14,8 +14,7 @@ import type {
   PositionItem,
   RiskRuleItem,
   SymbolInfo,
-  TimeframeOption,
-  WatchlistGroup
+  TimeframeOption
 } from '../types';
 import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
 import type { PriceOverlay } from './CandlestickChart';
@@ -28,8 +27,8 @@ import PineEnabledMarketChart, {
   type ResinIndicatorLayer
 } from './PineEnabledMarketChart';
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
-import AddToWatchlistButton from '@components/AddToWatchlistButton';
 import MarketNewsPanel from './MarketNewsPanel';
+import MarketAssetSummary from './MarketAssetSummary';
 
 import { type BuiltInIndicatorSnapshot } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
@@ -60,10 +59,7 @@ interface MarketMonitorPanelProps {
   subscription: MarketSubscriptionState;
   connectionStatus: MarketConnectionStatus;
   subscriptionNotice?: string | null;
-  monitorActive: boolean;
   authToken?: string | null;
-  watchlistGroups?: WatchlistGroup[] | null;
-  onWatchlistChange?: (groups: WatchlistGroup[]) => void;
   builtinIndicators?: BuiltInIndicatorSnapshot | null;
 
 
@@ -74,7 +70,6 @@ interface MarketMonitorPanelProps {
   lastSavedRuleId?: string;
   onSymbolChange: (symbol: string) => void;
   onTimeframeChange: (timeframe: string) => void;
-  onToggleMonitor: () => void;
   onRefresh: () => void;
   onLoadEarlier?: () => void;
   onLoadLater?: () => void;
@@ -361,10 +356,7 @@ export const resolveRiskPrice = (
   ticker,
   subscription,
   connectionStatus: realtimeConnectionStatus,
-  monitorActive,
   authToken = null,
-  watchlistGroups,
-  onWatchlistChange,
   builtinIndicators = null,
 
 
@@ -372,7 +364,6 @@ export const resolveRiskPrice = (
   position,
   onSymbolChange,
   onTimeframeChange,
-    onToggleMonitor,
     onLoadEarlier,
     onLoadLater,
     loadingEarlier = false,
@@ -498,17 +489,6 @@ export const resolveRiskPrice = (
     const latestBar = bars.length > 0 ? bars[bars.length - 1] : null;
     console.info('[MarketMonitorPanel] bars updated', { count: bars.length, latestBar });
   }, [bars]);
-
-  // Reference monitor-related props in debug mode to avoid unused warnings
-  useEffect(() => {
-    if (!DEBUG_MARKET_MONITOR) {
-      return;
-    }
-    console.info('[MarketMonitorPanel] monitor state', {
-      active: monitorActive,
-      toggleFnPresent: typeof onToggleMonitor === 'function'
-    });
-  }, [monitorActive, onToggleMonitor]);
 
   const hasPosition = Boolean(position && Number.isFinite(position.quantity) && position.quantity !== 0);
 
@@ -731,7 +711,6 @@ export const resolveRiskPrice = (
                   onSaveBuiltinSettings={handleSaveBuiltinSettings}
                   builtinIndicatorsError={builtinIndicatorsError}
                 />
-                <AddToWatchlistButton symbol={selectedSymbol} className={styles.actionButton} iconOnly watchlistGroups={watchlistGroups} onWatchlistChange={onWatchlistChange} />
                 <button
                   type="button"
                   className={`${styles.actionButton} ${newsOpen ? styles.compactButtonActive : ''}`.trim()}
@@ -753,15 +732,6 @@ export const resolveRiskPrice = (
                   title={fullscreen ? l('Exit full screen', '退出全屏') : l('Full screen', '全屏')}
                 >
                   {fullscreen ? '↙' : '□'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.actionButton}
-                  onClick={() => onToggleMonitor()}
-                  aria-label={t('dashboard.kline.controls.hide_aria')}
-                  title={t('dashboard.kline.controls.hide')}
-                >
-                  ×
                 </button>
               </div>
             </div>
@@ -798,7 +768,16 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-        {newsOpen && authToken && <MarketNewsPanel key={`${authToken}:${newsSymbol}`} token={authToken} symbol={newsSymbol} fitted={viewportHeight != null || fullscreen} />}
+        {newsOpen && authToken && (
+          <MarketNewsPanel
+            key={`${authToken}:${selectedSymbol}`}
+            token={authToken}
+            symbol={newsSymbol}
+            fitted={viewportHeight != null || fullscreen}
+            summary={<MarketAssetSummary token={authToken} symbol={selectedSymbol}
+              instrument={selectedInstrument} ticker={ticker} subscription={subscription.metadata} />}
+          />
+        )}
         </div>
       </div>
     </section>

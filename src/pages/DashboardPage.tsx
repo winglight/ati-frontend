@@ -1391,8 +1391,6 @@ function DashboardPage() {
 
                 <Suspense fallback={null}>
                   <MarketMonitorPanel viewportHeight={workspaceChartHeight}
-                    watchlistGroups={watchlistLoaded ? watchlistGroups : null}
-                    onWatchlistChange={applyWatchlistGroups}
                     workspaceControls={<div className={styles.chartTools}>
                       <button type="button" className={styles.followButton} aria-pressed={chartLocked} onClick={()=>setChartLocked(value=>!value)} title={wt('锁定后切换策略不改变当前图表')}>{chartLocked?wt('已锁定图表'):wt('跟随当前策略')}</button>
                       <div className={styles.layoutButtons} role="group" aria-label={wt('图表布局')}>{([1,2,4] as const).map(count=><button key={count} type="button" aria-label={wt('图表数量',{count})} title={wt('图表数量',{count})} aria-pressed={chartCount===count} onClick={()=>setChartCount(count)}><span className={styles.layoutIcon} data-count={count}>{Array.from({length:count},(_,i)=><i key={i}/>)}</span></button>)}</div>
@@ -1410,7 +1408,6 @@ function DashboardPage() {
                     subscription={marketSubscription}
                     connectionStatus={marketSubscription.connectionStatus}
                     subscriptionNotice={subscriptionNotice}
-                    monitorActive={monitorActive}
                     authToken={token}
                     builtinIndicators={builtinIndicators}
                     builtinIndicatorsError={builtinIndicatorsError}
@@ -1422,7 +1419,6 @@ function DashboardPage() {
                     lastSavedRuleId={riskState.lastSavedRuleId}
                     onSymbolChange={handleSelectSymbol}
                     onTimeframeChange={handleTimeframeChange}
-                    onToggleMonitor={handleToggleMonitor}
                     onRefresh={handleRefreshMonitor}
                     onLoadEarlier={handleLoadEarlier}
                     onLoadLater={handleLoadLater}

@@ -218,13 +218,11 @@ const renderPanel = (
       subscription={subscription}
       connectionStatus={connectionStatus}
       subscriptionNotice={subscriptionNotice ?? null}
-      monitorActive
       position={basePosition}
       riskRule={baseRiskRule}
       riskRuleSaving={false}
       onSymbolChange={noop}
       onTimeframeChange={noop}
-      onToggleMonitor={noop}
       onRefresh={noop}
       onSaveRiskRule={noop}
       onToggleRiskRule={noop}
@@ -298,13 +296,11 @@ const renderPanel = (
       subscription={baseSubscription}
       connectionStatus="connected"
       subscriptionNotice={null}
-      monitorActive
       position={basePosition}
       riskRule={baseRiskRule}
       riskRuleSaving={false}
       onSymbolChange={noop}
       onTimeframeChange={noop}
-      onToggleMonitor={noop}
       onRefresh={noop}
       onSaveRiskRule={noop}
       onToggleRiskRule={noop}

@@ -196,6 +196,29 @@ export interface MarketNewsArticle extends MarketNewsHeadline {
   source_url: string;
 }
 
+export interface MarketAssetQuote {
+  symbol: string;
+  status: string;
+  reason?: string | null;
+  timestamp?: string | null;
+  exchange?: string | null;
+  currency?: string | null;
+  last?: number | null;
+  close?: number | null;
+  bid?: number | null;
+  ask?: number | null;
+  bid_size?: number | null;
+  ask_size?: number | null;
+  high?: number | null;
+  low?: number | null;
+}
+
+export const fetchMarketAssetQuote = (token: string, symbol: string, signal: AbortSignal) =>
+  fetchJson<MarketAssetQuote>(
+    `/market/ticker/latest?${new URLSearchParams({ symbol })}`,
+    token, { method: 'GET', signal }
+  );
+
 export const fetchMarketNewsArticle = (token: string, articleId: string, signal: AbortSignal) =>
   fetchJson<MarketNewsArticle>(
     `/market/news/articles/${encodeURIComponent(articleId)}`,
@@ -307,6 +330,8 @@ export const fetchMarketHistorical = async (
     timeframe?: string | null;
     start?: string | null;
     end?: string | null;
+    scheduleBackfill?: boolean;
+    signal?: AbortSignal;
   }
 ): Promise<MarketDataRangeResponsePayload> => {
   const searchParams = new URLSearchParams();
@@ -323,9 +348,12 @@ export const fetchMarketHistorical = async (
   if (params.end) {
     searchParams.set('end', params.end);
   }
+  if (params.scheduleBackfill === false) {
+    searchParams.set('schedule_backfill', 'false');
+  }
   const query = searchParams.toString();
   const endpoint = query ? `/market/historical?${query}` : '/market/historical';
-  return fetchJson<MarketDataRangeResponsePayload>(endpoint, token, { method: 'GET' });
+  return fetchJson<MarketDataRangeResponsePayload>(endpoint, token, { method: 'GET', signal: params.signal });
 };
 
 export const fetchMarketKline = async (

@@ -37,13 +37,11 @@ export default function MarketMonitorLayoutE2EPage() {
       availability={null}
       subscription={{ status: 'ready', metadata: { id: 'preview', symbol: 'BTC/USDT', timeframe: '5m', topics: [] }, error: null, connectionStatus: 'connected' }}
       connectionStatus="connected"
-      monitorActive
       position={null}
       riskRule={null}
       riskRuleSaving={false}
       onSymbolChange={noop}
       onTimeframeChange={setTimeframe}
-      onToggleMonitor={noop}
       onRefresh={noop}
       onSaveRiskRule={noop}
       onToggleRiskRule={noop}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
 import { fetchMarketNews, fetchMarketNewsArticle, type MarketNewsResponse, type MarketNewsHeadline, type MarketNewsArticle } from '@services/marketApi';
@@ -15,7 +15,9 @@ export function formatNewsAge(timestamp: number, now: number, locale?: string): 
 
 type NewsResult = MarketNewsResponse | { error: true };
 
-export default function MarketNewsPanel({ token, symbol, fitted = false }: { token: string; symbol: string; fitted?: boolean }) {
+export default function MarketNewsPanel({ token, symbol, fitted = false, summary }: {
+  token: string; symbol: string; fitted?: boolean; summary?: ReactNode;
+}) {
   const { t, i18n } = useTranslation();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function MarketNewsPanel({ token, symbol, fitted = false }: { tok
   });
 
   return <aside className={`${styles.panel} ${fitted ? styles.fitted : ''}`.trim()} aria-label={t('dashboard.news.title')}>
+    {summary}
     <header className={styles.header}>
       <h3>{t('dashboard.news.title')}</h3>
       <button
