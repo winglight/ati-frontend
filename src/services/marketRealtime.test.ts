@@ -41,6 +41,7 @@ if (!globalContext.window) {
 import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
 import marketReducer, { setMarketKlineSnapshot } from '@store/slices/marketSlice';
+import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
 import {
   normalizeBarEventPayload,
@@ -1417,6 +1418,45 @@ await (async () => {
   assert(updates.length === 1, 'backfill batches should merge within the dispatch window');
   assert(updates[0]?.payload.bars.length === 2, 'both matching history batches must survive; other symbols/timeframes must be ignored');
   assert(updates[0]?.payload.timeframe === '5m', 'history must use the active chart timeframe alias');
+  void client.disconnect();
+})();
+
+(() => {
+  const request = { symbol: 'MNQ', timeframe: '1d' };
+  let state = marketReducer(undefined, fetchMarketSnapshot.pending('daily-history', request));
+  const client = new MarketRealtimeClient({
+    dispatch: ((action: AnyAction) => {
+      state = marketReducer(state, action);
+      return action;
+    }) as AppDispatch,
+    tokenProvider: () => 'token', symbolProvider: () => 'MNQ', timeframeProvider: () => '1d'
+  });
+  const internal = client as unknown as {
+    handleEvent: (event: unknown) => void; flushBarUpdates: () => void;
+  };
+  const november19 = {
+    timestamp: '2026-11-19T05:00:00.000Z',
+    open: 27174.25, high: 27838, low: 26435.25, close: 26600.25, volume: 5201902
+  };
+  const pushPreview = (close: number) => internal.handleEvent({
+    event: 'market_data.backfill.history',
+    payload: { ...request, timeframe: 'bar_1d', source: 'broker_daily_preview', bars: [{
+      timestamp: '2026-11-20T05:00:00.000Z',
+      open: 26599.25, high: 26606, low: 26371.25, close, volume: 371294, is_closed: false
+    }] }
+  });
+  pushPreview(26430.5);
+  internal.flushBarUpdates();
+  state = marketReducer(state, fetchMarketSnapshot.fulfilled({
+    ...request, availability: null, ticker: null,
+    kline: { ...request, intervalSeconds: 86400, durationSeconds: 172800, bars: [november19] }
+  }, 'daily-history', request));
+  assertDeepEqual(state.kline?.bars.map((bar) => bar.close), [26600.25, 26430.5],
+    'Closing history must retain the current session pushed ahead of the data response');
+  pushPreview(26420.25);
+  internal.flushBarUpdates();
+  assert(state.kline?.bars.length === 2 && state.kline.bars[1]?.close === 26420.25,
+    'A newer price must update the next trading date in place');
   void client.disconnect();
 })();
 

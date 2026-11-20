@@ -573,19 +573,26 @@ const marketSlice = createSlice({
             state.kline.symbol.trim().toUpperCase() === authoritative.symbol.trim().toUpperCase() &&
             state.kline.timeframe === authoritative.timeframe;
           const authoritativeLastMs = Date.parse(authoritative.bars[authoritative.bars.length - 1]?.timestamp ?? '');
-          const newerProvisional = sameStream && Number.isFinite(authoritativeLastMs)
+          // A cache read can race a native push for the newest session or
+          // intraday bucket. Keep the live tail beyond the response's range.
+          const newerLiveBars = sameStream && Number.isFinite(authoritativeLastMs)
             ? state.kline!.bars.filter((bar) =>
-                Date.parse(bar.timestamp) > authoritativeLastMs && Boolean(state.provisionalBarTimestamps[bar.timestamp])
+                Date.parse(bar.timestamp) > authoritativeLastMs
               )
             : [];
-          const mergedBars = trimBars(dedupeMarketBars([...authoritative.bars, ...newerProvisional]), MAX_CACHED_KLINE_BARS);
+          const mergedBars = trimBars(dedupeMarketBars([...authoritative.bars, ...newerLiveBars]), MAX_CACHED_KLINE_BARS);
           state.kline = { ...authoritative, bars: mergedBars, end: mergedBars[mergedBars.length - 1]?.timestamp ?? null };
           state.provisionalBarTimestamps = Object.fromEntries(
-            newerProvisional.map((bar) => [bar.timestamp, true as const])
+            newerLiveBars.filter((bar) => state.provisionalBarTimestamps[bar.timestamp])
+              .map((bar) => [bar.timestamp, true as const])
           );
         }
         state.availability = action.payload.availability ?? null;
-        state.ticker = action.payload.ticker ?? null;
+        const snapshotTicker = action.payload.ticker;
+        if (snapshotTicker && (!state.ticker?.updatedAt ||
+          (snapshotTicker.updatedAt && Date.parse(snapshotTicker.updatedAt) >= Date.parse(state.ticker.updatedAt)))) {
+          state.ticker = snapshotTicker;
+        }
         state.lastSnapshotEmpty = !action.payload.kline;
         if (
           state.history.requestKey.startsWith(`${action.payload.symbol}|${action.payload.timeframe}|`) ||

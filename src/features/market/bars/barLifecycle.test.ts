@@ -1,4 +1,5 @@
 import { applyMarketPriceToBars, floorTimestampToInterval } from './barLifecycle';
+import { resolveAggregationWindow } from '@services/marketApi';
 import type { MarketBar } from '@features/dashboard/types';
 
 const assert = (condition: unknown, message: string): void => {
@@ -62,5 +63,17 @@ const daily = applyMarketPriceToBars(base, {
   intervalSeconds: 86400
 });
 assert(daily.changed === false && daily.reason === 'unsupported', 'daily bars must remain server/session aligned');
+
+for (const timeframe of ['1m', '5m', '15m', '1h']) {
+  const { intervalSeconds } = resolveAggregationWindow(timeframe);
+  const first = applyMarketPriceToBars([], {
+    price: 26599.25, updatedAt: '2026-11-20T02:00:03Z', intervalSeconds
+  });
+  const latest = applyMarketPriceToBars(first.bars, {
+    price: 26430.5, updatedAt: '2026-11-20T02:00:08Z', intervalSeconds,
+    existingBarIsProvisional: true
+  });
+  assert(latest.bars[0]?.close === 26430.5, `${timeframe} must reflect the latest price in the current bar`);
+}
 
 console.log('bar lifecycle tests passed');
