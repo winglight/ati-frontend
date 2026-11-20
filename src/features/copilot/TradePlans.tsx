@@ -203,8 +203,7 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
           </div>
           {orders.map((order,index)=>{
             const fill = order.fill_price || order.avg_fill_price;
-            const rejection = order.rejectionReason || order.rejection_reason
-              || (['rejected','inactive','failed'].includes(order.status.toLowerCase()) ? order.notes : undefined);
+            const rejection = order.rejectionReason?.trim() || order.rejection_reason?.trim();
             return <p key={order.id || index} role="status">
               {order.id && t('copilot.plans.order', {id:order.id,status:statusText(order),filled:order.filled_quantity??0,quantity:order.quantity??'—'})}
               {fill ? ' · '+t('copilot.plans.fillPrice',{price:fill}) : ''}
