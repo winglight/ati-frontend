@@ -27,7 +27,6 @@
   overflow-wrap: anywhere;
 }
 
-.assetMeta,
 .quoteTime {
   margin: 0.25rem 0 0;
   font-size: 0.75rem;
@@ -35,9 +34,8 @@
 
 .assetPrice {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 0.45rem;
+  align-items: center;
+  gap: 0.65rem;
   margin-top: 0.65rem;
   color: var(--color-text-primary);
 }
@@ -51,10 +49,36 @@
   min-width: 0;
 }
 
-.assetPrice > span {
+.assetIdentity {
+  display: grid;
+  min-width: 0;
+  gap: 0.12rem;
   color: var(--color-text-secondary);
   font-size: 0.7rem;
+  line-height: 1.2;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.assetIdentity b {
+  color: var(--color-text-primary);
+}
+
+.marketStatus {
+  margin: 0.45rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.marketStatus::before {
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline-end: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.12em;
+  content: '';
 }
 
 .assetChange {
@@ -115,21 +139,27 @@
 
 .rangeTrack {
   position: relative;
-  height: 0.3rem;
+  height: 0.36rem;
   margin: 0.38rem 0 0.55rem;
   border-radius: 999px;
   background: var(--color-primary-soft);
 }
 
+.rangeFill {
+  position: absolute;
+  inset-block: 0;
+  border-radius: inherit;
+  background: currentColor;
+}
+
 .rangeMarker {
   position: absolute;
-  top: 0;
-  width: 0.55rem;
-  height: 0.55rem;
-  border: 2px solid var(--color-surface);
+  top: calc(100% + 2px);
+  width: 0.4rem;
+  height: 0.4rem;
   border-radius: 50%;
   background: var(--color-primary);
-  transform: translate(-50%, -22%);
+  transform: translateX(-50%);
 }
 
 .header {
@@ -187,6 +217,17 @@
   background: var(--color-primary-soft);
   overflow-wrap: anywhere;
   font-size: 0.73rem;
+}
+
+.newsMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.newsMeta span {
+  color: var(--color-primary-dark);
+  font-weight: 650;
 }
 
 .headlineButton {

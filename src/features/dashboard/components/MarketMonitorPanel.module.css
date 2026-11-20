@@ -232,9 +232,39 @@
 
 .marketWorkspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  gap: 0.9rem;
+  grid-template-columns: minmax(0, 1fr) 8px var(--news-width, 360px);
   align-items: stretch;
+}
+
+.newsDivider {
+  position: relative;
+}
+
+.newsDivider > [role="separator"] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.newsDivider > [role="separator"]:is(:hover, :focus-visible) {
+  background: var(--color-primary-soft);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.newsDivider > [role="separator"]::after {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 2px;
+  height: 1.5rem;
+  border-radius: 1px;
+  background: var(--color-border-strong);
+  transform: translateY(-50%);
+  content: '';
 }
 
 .marketWorkspaceChartOnly {
@@ -1063,6 +1093,8 @@ button.connectionStatusIcon {
     grid-template-columns: 1fr;
   }
 
+  .newsDivider { display: none; }
+
   .marketSummary {
     flex-basis: 100%;
   }
@@ -1144,6 +1176,7 @@ button.connectionStatusIcon {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
   }
+  .newsDivider { display: none; }
 }
 @container (max-width: 720px) { .panelFitted .chartHeaderTop { flex-wrap: wrap; } .panelFitted .chartControls { flex-wrap: wrap; justify-content: flex-start; } }
 .panelFitted .chartStack{padding:0;gap:0;border:0}.panelFitted .chartHeader{padding:0;border-bottom:1px solid var(--color-border-subtle)}.panelFitted .chartHeaderTop{height:38px;padding:0 10px;gap:0}.panelFitted .chartControls{display:flex;width:100%;flex:1;gap:6px}.panelFitted .chartControlGroup{flex:none}.panelFitted .chartControlGroup button{font-size:10px;min-height:24px;padding:3px 6px;color:var(--color-text-secondary)}.panelFitted .chartControlGroup .compactButtonActive{background:var(--color-primary-soft);color:var(--color-primary)}.panelFitted .chartFrame{padding:0 10px;box-sizing:border-box}

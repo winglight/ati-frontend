@@ -1,7 +1,7 @@
 import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
 import { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 export { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import type {
@@ -29,6 +29,7 @@ import PineEnabledMarketChart, {
 import IndicatorControls from '@features/indicators/components/IndicatorControls';
 import MarketNewsPanel from './MarketNewsPanel';
 import MarketAssetSummary from './MarketAssetSummary';
+import PanelResizeHandle from '@features/workbench/PanelResizeHandle';
 
 import { type BuiltInIndicatorSnapshot } from '@services/marketApi';
 // 已移除 DOM 趋势图组件引用
@@ -88,6 +89,17 @@ interface MarketMonitorPanelProps {
 
 const DEBUG_MARKET_MONITOR = import.meta.env?.VITE_DEBUG_MARKET_MONITOR === 'true';
 const TIMESTAMP_TIMEZONE_SUFFIX = /(Z|z|[+-]\d{2}:?\d{2})$/;
+const NEWS_WIDTH_KEY = 'ati.marketNews.width';
+const MIN_NEWS_WIDTH = 280;
+const MAX_NEWS_WIDTH = 600;
+
+function savedNewsWidth() {
+  try {
+    const value = Number(window.localStorage.getItem(NEWS_WIDTH_KEY));
+    if (Number.isFinite(value) && value >= MIN_NEWS_WIDTH && value <= MAX_NEWS_WIDTH) return value;
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  return 360;
+}
 
 const parseUtcStoredTimestampMs = (value: string | null | undefined): number | null => {
   if (typeof value !== 'string') {
@@ -407,6 +419,26 @@ export const resolveRiskPrice = (
     : selectedSymbol.trim().toUpperCase();
   const newsOpen = Boolean(newsVisible && authToken && newsSymbol);
   const newsLabel = t(newsOpen ? 'dashboard.news.hide' : 'dashboard.news.show');
+  const [preferredNewsWidth, setPreferredNewsWidth] = useState(savedNewsWidth);
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  const marketWorkspaceRef = useRef<HTMLDivElement>(null);
+  const newsWidthLimit = workspaceWidth
+    ? Math.min(MAX_NEWS_WIDTH, Math.max(MIN_NEWS_WIDTH, Math.floor(workspaceWidth * 0.48)))
+    : MAX_NEWS_WIDTH;
+  const newsWidth = Math.min(preferredNewsWidth, newsWidthLimit);
+  useEffect(() => {
+    const workspace = marketWorkspaceRef.current;
+    if (!newsOpen || !workspace) return;
+    const measure = () => setWorkspaceWidth(workspace.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(workspace);
+    measure();
+    return () => observer.disconnect();
+  }, [newsOpen]);
+  const resizeNews = (width: number) => {
+    setPreferredNewsWidth(width);
+    try { window.localStorage.setItem(NEWS_WIDTH_KEY, String(width)); } catch { /* Resizing still works. */ }
+  };
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenPanelRef = useRef<HTMLElement>(null);
   useTopModalDismiss(fullscreen, () => setFullscreen(false), { outsideRefs: [fullscreenPanelRef], autoFocus: false, trapFocus: false });
@@ -643,7 +675,9 @@ export const resolveRiskPrice = (
   return (
     <section ref={fullscreenPanelRef} className={`${styles.panel} ${fullscreen ? styles.panelFullscreen : ''} ${viewportHeight != null || fullscreen ? styles.panelFitted : ''}`.trim()}>
       <div className={styles.body}>
-        <div className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}>
+        <div ref={marketWorkspaceRef}
+          className={`${styles.marketWorkspace} ${newsOpen ? '' : styles.marketWorkspaceChartOnly}`.trim()}
+          style={newsOpen ? { '--news-width': `${newsWidth}px` } as CSSProperties : undefined}>
         <div className={styles.chartStack}>
           <div className={styles.chartHeader}>
             <div className={styles.chartHeaderTop}>
@@ -768,7 +802,11 @@ export const resolveRiskPrice = (
             </div>
           ) : null}
         </div>
-        {newsOpen && authToken && (
+        {newsOpen && authToken && <>
+          <div className={styles.newsDivider}>
+            <PanelResizeHandle axis="x" reverse label={t('dashboard.news.resize')}
+              value={newsWidth} min={MIN_NEWS_WIDTH} max={newsWidthLimit} onChange={resizeNews} />
+          </div>
           <MarketNewsPanel
             key={`${authToken}:${selectedSymbol}`}
             token={authToken}
@@ -777,7 +815,7 @@ export const resolveRiskPrice = (
             summary={<MarketAssetSummary token={authToken} symbol={selectedSymbol}
               instrument={selectedInstrument} ticker={ticker} subscription={subscription.metadata} />}
           />
-        )}
+        </>}
         </div>
       </div>
     </section>

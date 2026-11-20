@@ -26,7 +26,7 @@ const {chromium} = require('@playwright/test');
         `const t=(key,fallback)=>typeof fallback==='string'?fallback:key;const i18n={resolvedLanguage:'en',language:'en',t};export default i18n;export const useTranslation=()=>({t,i18n});`:
         a.path==='market'?`
           export function resolveAggregationWindow(){return {intervalSeconds:300};}
-          export async function fetchMarketAssetQuote(_,symbol){return {symbol,status:'ok',timestamp:new Date().toISOString(),last:678.91,close:682.91,currency:'USD',bid:678.89,bid_size:3,ask:678.92,ask_size:6,low:675.35,high:683.08};}
+          export async function fetchMarketAssetQuote(_,symbol){return {symbol,status:'ok',timestamp:new Date().toISOString(),last:678.91,close:682.91,open:symbol==='QQQ'?681.45:677.50,currency:'USD',bid:678.89,bid_size:3,ask:678.92,ask_size:6,low:675.35,high:683.08,market_session:{is_open:symbol==='QQQ',transitions:[]}};}
           export async function fetchMarketHistorical(_,{symbol,start,scheduleBackfill}){if(scheduleBackfill!==false)throw Error('Expected cache-only history');return {symbol,items:Array.from({length:52},(_,i)=>({timestamp:new Date(Date.parse(start)+(7*i+1)*86400000).toISOString(),low:498.36+i,high:645.53+i}))};}
           export async function fetchMarketNews(){return {items:Array.from({length:10},(_,i)=>({article_id:String(i),published_at:new Date(Date.now()-23*60000).toISOString(),source:'fixture',title:'Long news headline that wraps across several lines '+i}))};}
           export async function fetchMarketNewsArticle(){return {content:'fixture'};}
@@ -40,8 +40,10 @@ const {chromium} = require('@playwright/test');
   try {
     const page=await browser.newPage({viewport:{width:1440,height:900}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.setContent(`<style>body{margin:0;font:14px sans-serif}*{box-sizing:border-box}${css}</style><div id="app"></div>`);
-    await page.addScriptTag({content:js});
+    await page.route('http://workspace.test/', route => route.fulfill({contentType:'text/html',
+      body:`<style>body{margin:0;font:14px sans-serif}*{box-sizing:border-box}${css}</style><div id="app"></div><script defer src="/fixture.js"></script>`}));
+    await page.route('http://workspace.test/fixture.js', route => route.fulfill({contentType:'text/javascript',body:js}));
+    await page.goto('http://workspace.test/');
     await page.locator('[data-chart-frame] canvas').first().waitFor();
     const indicator = page.getByRole('button', {name:'indicators.button',exact:true});
     assert.equal(await indicator.evaluate(button=>getComputedStyle(button).borderTopWidth),'0px');
@@ -80,10 +82,33 @@ const {chromium} = require('@playwright/test');
       await news.getByText('679.12',{exact:true}).waitFor();
       await news.getByRole('group',{name:'dashboard.news.dayRange'}).waitFor();
       await news.getByRole('group',{name:'dashboard.news.yearRange'}).waitFor();
+      assert.equal(await news.getByText('dashboard.news.marketOpen',{exact:true}).evaluate(x=>getComputedStyle(x).color),'rgb(8, 121, 101)');
+      const priceBounds = await news.getByText('679.12',{exact:true}).boundingBox();
+      const identityBounds = await news.getByText('QQQ/NASDAQ',{exact:true}).boundingBox();
+      assert(identityBounds.x >= priceBounds.x + priceBounds.width, 'symbol and exchange must sit to the right of the price');
+      const fills = news.locator('[class*="rangeFill"]');
+      assert.equal(await fills.count(),2);
+      assert.deepEqual(await fills.evaluateAll(rows=>rows.map(x=>getComputedStyle(x).backgroundColor)),['rgb(188, 42, 69)','rgb(188, 42, 69)']);
       await fits(true);
+      if(size[0]===1440){
+        const handle=page.getByRole('separator',{name:'dashboard.news.resize'});
+        const before=(await news.boundingBox()).width;
+        const box=await handle.boundingBox();
+        await page.mouse.move(box.x+box.width/2,box.y+60);
+        await page.mouse.down();
+        await page.mouse.move(box.x+box.width/2-80,box.y+60,{steps:6});
+        await page.mouse.up();
+        assert.equal(Math.round((await news.boundingBox()).width),Math.round(before)+80);
+        await page.reload();
+        await page.getByRole('button',{name:'dashboard.news.show',exact:true}).click();
+        await news.getByText('679.12',{exact:true}).waitFor();
+        assert.equal(Math.round((await news.boundingBox()).width),Math.round(before)+80,'stored width must survive reload');
+      }
       await page.getByRole('button',{name:'Full screen',exact:true}).click();await fits(true);
       await page.keyboard.press('Escape');await fits(true);
       await page.evaluate(()=>window.setLayoutFixture('SPY','1m',false));await fits(true);
+      assert.equal(await news.getByText('dashboard.news.marketClosed',{exact:true}).evaluate(x=>getComputedStyle(x).color),'rgb(188, 42, 69)');
+      assert.deepEqual(await fills.evaluateAll(rows=>rows.map(x=>getComputedStyle(x).backgroundColor)),['rgb(8, 121, 101)','rgb(8, 121, 101)']);
       await page.evaluate(()=>window.setLayoutFixture('QQQ','5m',true));await fits(true);
       if(size[0]===1440)await page.screenshot({path:'/private/tmp/ati-asset-news-layout.png'});
       await page.getByRole('button',{name:'dashboard.news.hide',exact:true}).click();await fits(false);

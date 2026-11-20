@@ -179,15 +179,18 @@ export class MarketApiError extends Error {
   }
 }
 
+export type MarketNewsTopic = 'symbol' | 'market' | 'sector';
+
 export interface MarketNewsHeadline {
   article_id: string;
   title: string;
   published_at: string;
   source: string;
+  topic?: MarketNewsTopic;
 }
 
 export interface MarketNewsResponse {
-  scope: 'symbol' | 'market';
+  scope: 'symbol' | 'market' | 'mixed';
   items: MarketNewsHeadline[];
 }
 
@@ -205,17 +208,19 @@ export interface MarketAssetQuote {
   currency?: string | null;
   last?: number | null;
   close?: number | null;
+  open?: number | null;
   bid?: number | null;
   ask?: number | null;
   bid_size?: number | null;
   ask_size?: number | null;
   high?: number | null;
   low?: number | null;
+  market_session?: { is_open: boolean; transitions: { at: string; is_open: boolean }[] };
 }
 
 export const fetchMarketAssetQuote = (token: string, symbol: string, signal: AbortSignal) =>
   fetchJson<MarketAssetQuote>(
-    `/market/ticker/latest?${new URLSearchParams({ symbol })}`,
+    `/market/ticker/latest?${new URLSearchParams({ symbol, include_session: 'true' })}`,
     token, { method: 'GET', signal }
   );
 
@@ -227,7 +232,7 @@ export const fetchMarketNewsArticle = (token: string, articleId: string, signal:
 
 export const fetchMarketNews = (token: string, symbol: string, signal: AbortSignal) =>
   fetchJson<MarketNewsResponse>(
-    `/market/news?${new URLSearchParams({ symbol, limit: '10' })}`,
+    `/market/news?${new URLSearchParams({ symbol, limit: '18', include_context: 'true' })}`,
     token, { method: 'GET', signal }
   );
 

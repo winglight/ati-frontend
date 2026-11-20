@@ -12,14 +12,19 @@ function finite(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function PriceRangeRow({ label, range, last, format }: {
+function PriceRangeRow({ label, range, last, open, format }: {
   label: string;
   range: PriceRange;
   last: number | null;
+  open: number | null;
   format: (value: number) => string;
 }) {
   const { low, high } = range;
-  const position = last === null || high === low ? null : Math.max(0, Math.min(1, (last - low) / (high - low)));
+  const position = (price: number | null) => price === null || high === low ? null
+    : Math.max(0, Math.min(100, (price - low) * 100 / (high - low)));
+  const currentPosition = position(last);
+  const openPosition = position(open);
+  const direction = last === null || open === null || last === open ? null : last > open ? 'up' : 'down';
   return <div className={styles.range} role="group" aria-label={label}>
     <div className={styles.rangeValues}>
       <span>{format(low)}</span>
@@ -27,7 +32,15 @@ function PriceRangeRow({ label, range, last, format }: {
       <span>{format(high)}</span>
     </div>
     <div className={styles.rangeTrack} aria-hidden="true">
-      {position !== null && <span className={styles.rangeMarker} style={{ left: `${position * 100}%` }} />}
+      {direction && openPosition !== null && currentPosition !== null && (
+        <span className={styles.rangeFill} data-tone={direction} style={{
+          left: `${Math.min(openPosition, currentPosition)}%`,
+          width: `${Math.abs(openPosition - currentPosition)}%`
+        }} />
+      )}
+      {currentPosition !== null && (
+        <span className={styles.rangeMarker} style={{ left: `${currentPosition}%` }} />
+      )}
     </div>
   </div>;
 }
@@ -42,16 +55,22 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
   const { t, i18n } = useTranslation();
   const [quote, setQuote] = useState<MarketAssetQuote | null>(null);
   const [yearRange, setYearRange] = useState<PriceRange | null>(null);
+  const [sessionTime, setSessionTime] = useState(Date.now);
+  const [quoteRefreshAt, setQuoteRefreshAt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchMarketAssetQuote(token, symbol, controller.signal).then(result => {
+      if (!controller.signal.aborted && result.symbol === symbol) setQuote(result);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [token, symbol, quoteRefreshAt]);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const end = Date.now();
     const start = end - RANGE_WEEKS * WEEK_MS;
-    fetchMarketAssetQuote(token, symbol, signal).then(result => {
-      if (!signal.aborted && result.symbol === symbol &&
-        (result.status === 'ok' || result.reason === 'market_closed')) setQuote(result);
-    }).catch(() => {});
     fetchMarketHistorical(token, {
       symbol, timeframe: '1d', start: new Date(start).toISOString(), end: new Date(end).toISOString(),
       scheduleBackfill: false, signal
@@ -70,23 +89,52 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
     return () => controller.abort();
   }, [token, symbol]);
 
+  const marketSession = quote?.market_session;
+  useEffect(() => {
+    if (!marketSession) return;
+    let timer: number | undefined;
+    const update = () => {
+      const now = Date.now();
+      setSessionTime(now);
+      const next = marketSession.transitions.find(change => Date.parse(change.at) > now);
+      if (next) timer = window.setTimeout(update, Date.parse(next.at) - now);
+    };
+    update();
+    return () => window.clearTimeout(timer);
+  }, [marketSession]);
+
   const live = ticker?.symbol === symbol ? ticker : null;
   const contract = subscription?.symbol === symbol ? subscription : null;
   const liveTime = Date.parse(live?.updatedAt ?? '');
   const quoteTime = Date.parse(quote?.timestamp ?? '');
+  const reopenedAt = marketSession?.transitions.reduce((latest, change) => {
+    const timestamp = Date.parse(change.at);
+    return change.is_open && timestamp <= liveTime ? Math.max(latest, timestamp) : latest;
+  }, 0) ?? 0;
+  // A live quote in the next session triggers one snapshot for its open and
+  // daily extremes. The session clock itself does not make network requests.
+  useEffect(() => {
+    if (reopenedAt) setQuoteRefreshAt(previous => Math.max(previous, reopenedAt));
+  }, [reopenedAt]);
+
   const liveIsNewer = Number.isFinite(liveTime) && (!Number.isFinite(quoteTime) || liveTime >= quoteTime);
   const last = (liveIsNewer ? [live?.last, quote?.last] : [quote?.last, live?.last]).find(finite) ?? null;
-  const close = finite(quote?.close) ? quote.close : null;
+  const rangeSession = Math.max(reopenedAt, quoteRefreshAt);
+  const quoteBelongsToSession = !rangeSession || quoteTime >= rangeSession;
+  const close = quoteBelongsToSession && finite(quote?.close) ? quote.close : null;
   const change = last !== null && close !== null ? last - close : null;
   const tone = change === null || change === 0 ? 'flat' : change > 0 ? 'up' : 'down';
   const asOf = liveIsNewer ? liveTime : quoteTime;
-  const closed = (quote?.reason === 'market_closed' || quote?.reason === 'market_closed_cached') &&
-    !(liveIsNewer && liveTime !== quoteTime && finite(live?.last));
+  const marketOpen = marketSession?.transitions.reduce(
+    (opened, change) => Date.parse(change.at) <= sessionTime ? change.is_open : opened,
+    marketSession.is_open
+  );
+  const sessionOpenPrice = quoteBelongsToSession && finite(quote?.open) ? quote.open : null;
   const bid = liveIsNewer && finite(live?.bid) ? live.bid : quote?.bid;
   const ask = liveIsNewer && finite(live?.ask) ? live.ask : quote?.ask;
   const bidSize = bid === quote?.bid ? quote?.bid_size : null;
   const askSize = ask === quote?.ask ? quote?.ask_size : null;
-  const range = finite(quote?.low) && finite(quote?.high) && quote.high >= quote.low
+  const range = quoteBelongsToSession && finite(quote?.low) && finite(quote?.high) && quote.high >= quote.low
     ? { low: quote.low, high: quote.high } : null;
   const longRange = yearRange && range ? {
     low: Math.min(yearRange.low, range.low), high: Math.max(yearRange.high, range.high)
@@ -103,22 +151,24 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
   });
 
   return <section className={styles.asset} aria-label={t('dashboard.news.asset')}>
-    <h3 className={styles.assetName}>{hasDescription ? description : symbol}</h3>
-    {(hasDescription || exchange) && <p className={styles.assetMeta}>
-      {[hasDescription ? symbol : null, exchange].filter(Boolean).join(' · ')}
-    </p>}
+    {hasDescription && <h3 className={styles.assetName}>{description}</h3>}
     <div className={styles.assetPrice} data-tone={tone}>
       <strong>{last === null ? '—' : number.format(last)}</strong>
-      {currency && <span>{currency}</span>}
+      <div className={styles.assetIdentity}>
+        <b>{exchange && exchange !== '—' ? `${symbol}/${exchange}` : symbol}</b>
+        {currency && <span>{currency}</span>}
+      </div>
     </div>
     {change !== null && <div className={styles.assetChange} data-tone={tone}>
       <span>{signed.format(change)}</span>
       {close !== null && close !== 0 && <span>{percent.format(change / Math.abs(close))}</span>}
     </div>}
-    {closed ? <p className={styles.quoteTime}>{t('dashboard.news.marketClosed')}</p> :
-      Number.isFinite(asOf) && <p className={styles.quoteTime}>{t('dashboard.news.quoteTime', {
-        time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(asOf)
-      })}</p>}
+    {marketOpen !== undefined && <p className={styles.marketStatus} data-tone={marketOpen ? 'up' : 'down'}>
+      {t(marketOpen ? 'dashboard.news.marketOpen' : 'dashboard.news.marketClosed')}
+    </p>}
+    {Number.isFinite(asOf) && <p className={styles.quoteTime}>{t('dashboard.news.quoteTime', {
+      time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(asOf)
+    })}</p>}
     {(finite(bid) || finite(ask)) && <div className={styles.quoteSides}>
       {finite(bid) && <span className={styles.bid} title={t('dashboard.news.bid')}>
         {number.format(bid)}{finite(bidSize) && bidSize > 0 ? ` × ${bidSize}` : ''}
@@ -127,7 +177,9 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
         {number.format(ask)}{finite(askSize) && askSize > 0 ? ` × ${askSize}` : ''}
       </span>}
     </div>}
-    {range && <PriceRangeRow label={t('dashboard.news.dayRange')} range={range} last={last} format={number.format} />}
-    {longRange && <PriceRangeRow label={t('dashboard.news.yearRange')} range={longRange} last={last} format={number.format} />}
+    {range && <PriceRangeRow label={t('dashboard.news.dayRange')} range={range}
+      last={last} open={sessionOpenPrice} format={number.format} />}
+    {longRange && <PriceRangeRow label={t('dashboard.news.yearRange')} range={longRange}
+      last={last} open={sessionOpenPrice} format={number.format} />}
   </section>;
 }

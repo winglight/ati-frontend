@@ -64,7 +64,10 @@ export default function MarketNewsPanel({ token, symbol, fitted = false, summary
         {result.items.map(item => {
           const timestamp = Date.parse(item.published_at);
           return <li key={item.article_id} className={styles.item}>
-            {Number.isFinite(timestamp) && <time dateTime={item.published_at} title={formatter.format(timestamp)}>{formatNewsAge(timestamp, now, i18n.resolvedLanguage)}</time>}
+            <div className={styles.newsMeta}>
+              {item.topic && <span>{t(`dashboard.news.topics.${item.topic}`)}</span>}
+              {Number.isFinite(timestamp) && <time dateTime={item.published_at} title={formatter.format(timestamp)}>{formatNewsAge(timestamp, now, i18n.resolvedLanguage)}</time>}
+            </div>
             <button type="button" className={styles.headlineButton} onClick={() => setSelected(item)}
               aria-haspopup="dialog" title={t('dashboard.news.openDetails')}>
               {item.title}

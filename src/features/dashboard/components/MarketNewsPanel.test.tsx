@@ -21,7 +21,8 @@ try {
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url.pathname, '/market/news');
   assert.equal(requests[0].url.searchParams.get('symbol'), 'MNQ');
-  assert.equal(requests[0].url.searchParams.get('limit'), '10');
+  assert.equal(requests[0].url.searchParams.get('limit'), '18');
+  assert.equal(requests[0].url.searchParams.get('include_context'), 'true');
 
   view.rerender(<MarketNewsPanel key="AAPL" token="synthetic-news-token" symbol="AAPL" />);
   assert.equal(requests[0].signal?.aborted, true);
@@ -43,13 +44,19 @@ try {
   fireEvent.click(within(panel).getByRole('button', { name: 'Refresh news' }));
   assert.equal(requests.length, 3);
   await act(async () => {
-    requests[2].finish(new Response(JSON.stringify({ scope: 'market', items: [{
+    requests[2].finish(new Response(JSON.stringify({ scope: 'mixed', items: [{
       article_id: 'market-article', title: 'Treasury yields rise',
-      source: 'FinancialJuice', published_at: '2026-11-05T17:00:00Z'
+      source: 'FinancialJuice', published_at: '2026-11-05T17:00:00Z', topic: 'market'
+    }, {
+      article_id: 'sector-article', title: 'Chipmakers rally',
+      source: 'FinancialJuice', published_at: '2026-11-05T16:50:00Z', topic: 'sector'
     }] })));
   });
   assert.equal(within(panel).queryByText('Market headlines · FinancialJuice · Last 24 hours'), null);
   assert.ok(within(panel).getByText('Treasury yields rise'));
+  assert.ok(within(panel).getByText('Market'));
+  assert.ok(within(panel).getByText('Chipmakers rally'));
+  assert.ok(within(panel).getByText('Sector'));
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Refresh news' }));
   await act(async () => { requests[3].finish(new Response('', { status: 503 })); });
