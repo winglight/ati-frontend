@@ -7,6 +7,7 @@ import {resolveAggregationWindow} from '@services/marketApi';
 import {CopilotSessionMap} from './sessionMap';
 import {CopilotApiError} from './api';
 import {subscribeWebSocket} from '@services/websocketHub';
+import CopilotTrailControl from './CopilotTrailControl';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import ticket from './TradePlans.module.css';
@@ -36,7 +37,7 @@ export async function planRequest<T>(path:string,token:string,body?:Command|{lim
   return value as T;
 }
 
-interface PlanAccess {turnId:string;ownerKey:string;token:string;authorized:boolean}
+interface PlanAccess {turnId:string;ownerKey:string;token:string;authorized:boolean;brokerAccountId?:string}
 
 export default function TradePlans({plans,pendingConfirmation=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean}){
   const {t}=useTranslation();
@@ -59,7 +60,7 @@ function PriceField({id,label,value,suggestions,disabled,onChange}:{id:string;la
   </label>;
 }
 
-function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan:TradePlan;direction:string}){
+function Plan({plan,direction,turnId,ownerKey,token,authorized,brokerAccountId}:PlanAccess&{plan:TradePlan;direction:string}){
   const {t}=useTranslation(),id=useId(),key=ownerKey+':'+turnId+':'+plan.id;
   const [open,setOpen]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<string|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
   const [expanded,setExpanded]=useState(false);
@@ -221,6 +222,10 @@ function Plan({plan,direction,turnId,ownerKey,token,authorized}:PlanAccess&{plan
             {stored.firstTakeProfitQuantity ? ' · '+t('copilot.plans.splitReceipt',{first:stored.firstTakeProfitQuantity}) : ''}
           </p>}
           {stored?.status==='armed' && !orders.length && <p>{t('copilot.plans.waiting')}</p>}
+          {brokerAccountId && stored?.operationId && stored.status==='submitted' && entryOrder &&
+            (entryOrder.status.toLowerCase()==='filled' || Number(entryOrder.filled_quantity)>0) &&
+            <CopilotTrailControl key={brokerAccountId+':'+stored.operationId} token={token} authorized={authorized}
+              symbol={plan.symbol} brokerAccountId={brokerAccountId} operationId={stored.operationId}/>}
           {stored?.ordersStatus==='unavailable' && <p>{t('copilot.plans.ordersUnavailable')}</p>}
           {working && <form className={ticket.manage} onSubmit={event=>{event.preventDefault();void onManage('amend');}}>
             {canAmend && <>

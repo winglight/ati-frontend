@@ -27,6 +27,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const {t}=useTranslation();
   const composerShortcut=useComposerShortcut();
   const token=useAppSelector(state=>state.auth.token);
+  const brokerAccountId=useAppSelector(state=>state.brokerRuntime?.profiles.find(
+    profile=>profile.profileId===state.brokerRuntime.activeProfileId)?.brokerAccountId) ?? undefined;
   const {scopeKey:loginScope,getToken}=useAuthenticatedScope();
   const username=useAppSelector(state=>state.auth.user?.username);
   const binding=useAppSelector(state=>state.license.snapshot);
@@ -245,8 +247,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
           ...(Array.isArray(row.result.tradePlans)?row.result.tradePlans as TradePlan[]:[]),
           ...(Array.isArray(row.result.contingencyPlans)?row.result.contingencyPlans as TradePlan[]:[]),
         ]} protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
-        {row.result&&row.feature==='chat'&&Array.isArray(row.result.contingencyPlans)&&token&&<TradePlans plans={row.result.contingencyPlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={permissions?.authorized===true} pendingConfirmation/>}
-        {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} authorized={permissions?.authorized===true}/>}
+        {row.result&&row.feature==='chat'&&Array.isArray(row.result.contingencyPlans)&&token&&<TradePlans plans={row.result.contingencyPlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true} pendingConfirmation/>}
+        {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans plans={row.result.tradePlans as TradePlan[]} turnId={row.id} ownerKey={ownerKey} token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true}/>}
         {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
         {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
         {row.result&&<div className={styles.evidenceLinks}>

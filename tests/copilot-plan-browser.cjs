@@ -8,7 +8,12 @@ const locale=require('../src/i18n/locales/en.json');
   planTransport.subscribe=options=>{globalThis.planSocket=options;const socket={send:()=>true,dispose:()=>{},isOpen:()=>true};queueMicrotask(()=>options.onOpen?.(new Event('open')));return socket;};
   const plan={id:'buy',side:'buy',trigger:'close_break_retest',symbol:'QQQ',timeframe:'5m',entryPrice:'100.25',stopLossPrice:'98.25',takeProfitPrices:['104.75','108.25']};
   const plans=[plan,{...plan,id:'sell',side:'sell',entryPrice:'98.25',stopLossPrice:'100.25',takeProfitPrices:['95.25','92.25']}];
-  createRoot(document.getElementById('app')).render(<div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={plans}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={plans} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized/><Plans plans={plans} turnId={'2'.repeat(32)} ownerKey="synthetic-owner" token="synthetic-token" authorized pendingConfirmation/></div>);`},
+  function Fixture(){
+    const [token,setToken]=React.useState('synthetic-token');
+    globalThis.renewToken=()=>setToken('renewed-token');
+    return <div style={{maxWidth:700,margin:'30px auto'}}><h2>Copilot · Synthetic execution UI test</h2><Markdown plans={plans}>{'| Direction | SL | TP |\\n| --- | --- | --- |\\n| BUY 100.25 | 98.25 | 104.75 / 108.25 |\\n| SELL 98.25 | 100.25 | 95.25 / 92.25 |'}</Markdown><Plans plans={plans} turnId={'1'.repeat(32)} ownerKey="synthetic-owner" token={token} brokerAccountId="synthetic-account" authorized/><Plans plans={plans} turnId={'2'.repeat(32)} ownerKey="synthetic-owner" token={token} authorized pendingConfirmation/></div>;
+  }
+  createRoot(document.getElementById('app')).render(<Fixture/>);`},
   bundle:true,platform:'browser',format:'iife',jsx:'automatic',write:false,outdir:'/private/tmp/ati-plan-browser',
   define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'translations',setup(build){
    build.onResolve({filter:/^@i18n$/},()=>({path:'translations',namespace:'fixture'}));
@@ -20,10 +25,28 @@ const locale=require('../src/i18n/locales/en.json');
   const page=await browser.newPage({viewport:{width:1400,height:900}});
   const writes=[],reads=[],errors=[],actions=[];
   let receipt={status:'not_started'},pendingReceipt={status:'not_started'};
+  const operationId='c'.repeat(64), positionId='a'.repeat(64);
+  let mode={enabled:true,revision:0}, startTrailWrite, finishTrailWrite;
+  const trailWriteStarted=new Promise(resolve=>{startTrailWrite=resolve;});
+  const trailWrites=[];
+  await page.routeWebSocket('**/ws/events',()=>{});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const request=route.request();
    if(request.resourceType()==='document')return route.fulfill({contentType:'text/html',body:`<style>:root{--color-primary:#5265c7;--color-text-primary:#24324a;--color-text-secondary:#607089;--color-border-subtle:#dce3ec;--color-surface:#fff}body{font:14px system-ui;margin:0;background:#f5f7fb}*{box-sizing:border-box}${css}</style><div id="app"></div>`});
+   const url=new URL(request.url());
+   if(url.pathname.endsWith('/risk/exit/summary'))return route.fulfill({json:{items:[{symbol:'QQQ',runtime:{
+    ownership_status:'verified',strategy_positions:[{owner_id:'copilot-plan:'+operationId,position_id:positionId,
+      price_editable:true,position_qty:1,contract_id:42,copilot_trail:mode}]
+   }}]}});
+   if(url.pathname.endsWith('/risk/exit/copilot-trail')){
+    assert.equal(url.searchParams.get('broker_account_id'),'synthetic-account');
+    const body=request.postDataJSON();
+    trailWrites.push(body);
+    await new Promise(resolve=>{finishTrailWrite=resolve;startTrailWrite();});
+    mode={enabled:body.enabled,revision:body.expected_revision+1};
+    return route.fulfill({json:{position_id:positionId,...mode,stop_loss_price:98.5,take_profit_price:109}});
+   }
    if(request.method()==='POST'){
     const body=request.postDataJSON();writes.push(body);
     const short=body.planId==='sell';
@@ -121,6 +144,21 @@ const locale=require('../src/i18n/locales/en.json');
   await page.evaluate(()=>{const event=JSON.stringify({type:'event',event:'orders.fill',payload:{id:1565,status:'Submitted',filled_quantity:1,timestamp:'one'}});for(let i=0;i<50;i++)globalThis.planSocket.onMessage(event);});
   await details.getByText(/Order #1565.*filled 1 \/ 2/).waitFor();
   assert.equal(reads.length,before+1,'An order push triggers one merged native receipt read');
+  const liveTrail=details.getByRole('switch',{name:'Trail SL/TP for this open position'});
+  await liveTrail.waitFor();assert.equal(await liveTrail.isChecked(),true);
+  await Promise.all([
+   page.waitForRequest(request=>request.method()==='PUT'&&new URL(request.url()).pathname.endsWith('/risk/exit/copilot-trail')),
+   liveTrail.click(), trailWriteStarted,
+  ]);
+  assert.deepEqual(trailWrites,[{symbol:'QQQ',contract_id:42,position_id:positionId,operation_id:operationId,
+    enabled:false,expected_revision:0}]);
+  const refreshed=page.waitForRequest(request=>request.url().includes('include_details=true'));
+  await page.evaluate(()=>globalThis.renewToken());
+  await refreshed;
+  finishTrailWrite();
+  await liveTrail.waitFor();
+  assert.equal(await liveTrail.isChecked(),false,'The switch adopts the completed write after a token refresh');
+  assert.equal(await liveTrail.isEnabled(),true);
   if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-working-limit.png')});
   await details.getByRole('button',{name:'Cancel order',exact:true}).click();
   await details.getByText(/Order #1565.*Cancelled/).waitFor();
@@ -138,6 +176,6 @@ const locale=require('../src/i18n/locales/en.json');
   await market.getByText('Market order',{exact:true}).waitFor();
   assert.equal(await market.getByRole('button',{name:'Cancel order'}).count(),0);
   assert.equal(writes.length,2);assert.equal(writes[1].turnId,'2'.repeat(32));assert.equal(writes[1].planId,'sell');assert.equal(writes[1].eeMode,undefined);
-  assert.deepEqual(errors,[]);console.log('PASS desktop/mobile ticket, editable entry, single submission, inline receipt, native status push, amendment and cancellation (mock transport)');
+  assert.deepEqual(errors,[]);console.log('PASS Copilot ticket, order status push, amendment, cancellation and position trail across token renewal (mock transport)');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
