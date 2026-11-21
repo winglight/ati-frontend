@@ -27,6 +27,7 @@ try {
   assert.equal(view.queryByLabelText('Draft'), null); assert.equal(document.activeElement, trigger);
   fireEvent.click(trigger); fireEvent.click(view.getByText('Page action'));
   assert(view.getByRole('complementary'), 'Page controls stay usable while chatting');
-  fireEvent.click(view.getByRole('button', {name:'Close Copilot'}));
+  assert.equal(view.queryByRole('button', {name:/Minimize Copilot|Close Copilot/}),null);
+  fireEvent.keyDown(window, {key:'Escape'});
   assert.equal(view.queryByRole('complementary'),null); assert.equal(document.activeElement,trigger);
 } finally {cleanup();}

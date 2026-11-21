@@ -20,3 +20,12 @@ button.contextChip{min-width:0;border:0;border-radius:4px;padding:6px 8px;backgr
 .newChatButton:disabled,button.contextChip:disabled{opacity:.55;cursor:default}
 .evidenceLinks{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.evidenceLinks .textButton,.candidate td .textButton{text-decoration:underline;text-underline-offset:3px}.candidate table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}.candidate th,.candidate td{padding:8px 10px;text-align:left;white-space:nowrap}.candidate th{background:var(--color-bg-subtle,#f3f5f9)}.candidate .textButton:disabled{opacity:.5;cursor:default}
 .candidate td:nth-child(2){white-space:normal;min-width:160px;max-width:240px}
+.embedded .chatHeader {
+  height: var(--ati-workbench-header-height, 38px);
+  gap: 6px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.embedded .chatHeader .menuTrigger { padding: 5px 7px; }
+.embedded .chatHeader .menu { width: 252px; }
+.embedded .chatHeader .textButton { flex: none; white-space: nowrap; }

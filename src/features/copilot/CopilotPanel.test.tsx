@@ -50,6 +50,9 @@ try{
  assert(view.getByRole('option',{name:'Agent chat'}));
  assert.equal(view.queryByRole('button',{name:/More actions|Refresh status|Reconnect/}),null);
  const strategy=view.getByRole('button',{name:'Generate strategy'});
+ const header=strategy.closest('header');
+ assert(header?.contains(view.getByRole('button',{name:'Chats'})));
+ assert.equal(view.getByRole('complementary').querySelectorAll('header').length,1);
  fireEvent.click(strategy);assert(view.getByRole('dialog',{name:'Generate strategy candidate'}));
  assert.equal(writes.length,0,'Opening strategy requirements never starts generation');
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(document.activeElement,strategy);
@@ -122,7 +125,7 @@ try{
  await act(async()=>{setLanguage('zh');});
  assert(view.getByRole('option',{name:'普通问答'}));assert(view.getByRole('option',{name:'Agent 对话'}));
  await act(async()=>{setLanguage('en');});
- fireEvent.click(view.getByRole('button',{name:'Close Copilot'}));assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
+ fireEvent.keyDown(window,{key:'Escape'});assert.equal(view.queryByRole('complementary'),null);assert.equal(document.activeElement,trigger);
  cleanup();clearSessionCaches();writes.length=0;turns=[];pendingRequests.clear();composerDrafts.clear();
  const sendAndRefresh=render(<Harness/>);
  fireEvent.click(sendAndRefresh.getByRole('button',{name:'Open Copilot'}));
