@@ -92,7 +92,7 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
   if (readOnly) return null;
   return <section aria-label={l('IB Paper/Live connection', 'IB Paper/Live 连接')}>
     <p>{l('Trading connection', '交易连接')}：<strong>{state?.mode?.toUpperCase() ?? l('Unverified', '尚未确认')}</strong></p>
-    <p>{l('Stop strategies, close positions and cancel open orders before switching. Strategies stay stopped after switching.', '切换前请停止策略、平仓并撤销未完成订单。切换后策略保持停止。')}</p>
+    <p>{l('Stop strategies and cancel open orders before switching. Strategies stay stopped after switching.', '切换前请停止策略并撤销未完成订单。切换后策略保持停止。')}</p>
     <div className={styles.actions}>
       {(['paper', 'live'] as const).map(mode => <button key={mode} type="button" disabled={blocked || state?.mode === mode}
         className={styles.secondaryButton} onClick={() => { setTarget(mode); setConfirmLive(false); }}>
