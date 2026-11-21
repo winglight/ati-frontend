@@ -341,24 +341,26 @@ function NotificationSettingsModal({ open, onClose }: NotificationSettingsModalP
                       />
                     </label>
                   </td>
-                  <td>{key === 'copilot_reply' ? '—' : (
+                  <td>
                     <label className={styles.checkboxCell}>
                       <input
                         type="checkbox"
+                        aria-label={`${eventLabel} · Telegram`}
                         checked={prefs.telegram}
                         onChange={(event) => handleModuleToggle(key, 'telegram', event.target.checked)}
                       />
                     </label>
-                  )}</td>
-                  <td>{key === 'copilot_reply' ? '—' : (
+                  </td>
+                  <td>
                     <label className={styles.checkboxCell}>
                       <input
                         type="checkbox"
+                        aria-label={`${eventLabel} · ${l('Email', '邮件')}`}
                         checked={prefs.email}
                         onChange={(event) => handleModuleToggle(key, 'email', event.target.checked)}
                       />
                     </label>
-                  )}</td>
+                  </td>
                 </tr>
               );
             })}
