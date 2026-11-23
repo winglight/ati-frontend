@@ -3,9 +3,10 @@ import {CopilotApiError} from './api';
 
 export const conditionalStatuses = [
   'not_started', 'waiting_breakout', 'waiting_retest', 'qualified_shadow',
-  'cancelled', 'expired', 'invalidated',
+  'cancelled', 'expired', 'invalidated', 'submitted', 'rejected', 'outcome_unknown',
 ] as const;
 export type ConditionalStatus = typeof conditionalStatuses[number];
+export type ConditionalDispatchMode = 'standard' | 'shadow';
 export type ConditionalTrigger = 'close_break' | 'close_break_retest';
 export interface ReviewedProtection {
   entryPrice: string;
@@ -29,28 +30,28 @@ export interface ConditionalPlan {
   takeProfitChoices: string[];
   targetIndex: number;
   protection?: ReviewedProtection;
-  minimumNetRewardRisk: string;
+  minimumNetRewardRisk?: string;
   maxRetestBars: number;
   session: {timezone: string; start: string; end: string};
   contract: {id: number | string; localSymbol: string};
-  account: {mode: 'shadow'; brokerEnvironment?: 'PAPER' | 'LIVE'; label?: string};
   entryPriceBoundary?: string | null;
-  priceEvidence: 'unavailable' | 'fresh';
+  priceEvidence: 'finalized_trade_bar_close' | 'unavailable' | 'fresh';
   illustrativeGrossBoundary?: string | null;
 }
 export interface ConditionalReceipt {
   executionMode: 'conditional';
-  dispatchMode: 'shadow';
+  dispatchMode: ConditionalDispatchMode;
   status: ConditionalStatus;
-  brokerSubmitted: false;
+  brokerSubmitted: boolean;
   operationId?: string;
   conditionalPlan?: ConditionalPlan;
   barsWaited?: number;
   revision: number;
   setupConfirmed?: boolean;
   firstEligibleBarStart?: string;
+  observedClosePrice?: string;
+  releasePriceSource?: 'finalized_trade_bar_close';
   canArm?: boolean;
-  paperAvailable?: boolean;
   conditionalRolloutEnabled?: boolean;
   previewBinding?: string;
   reason?: string;
@@ -106,27 +107,28 @@ function matchesProtection(plan: ConditionalPlan | undefined, draft: Conditional
 
 const safeCode = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z0-9_]{0,99}$/i.test(v);
 
-export function readConditionalPlan(raw: unknown, expected: ExpectedPlan): ConditionalPlan | undefined {
+export function readConditionalPlan(raw: unknown, expected: ExpectedPlan, dispatchMode: ConditionalDispatchMode): ConditionalPlan | undefined {
   if (!record(raw) || !label(expected.symbol) || raw.schemaVersion !== 'ati.copilot.conditional-plan.v1' ||
       (raw.trigger !== 'close_break' && raw.trigger !== 'close_break_retest') || raw.trigger !== expected.trigger || raw.symbol !== expected.symbol ||
       raw.side !== expected.side || raw.timeframe !== '5m' || expected.timeframe !== '5m' ||
       !price(raw.breakoutPrice) || !price(raw.stopLossPrice) || !price(raw.takeProfitPrice) ||
       !validTargetIndex(raw.targetIndex) || !Array.isArray(raw.takeProfitChoices) ||
       raw.takeProfitChoices.length < 1 || raw.takeProfitChoices.length > 4 || !raw.takeProfitChoices.every(price) ||
-      !price(raw.minimumNetRewardRisk) || !integer(raw.maxRetestBars) ||
+      (raw.minimumNetRewardRisk!=null&&!price(raw.minimumNetRewardRisk)) || !integer(raw.maxRetestBars) ||
       (raw.trigger === 'close_break' ? raw.maxRetestBars !== 0 : raw.maxRetestBars < 1) ||
       !record(raw.session) || !label(raw.session.timezone) || !clock(raw.session.start) || !clock(raw.session.end) ||
       !record(raw.contract) || (!(integer(raw.contract.id) && raw.contract.id > 0) && !label(raw.contract.id)) ||
-      !label(raw.contract.localSymbol) || !record(raw.account) || raw.account.mode !== 'shadow' ||
-      ![undefined, 'PAPER', 'LIVE'].includes(raw.account.brokerEnvironment as 'PAPER' | 'LIVE' | undefined) ||
-      (raw.account.label !== undefined && !label(raw.account.label)) ||
+      !label(raw.contract.localSymbol) ||
       (raw.entryPriceBoundary != null && !price(raw.entryPriceBoundary)) ||
       (raw.illustrativeGrossBoundary != null && !price(raw.illustrativeGrossBoundary)) ||
-      (raw.priceEvidence !== 'unavailable' && raw.priceEvidence !== 'fresh')) return undefined;
+      (dispatchMode==='standard'
+        ? raw.priceEvidence!=='finalized_trade_bar_close'||!price(raw.entryPriceBoundary)
+        : raw.priceEvidence!=='unavailable'&&raw.priceEvidence!=='fresh')) return undefined;
   const targetIndex=raw.targetIndex, takeProfitChoices=raw.takeProfitChoices as string[];
   const protection=raw.protection;
   if (protection===undefined ? takeProfitChoices[targetIndex]!==raw.takeProfitPrice
       : !validProtection(protection,{...raw,targetIndex,takeProfitChoices})) return undefined;
+  if (dispatchMode==='standard' && record(protection) && Number(protection.entryPrice)!==Number(raw.entryPriceBoundary)) return undefined;
   const level = Number(record(protection)?protection.entryPrice:raw.breakoutPrice), stop = Number(raw.stopLossPrice), target = Number(raw.takeProfitPrice);
   if (record(protection) && protection.firstTakeProfitQuantity!==null) {
     const first=Number(takeProfitChoices[0]);
@@ -137,20 +139,33 @@ export function readConditionalPlan(raw: unknown, expected: ExpectedPlan): Condi
 }
 
 export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): ConditionalReceipt {
-  if (!record(raw) || raw.executionMode !== 'conditional' || raw.dispatchMode !== 'shadow' ||
-      raw.brokerSubmitted !== false || !conditionalStatuses.includes(raw.status as ConditionalStatus) ||
-      raw.order != null || raw.orders != null || raw.orderId != null || raw.deploymentId != null ||
+  if (!record(raw) || raw.executionMode !== 'conditional' ||
+      (raw.dispatchMode!=='shadow'&&raw.dispatchMode!=='standard') || typeof raw.brokerSubmitted!=='boolean'
+      || !conditionalStatuses.includes(raw.status as ConditionalStatus) ||
+      raw.orderId != null || raw.deploymentId != null ||
       !label(raw.operationId) ||
       (raw.barsWaited != null && (!integer(raw.barsWaited) || raw.barsWaited < 0)) ||
       (!integer(raw.revision) || (raw.status === 'not_started' ? raw.revision !== 0 : raw.revision < 1)) ||
       (raw.setupConfirmed != null && typeof raw.setupConfirmed !== 'boolean') ||
       (raw.canArm != null && typeof raw.canArm !== 'boolean') ||
-      (raw.paperAvailable !== undefined && typeof raw.paperAvailable !== 'boolean') ||
       (raw.conditionalRolloutEnabled !== undefined && typeof raw.conditionalRolloutEnabled !== 'boolean') ||
       (raw.expiresAt != null && (typeof raw.expiresAt !== 'number' || !Number.isFinite(raw.expiresAt) || raw.expiresAt <= 0 || raw.expiresAt > 4102444800))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
-  const plan = readConditionalPlan(raw.conditionalPlan, expected);
+  const orderState=raw.status==='submitted'||raw.status==='rejected';
+  const dispatchState=orderState||raw.status==='outcome_unknown';
+  const hasBrokerAcknowledgement=raw.brokerSubmitted===true;
+  if ((raw.dispatchMode==='shadow'&&(dispatchState||hasBrokerAcknowledgement)) ||
+      (raw.status==='qualified_shadow'&&raw.dispatchMode!=='shadow') ||
+      ((raw.order!=null||raw.orders!=null||raw.orderOutcome!=null)&&!orderState) ||
+      (hasBrokerAcknowledgement&&(raw.status!=='submitted'||!record(raw.order)||!integer(raw.order.id)||raw.order.id<=0))) {
+    throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
+  }
+  const observed=raw.observedClosePrice!==undefined||raw.releasePriceSource!==undefined;
+  if (observed&&(!price(raw.observedClosePrice)||raw.releasePriceSource!=='finalized_trade_bar_close'||raw.dispatchMode!=='standard')) {
+    throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
+  }
+  const plan = readConditionalPlan(raw.conditionalPlan, expected, raw.dispatchMode);
   if (plan?.trigger === 'close_break' && raw.status === 'waiting_retest') {
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
@@ -160,16 +175,17 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
   return {
-    executionMode: 'conditional', dispatchMode: 'shadow', brokerSubmitted: false,
+    executionMode: 'conditional', dispatchMode: raw.dispatchMode, brokerSubmitted: raw.brokerSubmitted,
     status: raw.status as ConditionalStatus, operationId: label(raw.operationId) ? raw.operationId : undefined,
     conditionalPlan: plan, barsWaited: integer(raw.barsWaited) ? raw.barsWaited : undefined,
     revision: raw.revision,
     setupConfirmed: raw.setupConfirmed === true,
+    ...(price(raw.observedClosePrice)&&raw.releasePriceSource==='finalized_trade_bar_close'
+      ?{observedClosePrice:raw.observedClosePrice,releasePriceSource:raw.releasePriceSource}:{}),
     firstEligibleBarStart: typeof raw.firstEligibleBarStart === 'string' &&
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw.firstEligibleBarStart) &&
       Number.isFinite(Date.parse(raw.firstEligibleBarStart)) ? raw.firstEligibleBarStart : undefined,
-    canArm: typeof raw.canArm === 'boolean' ? raw.canArm : undefined,
-    paperAvailable: typeof raw.paperAvailable==='boolean'?raw.paperAvailable:undefined,
+    canArm: typeof raw.canArm === 'boolean' ? raw.canArm&&raw.dispatchMode==='standard' : undefined,
     conditionalRolloutEnabled: typeof raw.conditionalRolloutEnabled==='boolean'?raw.conditionalRolloutEnabled:undefined,
     previewBinding: binding(raw.previewBinding) ? raw.previewBinding : undefined,
     expiresAt: raw.expiresAt as number | undefined, reason: safeCode(raw.reason) ? raw.reason : undefined,

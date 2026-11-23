@@ -31,14 +31,14 @@ const locale=require('../src/i18n/locales/en.json');
     trailingPoints:{copilotStop:1.5,copilotPartialTarget:5,copilotTarget:9}};
   const attempts=new Map();
   const shadow=(side,status='not_started',revision=0,targetIndex=0)=>({
-    executionMode:'conditional',dispatchMode:'shadow',status,revision,brokerSubmitted:false,
+    executionMode:'conditional',dispatchMode:'standard',status,revision,brokerSubmitted:false,
     operationId:'operation-'+side,previewBinding:(side==='buy'?(targetIndex===0?'a':'c'):(targetIndex===0?'b':'d')).repeat(64),barsWaited:Math.max(0,revision-1),canArm:revision===0,
     conditionalPlan:{schemaVersion:'ati.copilot.conditional-plan.v1',symbol:'QQQ',timeframe:'5m',side,
       trigger:'close_break_retest',breakoutPrice:side==='buy'?'100.25':'98.25',stopLossPrice:side==='buy'?'98.25':'100.25',
       takeProfitPrice:(side==='buy'?['104.75','108.25']:['95.25','92.25'])[targetIndex],targetIndex,
-      takeProfitChoices:side==='buy'?['104.75','108.25']:['95.25','92.25'],minimumNetRewardRisk:'2',maxRetestBars:3,
+      takeProfitChoices:side==='buy'?['104.75','108.25']:['95.25','92.25'],maxRetestBars:3,
       session:{timezone:'America/New_York',start:'09:30',end:'11:30'},contract:{id:42,localSymbol:'QQQ'},
-      account:{mode:'shadow'},priceEvidence:'unavailable',entryPriceBoundary:null,illustrativeGrossBoundary:side==='buy'?'100.41':'98.58'},
+      priceEvidence:'finalized_trade_bar_close',entryPriceBoundary:side==='buy'?'102.25':'96.25'},
   });
   let mode={enabled:true,revision:0}, startTrailWrite, finishTrailWrite;
   const trailWriteStarted=new Promise(resolve=>{startTrailWrite=resolve;});
@@ -98,13 +98,13 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(conditionalReads.length,0);assert.equal(reads.length,0);
   await trigger.click();
   const dialog=page.getByRole('dialog',{name:'Enable long conditional order'});
-  const confirmation=dialog.getByRole('checkbox',{name:/I confirm the displayed scope/});
+  const confirmation=dialog.getByRole('checkbox',{name:/I confirm this entry may be submitted/});
   const quantity=dialog.getByRole('spinbutton',{name:'Quantity (contracts)'});
-  const submit=dialog.getByRole('button',{name:'Confirm shadow activation'});
+  const submit=dialog.getByRole('button',{name:'Confirm conditional entry'});
   await confirmation.waitFor();
   assert.equal(await submit.isEnabled(),false);
   await dialog.getByText(/different candle/).waitFor();
-  await dialog.getByText(/never submits a broker order/).waitFor();
+  await dialog.getByText(/Enabling sends no order now/).waitFor();
   assert.equal(writes.length,0);
   await quantity.fill('2');
   await confirmation.check();
@@ -182,8 +182,8 @@ const locale=require('../src/i18n/locales/en.json');
   const sellDialog=page.getByRole('dialog',{name:'Enable short conditional order'});
   await sellDialog.getByText(/close below 98.25/).waitFor();
   assert.equal(writes.length,1,'Opening a conditional plan does not write');
-  await sellDialog.getByRole('checkbox',{name:/I confirm the displayed scope/}).check();
-  await sellDialog.getByRole('button',{name:'Confirm shadow activation'}).click();
+  await sellDialog.getByRole('checkbox',{name:/I confirm this entry may be submitted/}).check();
+  await sellDialog.getByRole('button',{name:'Confirm conditional entry'}).click();
   await sellDialog.getByText(/Waiting for a breakout close/).waitFor();
   assert.equal(writes.length,2);assert(writes[1].path.endsWith('/'+'2'.repeat(32)+'/sell/conditional'));
   await sellDialog.getByRole('button',{name:'Cancel conditional plan'}).click();
