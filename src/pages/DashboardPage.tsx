@@ -104,6 +104,7 @@ import {
   positionExitTargetKey,
   resolveChartPosition,
   resolveNativePositionAccount,
+  selectManualNetProtection,
   resolveVerifiedPositionExitTarget,
   type ExitOverlayItem,
   type PositionExitScope,
@@ -1077,34 +1078,50 @@ function DashboardPage() {
   const latestProtectionTargets = useRef(exitOverlayTargets);
   latestProtectionTargets.current = exitOverlayTargets;
   const savingProtection = useRef(new Set<string>());
+  const currentProtectionPositions = useRef(verifiedScopePositions);
+  currentProtectionPositions.current = verifiedScopePositions;
+  const currentProtectionScope = useRef(positionExitScope);
+  currentProtectionScope.current = positionExitScope;
+  const currentBlotterScope = useRef(blotterScope);
+  currentBlotterScope.current = blotterScope;
+
+  const getManualNetProtection = useCallback((position: PositionItem) => currentBlotterScope.current==='account'
+    ? selectManualNetProtection(position, currentProtectionPositions.current, currentProtectionScope.current,
+        latestProtectionTargets.current[positionExitTargetKey(position)]) : null, []);
 
   const savePositionProtection = useCallback(async (
-    position: PositionItem, row: StrategyPositionExitSummary, field: PositionExitField, price: number
+    position: PositionItem, row: StrategyPositionExitSummary | null, field: PositionExitField, price: number
   ) => {
     const account = positionExitScope?.brokerAccountId;
     const accessToken = getToken();
-    const exact = () => currentPositionScope.current === positionScopeKey &&
+    const manualNet = row===null ? getManualNetProtection(position) : null;
+    const sameScope = () => currentPositionScope.current === positionScopeKey;
+    const exact = () => row && sameScope() &&
       latestProtectionTargets.current[positionExitTargetKey(position)]?.strategyPositions?.find(candidate =>
         candidate.position_id === row.position_id && candidate.owner_id === row.owner_id &&
         candidate.position_opened_at === row.position_opened_at && candidate.contract_id === row.contract_id &&
         candidate.price_editable === true);
-    if (!positionScopeKey || !account || !accessToken || row.contract_id == null || row.contract_id !== position.contractId || !exact())
+    const contractId = position.contractId;
+    if (!positionScopeKey || !sameScope() || !account || !accessToken || contractId == null ||
+        (row ? row.contract_id!==contractId || !exact() : !manualNet))
       throw new Error(t('dashboard.positions.protection_unavailable'));
     if (!Number.isFinite(price) || price <= 0) throw new Error(t('dashboard.positions.protection_positive_price'));
     const instrument = symbols.find(item=>item.symbol===position.localSymbol) ?? symbols.find(item=>item.symbol===position.symbol);
     const tick = resolveTickSize(position.symbol, instrument?.tickSize ?? (position.secType === 'STK' ? .01 : null));
     if (tick && Number.isFinite(tick) && Math.abs(price-Math.round(price/tick)*tick)>1e-8)
       throw new Error(t('dashboard.positions.protection_invalid_tick',{tick}));
-    const key = JSON.stringify([positionScopeKey,row.position_id,field]);
+    const key = JSON.stringify([positionScopeKey,row?.position_id??`manual-net:${contractId}`,field]);
     if (savingProtection.current.has(key)) throw new Error(t('dashboard.positions.protection_in_flight'));
     savingProtection.current.add(key);
     try {
-      const receipt = await updatePositionExitLevel(accessToken, account, {
-        symbol: position.symbol, contract_id: row.contract_id, position_id: row.position_id, field, price,
-      });
-      // Do not use an edit response as a confirmed level or move it into another position.
-      if (!exact()) throw new Error(t('dashboard.positions.protection_unavailable'));
-      if (receipt.position_id !== row.position_id || receipt.field !== field || !Number.isFinite(receipt.desired_price))
+      const levels = {symbol: position.symbol, contract_id: contractId, field, price};
+      const receipt = await updatePositionExitLevel(accessToken, account, row
+        ? {...levels,position_id:row.position_id}
+        : {...levels,position_scope:'manual_net',expected_position_quantity:position.quantity});
+      // Do not promote a save receipt to protection readback or route an exact failure to manual net.
+      if (!sameScope() || (row && !exact())) throw new Error(t('dashboard.positions.protection_unavailable'));
+      if (!receipt.position_id?.trim() || (row ? receipt.position_id !== row.position_id : receipt.position_scope !== 'manual_net') ||
+          receipt.field !== field || !Number.isFinite(receipt.desired_price))
         throw new Error(t('dashboard.positions.protection_verification_required'));
       // Existing Risk rules may tighten a trailing stop. Don't silently mark a
       // different price as the user's requested change.
@@ -1115,6 +1132,9 @@ function DashboardPage() {
         position_lifecycle_closed:'protection_unavailable',
         position_account_changed:'protection_unavailable',
         position_protection_edit_not_allowed:'protection_unavailable',
+        position_quantity_changed:'protection_position_changed',
+        position_protection_ownership_unavailable:'protection_ownership_unavailable',
+        position_protection_single_manual_lifecycle_required:'protection_ownership_unavailable',
         fresh_position_market_price_required:'protection_market_unavailable',
         exit_level_on_wrong_side_of_market:'protection_wrong_market_side',
       };
@@ -1126,7 +1146,7 @@ function DashboardPage() {
       savingProtection.current.delete(key);
       if (currentPositionScope.current===positionScopeKey) setPositionRefreshRevision(revision=>revision+1);
     }
-  }, [getToken, positionExitScope?.brokerAccountId, positionScopeKey, symbols, t]);
+  }, [getManualNetProtection, getToken, positionExitScope?.brokerAccountId, positionScopeKey, symbols, t]);
 
   const pendingExitLevelEdits = useRef(new Map<string, { price: number }>());
   const handleChangeExitLevel = useCallback(async (
@@ -1506,6 +1526,8 @@ function DashboardPage() {
           onCreateOrder={handleOpenOrderEntry}
           positions={
               <PositionsPanel compact exactExitTargets onSavePositionProtection={savePositionProtection}
+                canSaveManualNetProtection={position=>Boolean(getManualNetProtection(position))}
+                onSaveManualNetProtection={(position,field,price)=>savePositionProtection(position,null,field,price)}
                 positions={displayedPositions.filter(position=>position.quantity!==0)}
                 deploymentId={blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null}
                 positionAccounts={positionAccountOptions}

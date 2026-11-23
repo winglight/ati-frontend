@@ -53,7 +53,7 @@ try{
   view.rerender(ui({...row,price_editable:false}));
   assert(!view.queryByRole('button',{name:'Set Stop loss'}));
   assert(!view.queryByRole('button',{name:'Set Take profit'}));
-  assert(view.getByText(/No editable protection is verified/));
+  assert(view.getByText(/cannot be edited from the current account or strategy view/));
   console.log('Position Detail sets previously empty SL or TP only for verified editable current lots.');
 } finally {
   view.unmount();
@@ -102,3 +102,26 @@ try{
 }finally{
   strategy.unmount();
 }
+
+const manualChanges:Array<[PositionExitField,number]>=[];
+const manualSave=async (field:PositionExitField,price:number)=>{manualChanges.push([field,price]);};
+const manualView=(target:null|{sl:null;tp:null;strategyPositions:StrategyPositionExitSummary[]})=>
+  <PositionDetailModal position={position} symbols={[]} target={target} atr={null} actions={null} onClose={()=>{}}
+    onSaveProtection={async()=>{throw new Error('Never route manual inputs to a fabricated lifecycle');}}
+    onSaveManualNetProtection={manualSave}/>;
+const withoutProtection=render(manualView(null));
+try{
+  fireEvent.click(withoutProtection.getByRole('tab',{name:'Risk & exits'}));
+  const panel=within(withoutProtection.getByRole('region',{name:'Position protection'}));
+  for(const [name,price] of [['Stop loss','26081.25'],['Take profit','25949.75']]){
+    fireEvent.click(panel.getByRole('button',{name:'Set '+name}));
+    const input=panel.getByRole('textbox',{name}) as HTMLInputElement;
+    assert.equal(input.value,'','An absent protection has no invented price');
+    fireEvent.change(input,{target:{value:price}});
+    fireEvent.click(panel.getByRole('button',{name:'Save'}));
+    await waitFor(()=>assert.match(panel.getByRole('status').textContent??'',/Saved/));
+  }
+  assert.deepEqual(manualChanges,[['sl',26081.25],['tp',25949.75]]);
+  withoutProtection.rerender(manualView({sl:null,tp:null,strategyPositions:[{...row,price_editable:false}]}));
+  assert(!panel.queryByRole('button',{name:'Set Stop loss'}),'A known noneditable lifecycle must not get a fallback editor');
+} finally { withoutProtection.unmount(); }
