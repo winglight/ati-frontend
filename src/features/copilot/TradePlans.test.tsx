@@ -16,7 +16,6 @@ const plan:TradePlan={id:'long',side:'buy',trigger:'close_break_retest',symbol:'
 const planContract:ConditionalPlan={schemaVersion:'ati.copilot.conditional-plan.v1',symbol:'MNQ',timeframe:'5m',
   side:'buy',trigger:'close_break_retest',breakoutPrice:'25886.75',stopLossPrice:'25859.75',
   takeProfitPrice:'25953.25',takeProfitChoices:['25953.25'],targetIndex:0,maxRetestBars:3,
-  session:{timezone:'America/New_York',start:'09:30',end:'11:30'},
   contract:{id:333,localSymbol:'MNQZ6'},priceEvidence:'finalized_trade_bar_close',
   entryPriceBoundary:'25891.0'};
 const firstBinding='a'.repeat(64), secondBinding='b'.repeat(64);
@@ -40,6 +39,8 @@ assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,recommendation:'CONDIT
 assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,recommendation:'IMMEDIATE'}).plans,[immediate]);
 assert.deepEqual(tradePlanPresentation('plan.prepare',{...oldBoth,recommendation:'IMMEDIATE'}).plans,[]);
 assert.equal(tradePlanPresentation('chat',{...oldBoth,recommendation:'HOLD'}).allowImmediate,false);
+assert.equal(decodeConditionalReceipt({...armed,conditionalPlan:{...planContract,
+  session:{timezone:'America/New_York',start:'09:30',end:'11:30'}}},plan).status,'waiting_breakout');
 
 try{
   setLanguage('en');
@@ -365,7 +366,7 @@ try{
   const single=fixture(false,[closeOnly]);
   fireEvent.click(single.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(single.getByText(/A completed 5-minute candle must close above/)));
-  assert(single.getByText(/requires time for one completed candle/));
+  assert(single.getByText(/Allow time for one complete candle/));
   assert.equal(single.queryByText(/a different candle/),null);
   fireEvent.click(single.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
   fireEvent.click(single.getByRole('button',{name:'Confirm conditional entry'}));
@@ -419,7 +420,7 @@ try{
   await waitFor(()=>assert(rejected.getByRole('checkbox',{name:/I confirm this entry may be submitted/})));
   fireEvent.click(rejected.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
   fireEvent.click(rejected.getByRole('button',{name:'Confirm conditional entry'}));
-  await waitFor(()=>assert(rejected.getByRole('alert').textContent?.includes('Too little session time')));
+  await waitFor(()=>assert(rejected.getByRole('alert').textContent?.includes('The plan expires too soon')));
   fireEvent.click(rejected.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(!disabled(rejected.getByRole('checkbox',{name:/I confirm this entry may be submitted/}))));
   assert(disabled(rejected.getByRole('button',{name:'Confirm conditional entry'})),'Pre-admission rejection still requires fresh user confirmation');

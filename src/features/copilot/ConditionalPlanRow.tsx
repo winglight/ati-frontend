@@ -39,7 +39,6 @@ function Conditions({plan,monitoringOnly}:{plan:ConditionalPlan;monitoringOnly:b
   return <>
     <dl className={ticket.conditionalFields}>
       <dt>{tt('contract')}</dt><dd>{plan.contract.localSymbol} · {plan.contract.id}</dd>
-      <dt>{tt('session')}</dt><dd>{plan.session.start}–{plan.session.end} · {plan.session.timezone}</dd>
       <dt>{tt('protection')}</dt><dd>SL {plan.stopLossPrice} · TP {plan.takeProfitPrice}</dd>
       {plan.protection&&<>
         {monitoringOnly&&<><dt>{tt('reviewedEntry')}</dt><dd>{plan.protection.entryPrice}</dd></>}

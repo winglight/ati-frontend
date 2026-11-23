@@ -22,7 +22,7 @@ const waiting={status:'waiting_breakout',operationId:'a'.repeat(64),revision:1,e
   brokerSubmitted:false,expiresAt:1_800_000_000,conditionalPlan:{schemaVersion:'ati.copilot.conditional-plan.v1',
   symbol:'MNQ',timeframe:'5m',side:'sell',trigger:'close_break_retest',breakoutPrice:'25805.5',entryPriceBoundary:'25805.25',
   stopLossPrice:'25818.75',takeProfitPrice:'25778.5',takeProfitChoices:['25778.5'],maxRetestBars:3,targetIndex:0,
-  session:{timezone:'America/New_York',start:'09:30',end:'11:30'},contract:{id:815824267,localSymbol:'MNQZ6'},
+  contract:{id:815824267,localSymbol:'MNQZ6'},
   priceEvidence:'finalized_trade_bar_close'}};
 const endpoint='/spec/copilot/plans/legacy-turn/short-history/conditional';
 const manage='Manage waiting conditional order',cancel='Confirm cancellation';

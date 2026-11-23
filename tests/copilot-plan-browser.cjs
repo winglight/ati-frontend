@@ -37,7 +37,7 @@ const locale=require('../src/i18n/locales/en.json');
       trigger:'close_break_retest',breakoutPrice:side==='buy'?'100.25':'98.25',stopLossPrice:side==='buy'?'98.25':'100.25',
       takeProfitPrice:(side==='buy'?['104.75','108.25']:['95.25','92.25'])[targetIndex],targetIndex,
       takeProfitChoices:side==='buy'?['104.75','108.25']:['95.25','92.25'],maxRetestBars:3,
-      session:{timezone:'America/New_York',start:'09:30',end:'11:30'},contract:{id:42,localSymbol:'QQQ'},
+      contract:{id:42,localSymbol:'QQQ'},
       priceEvidence:'finalized_trade_bar_close',entryPriceBoundary:side==='buy'?'102.25':'96.25'},
   });
   let mode={enabled:true,revision:0}, startTrailWrite, finishTrailWrite;

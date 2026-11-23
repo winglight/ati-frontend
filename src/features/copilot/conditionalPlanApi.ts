@@ -32,7 +32,6 @@ export interface ConditionalPlan {
   protection?: ReviewedProtection;
   minimumNetRewardRisk?: string;
   maxRetestBars: number;
-  session: {timezone: string; start: string; end: string};
   contract: {id: number | string; localSymbol: string};
   entryPriceBoundary?: string | null;
   priceEvidence: 'finalized_trade_bar_close' | 'unavailable' | 'fresh';
@@ -76,7 +75,6 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const label = (v: unknown): v is string => typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= 100;
 const price = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{1,16}(?:\.\d{1,12})?$/.test(v) && Number(v) > 0;
-const clock = (v: unknown): v is string => typeof v === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(v);
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const validTargetIndex = (v: unknown): v is number => integer(v) && v >= 0 && v <= 3;
 const binding = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
@@ -117,7 +115,6 @@ export function readConditionalPlan(raw: unknown, expected: ExpectedPlan, dispat
       raw.takeProfitChoices.length < 1 || raw.takeProfitChoices.length > 4 || !raw.takeProfitChoices.every(price) ||
       (raw.minimumNetRewardRisk!=null&&!price(raw.minimumNetRewardRisk)) || !integer(raw.maxRetestBars) ||
       (raw.trigger === 'close_break' ? raw.maxRetestBars !== 0 : raw.maxRetestBars < 1) ||
-      !record(raw.session) || !label(raw.session.timezone) || !clock(raw.session.start) || !clock(raw.session.end) ||
       !record(raw.contract) || (!(integer(raw.contract.id) && raw.contract.id > 0) && !label(raw.contract.id)) ||
       !label(raw.contract.localSymbol) ||
       (raw.entryPriceBoundary != null && !price(raw.entryPriceBoundary)) ||
