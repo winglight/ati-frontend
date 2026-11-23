@@ -2253,6 +2253,11 @@
   },
   "copilot": {
     "requestId": "请求编号",
+    "recommendation": {
+      "HOLD": "观望",
+      "CONDITIONAL": "条件入场",
+      "IMMEDIATE": "立即入场"
+    },
     "conditional": {
       "firstBar": "首根可用 K 线开盘：{{time}}",
       "notReady": "监控服务未就绪，不能启用。",
@@ -2284,11 +2289,7 @@
       "closeBreakValidityHelp": "有效期以服务器确认的交易时段为上限，且需留出一根完整 K 线的时间。",
       "armLong": "启用做多条件单",
       "armShort": "启用做空条件单",
-      "showStatus": "{{action}} · 状态",
       "unsupported": "当前触发方式或周期不支持启用，不会发单。",
-      "levelsNotOrders": "参考价位，不是预挂订单",
-      "history": "历史券商执行详情",
-      "historyEmpty": "暂无历史券商订单",
       "contract": "确切合约",
       "session": "交易时段",
       "protection": "计划保护位（并非已挂单）",
@@ -2302,6 +2303,11 @@
       "buyRetest": "后续最多 {{bars}} 根已收盘 K 线中，另一根最低价须不高于 {{level}}，且收价高于 {{level}}。",
       "sellRetest": "后续最多 {{bars}} 根已收盘 K 线中，另一根最高价须不低于 {{level}}，且收价低于 {{level}}。",
       "recheck": "复核新鲜数据与价格边界；只记录影子结果，不提交订单。",
+      "requiredEntryReview": "核对入场价格限制",
+      "editBuyCap": "最高买价",
+      "editSellFloor": "最低卖价",
+      "reviewEntryLimit": "预览入场价格限制",
+      "requiredEntryAndProtectionHelp": "确认前，请预览入场价格限制及下方修改过的保护设置。",
       "editProtection": "自定义止损、止盈和订单设置",
       "editEntryLimit": "入场限价",
       "entryLimitHelp": "入场限价不会改变突破价。启用前需预览并确认修改。",
@@ -2333,7 +2339,6 @@
       "buyCap": "已核对的最高买价",
       "sellFloor": "已核对的最低卖价",
       "observedClose": "已收盘 K 线价格：{{price}}，并非成交价。",
-      "entryWaitingForReview": "条件入场 · 启用前请核对",
       "historicalShadow": "这是旧的仅监测计划，不会发送订单。",
       "standardEntryHint": "启用本身不下单。满足触发条件且通过现有检查后，ATI 才会沿现有订单流程提交入场。",
       "brokerAcknowledged": "已收到订单确认。请在成交详情中核对是否成交。",
@@ -2342,6 +2347,10 @@
       "historicalSetup": "旧监测计划的条件已满足。",
       "standardRetestConfirmed": "已确认突破和随后回踩。",
       "standardBreakConfirmed": "已确认突破收盘。",
+      "manageActiveWatch": "管理等待中的条件单",
+      "cancelWatchExplanation": "仅取消这一条尚未触发的条件。若条件已经生成订单，此操作不会取消该订单。",
+      "watchNoLongerWaiting": "此条件已不在等待中。此处未取消任何已生成的订单。",
+      "cancelWatchOutcomeUnknown": "目前无法确认状态。请先核对当前状态，不要重复提交取消。",
       "cancelStandardExplanation": "撤销尚未释放的条件。若已生成订单，请到执行详情管理。",
       "recheckStandard": "条件和现有检查通过后，才会沿正常订单流程释放入场。",
       "status": {
@@ -2358,7 +2367,6 @@
       }
     },
     "plans": {
-      "reviewImmediate": "核对立即{{direction}}方案",
       "immediateUnavailable": "当前计划未核验为立即执行，未发送订单。",
       "immediateChecking": "正在核对计划记录中的执行方式…",
       "immediateUnknown": "订单结果未确认。请先核对订单状态，不要重复下单。",

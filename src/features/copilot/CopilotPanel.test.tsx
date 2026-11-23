@@ -144,18 +144,21 @@ try{
    {id:'long',side:'buy',trigger:'close_break',symbol:'QQQ',timeframe:'5m',entryPrice:'105.125',stopLossPrice:'103.25',takeProfitPrices:['110.50']},
    {id:'short',side:'sell',trigger:'close_break_retest',symbol:'QQQ',timeframe:'5m',entryPrice:'100.25',stopLossPrice:'102.5',takeProfitPrices:['95.25']},
  ];
- newTurns=[{id:'latest-turn',requestId:writes[0].requestId,feature:'chat',state:'completed',createdAt:latest.updatedAt,
-   input:{text:writes[0].text},result:{answer:'Latest chart answer',recommendation:'HOLD',tradePlans:[],contingencyPlans:pendingPlans},errorCode:null}];
+ const firstResult={id:'latest-turn',requestId:writes[0].requestId,feature:'chat',state:'completed',createdAt:latest.updatedAt,
+   input:{text:writes[0].text},result:{answer:'Latest chart answer\n\n| Direction | Limit |\n|---|---|\n| Short | 25805.5 |',recommendation:'HOLD',tradePlans:[pendingPlans[0]],contingencyPlans:pendingPlans},errorCode:null};
+ newTurns=[firstResult,{...firstResult,id:'conditional-turn',createdAt:latest.updatedAt+1,
+   result:{answer:'Confirmed conditional setup',recommendation:'CONDITIONAL',tradePlans:pendingPlans,contingencyPlans:[]}}];
  await act(async()=>{complete!(new Response(JSON.stringify({id:'latest-turn'})));});
- await sendAndRefresh.findByText('Latest chart answer');
- const planTable=within(sendAndRefresh.getByRole('table',{name:'Trading plans awaiting confirmation'}));
- const longRow=planTable.getByRole('row',{name:/105\.125.*103\.25.*110\.50/});
- const shortRow=planTable.getByRole('row',{name:/100\.25.*102\.5.*95\.25/});
- assert((within(longRow).getByRole('button',{name:'Enable long conditional order'}) as HTMLButtonElement).disabled,
-   'Unsupported close-break-only plan is not an immediate order');
- assert(!(within(shortRow).getByRole('button',{name:'Enable short conditional order'}) as HTMLButtonElement).disabled,
-   'HOLD can open the shadow preview for a supported close-retest plan');
- assert.equal(planTable.queryByRole('button',{name:'Execute this plan'}),null);
+ const hold=within((await sendAndRefresh.findByText('Latest chart answer')).closest('article')!);
+ assert(hold.getByText('Hold'));
+ assert.equal(hold.queryByRole('table'),null,'HOLD never materializes old or prefilled plans');
+ assert.equal(hold.queryByRole('button',{name:/Prepare execution plans|Long|Short/}),null);
+ const conditional=within((await sendAndRefresh.findByText('Confirmed conditional setup')).closest('article')!);
+ assert(conditional.getByText('Conditional setup'));
+ const planTable=within(conditional.getByRole('table',{name:'Trading plans awaiting confirmation'}));
+ assert.deepEqual(planTable.getAllByRole('button').map(button=>button.textContent),['Long','Short']);
+ assert.equal(planTable.queryByText('Previous broker execution'),null);
+ assert(planTable.getAllByRole('button').every(button=>!(button as HTMLButtonElement).disabled));
  assert.equal(sendAndRefresh.queryByRole('button',{name:/Prepare execution plans/}),null);
  const beforeChange=reads.length;
  await act(async()=>{fireEvent.click(sendAndRefresh.getByRole('button',{name:'Switch chart'}));});
@@ -165,6 +168,7 @@ try{
  const restored=render(<Harness switched/>);
  fireEvent.click(restored.getByRole('button',{name:'Open Copilot'}));
  await restored.findByText('Latest chart answer');
+ assert.equal(within(restored.getByText('Latest chart answer').closest('article')!).queryByRole('table'),null);
  assert(restored.getByRole('table',{name:'Trading plans awaiting confirmation'}));
  assert.deepEqual(scopes[scopes.length-1],latestScope);
  fireEvent.click(restored.getByRole('button',{name:'Chats'}));

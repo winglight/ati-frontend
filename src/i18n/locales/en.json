@@ -2253,6 +2253,11 @@
   },
   "copilot": {
     "requestId": "Request ID",
+    "recommendation": {
+      "HOLD": "Hold",
+      "CONDITIONAL": "Conditional setup",
+      "IMMEDIATE": "Immediate setup"
+    },
     "conditional": {
       "firstBar": "First eligible bar opens {{time}}",
       "notReady": "The monitoring service is not ready. Activation is disabled.",
@@ -2284,11 +2289,7 @@
       "closeBreakValidityHelp": "The server shortens validity to the supported session and requires time for one completed candle.",
       "armLong": "Enable long conditional order",
       "armShort": "Enable short conditional order",
-      "showStatus": "{{action}} · Status",
       "unsupported": "This trigger or timeframe cannot be enabled. No order can be sent.",
-      "levelsNotOrders": "Reference levels, not working orders",
-      "history": "Previous broker execution",
-      "historyEmpty": "No previous broker order",
       "contract": "Exact contract",
       "session": "Trading session",
       "protection": "Planned protection (not working orders)",
@@ -2302,6 +2303,11 @@
       "buyRetest": "Within the next {{bars}} completed candles, a different candle must touch {{level}} or lower and close above {{level}}.",
       "sellRetest": "Within the next {{bars}} completed candles, a different candle must touch {{level}} or higher and close below {{level}}.",
       "recheck": "Check fresh evidence and limits; at most record shadow qualification, never submit.",
+      "requiredEntryReview": "Review the entry limit",
+      "editBuyCap": "Maximum buy price",
+      "editSellFloor": "Minimum sell price",
+      "reviewEntryLimit": "Review entry limit",
+      "requiredEntryAndProtectionHelp": "Review the entry limit and any protection changes below before confirming.",
       "editProtection": "Customize SL/TP and order settings",
       "editEntryLimit": "Entry price limit",
       "entryLimitHelp": "The entry limit does not change the breakout level. Review any changes before enabling.",
@@ -2333,7 +2339,6 @@
       "buyCap": "Reviewed maximum buy price",
       "sellFloor": "Reviewed minimum sell price",
       "observedClose": "Observed closed-bar price: {{price}}. This is not a fill price.",
-      "entryWaitingForReview": "Conditional entry · Review before enabling",
       "historicalShadow": "This earlier plan only monitors conditions. It cannot send an order.",
       "standardEntryHint": "Enabling sends no order now. When the condition is met, ATI can submit an entry through the existing order flow only if the required checks pass.",
       "brokerAcknowledged": "An order acknowledgement was received. Check execution details for fills.",
@@ -2342,6 +2347,10 @@
       "historicalSetup": "The conditions were met in this earlier monitoring-only plan.",
       "standardRetestConfirmed": "Breakout and later retest were confirmed.",
       "standardBreakConfirmed": "The breakout close was confirmed.",
+      "manageActiveWatch": "Manage waiting conditional order",
+      "cancelWatchExplanation": "Cancel only this waiting condition. If it has already released an order, this will not cancel that order.",
+      "watchNoLongerWaiting": "This condition is no longer waiting. No existing order was cancelled here.",
+      "cancelWatchOutcomeUnknown": "The status could not be confirmed. Do not submit cancellation again without checking the current status.",
       "cancelStandardExplanation": "Cancel the waiting condition before release. To manage an existing order, use execution details.",
       "recheckStandard": "If the conditions and existing checks pass, release the entry through the normal order flow.",
       "status": {
@@ -2358,7 +2367,6 @@
       }
     },
     "plans": {
-      "reviewImmediate": "Review immediate {{direction}} entry",
       "immediateUnavailable": "Immediate execution is not verified for this plan. No order was sent.",
       "immediateChecking": "Checking the recorded execution disposition…",
       "immediateUnknown": "Order outcome is unknown. Check its status before doing anything else.",

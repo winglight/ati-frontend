@@ -19,7 +19,8 @@ import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
 import MessageTime,{ChatTime} from './MessageTime';
 import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
-import TradePlans,{renderedTradePlans} from './TradePlans';
+import TradePlans,{historicalConditionalWatches,tradePlanPresentation} from './TradePlans';
+import ActiveConditionalWatch from './ActiveConditionalWatch';
 
 type RecentChats = { scope: string; items: CopilotChat[]; status: 'loading' | 'ready' | 'error' };
 
@@ -239,18 +240,22 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
       {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);composerRef.current?.focus();}}>{t('copilot.analyzeChart')}</button></div></div>}
-      {timeline.map((row,index)=><article key={row.id} className={styles.turn}>
+      {timeline.map((row,index)=>{
+        const {recommendation,plans,allowImmediate}=tradePlanPresentation(row.feature,row.result);
+        return <article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
         <div className={styles.question}>{row.input.text}</div>
         <MessageTime at={row.createdAt} previousAt={timeline[index-1]?.respondedAt ?? timeline[index-1]?.createdAt}/>
-        {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown plans={[
-          ...renderedTradePlans(row.result.tradePlans,row.feature==='chat'&&row.result.recommendation==='IMMEDIATE'),
-          ...renderedTradePlans(row.result.contingencyPlans,false),
-        ]} protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown><CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
-        {row.result&&row.feature==='chat'&&Array.isArray(row.result.contingencyPlans)&&token&&<TradePlans plans={renderedTradePlans(row.result.contingencyPlans,false)} turnId={row.id} ownerKey={ownerKey} token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true} pendingConfirmation/>}
-        {row.result&&['chat','plan.prepare'].includes(row.feature)&&Array.isArray(row.result.tradePlans)&&token&&<TradePlans allowImmediate={row.feature==='chat'&&row.result.recommendation==='IMMEDIATE'} plans={renderedTradePlans(row.result.tradePlans,row.feature==='chat'&&row.result.recommendation==='IMMEDIATE').filter(plan=>!renderedTradePlans(row.result?.contingencyPlans,false).some(candidate=>candidate.id===plan.id))} turnId={row.id} ownerKey={ownerKey} token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true}/>}
-        {row.result&&row.feature==='chat'&&!Array.isArray(row.result.tradePlans)&&row.contextId&&<button type="button" className={buttons.secondaryButton} disabled={unavailable} onClick={()=>void submit(t('copilot.plans.prepare'),'plan.prepare',row.id)}>{t('copilot.plans.prepare')}</button>}
-        {row.result&&row.feature==='plan.prepare'&&Array.isArray(row.result.tradePlans)&&row.result.tradePlans.length===0&&<p className={styles.notice}>{t('copilot.plans.unsupported')}</p>}
+        {recommendation&&<p className={styles.notice}>{t('copilot.recommendation.'+recommendation)}</p>}
+        {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown plans={plans} suppressTables={recommendation==='HOLD'}
+          protectedValues={identifierFactDisplays(row.result.facts)}>{String(row.result.answer||'')}</CopilotMarkdown>
+          <CoverageNotes missingInputs={row.result.missingInputs} limitations={row.result.limitations}/></>}
+        {token&&plans.length>0&&<TradePlans allowImmediate={allowImmediate} plans={plans} turnId={row.id} ownerKey={ownerKey}
+          token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true}
+          pendingConfirmation={recommendation==='CONDITIONAL'}/>}
+        {active&&session&&token&&recentChatScope&&permissions?.authorized===true&&row.state==='completed'&&
+          historicalConditionalWatches(row.feature,row.result,plans).map(plan=><ActiveConditionalWatch
+            key={JSON.stringify([recentChatScope,session,row.id,plan.id])} turnId={row.id} token={token} plan={plan}/>)}
         {row.result&&<div className={styles.evidenceLinks}>
           {Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display??'')}</li>;})}</ul></details>}
           {row.contextId&&<button type="button" className={styles.textButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.reference')}</button>}
@@ -269,7 +274,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
             <button type="button" className={styles.textButton} disabled={unavailable} onClick={()=>retryTurn(row)}>{t('common.retry')}</button>
           </div>}
         </div>}
-      </article>)}
+      </article>;})}
       {pending&&<p role="status" className={styles.notice}>{t('copilot.pending')}</p>}
     </div>
     {pending&&!sending&&<div className={styles.actions}><button type="button" className={buttons.secondaryButton} onClick={()=>void requestRead.current()}>{t('copilot.recover')}</button>
