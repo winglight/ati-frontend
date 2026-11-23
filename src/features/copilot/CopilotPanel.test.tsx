@@ -149,10 +149,13 @@ try{
  await act(async()=>{complete!(new Response(JSON.stringify({id:'latest-turn'})));});
  await sendAndRefresh.findByText('Latest chart answer');
  const planTable=within(sendAndRefresh.getByRole('table',{name:'Trading plans awaiting confirmation'}));
- const longRow=planTable.getByRole('row',{name:/closes beyond.*105\.125.*103\.25.*110\.50/});
- const shortRow=planTable.getByRole('row',{name:/retests and holds.*100\.25.*102\.5.*95\.25/});
- assert.equal(within(longRow).getByRole('button',{name:'Execute this plan'}).textContent,'Long');
- assert.equal(within(shortRow).getByRole('button',{name:'Execute this plan'}).textContent,'Short');
+ const longRow=planTable.getByRole('row',{name:/105\.125.*103\.25.*110\.50/});
+ const shortRow=planTable.getByRole('row',{name:/100\.25.*102\.5.*95\.25/});
+ assert((within(longRow).getByRole('button',{name:'Enable long conditional order'}) as HTMLButtonElement).disabled,
+   'Unsupported close-break-only plan is not an immediate order');
+ assert(!(within(shortRow).getByRole('button',{name:'Enable short conditional order'}) as HTMLButtonElement).disabled,
+   'HOLD can open the shadow preview for a supported close-retest plan');
+ assert.equal(planTable.queryByRole('button',{name:'Execute this plan'}),null);
  assert.equal(sendAndRefresh.queryByRole('button',{name:/Prepare execution plans/}),null);
  const beforeChange=reads.length;
  await act(async()=>{fireEvent.click(sendAndRefresh.getByRole('button',{name:'Switch chart'}));});
