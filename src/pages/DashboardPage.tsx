@@ -92,6 +92,7 @@ import { fetchRiskRules, mapRiskRules, updatePositionExitLevel, type PositionExi
 import { setRiskRules } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
+import { resolveTickSize } from '@features/dashboard/utils/priceFormatting';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import {useOrderDeploymentNames} from '../hooks/useOrderDeploymentNames';
 import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
@@ -100,7 +101,12 @@ import { useTranslation } from 'react-i18next';
 import { buildDemoModeToast } from '@utils/demoMode';
 import {
   mergeExitOverlayItems,
-  sameExitAtrValues,
+  positionExitTargetKey,
+  resolveChartPosition,
+  resolveNativePositionAccount,
+  resolveVerifiedPositionExitTarget,
+  type ExitOverlayItem,
+  type PositionExitScope,
   sameExitOverlayTargets,
   type ExitOverlayTarget
 } from './dashboardExitTargets';
@@ -232,10 +238,8 @@ function DashboardPage() {
       setWatchlistLoaded(true);
     }
   });
-  const [exitOverlayTargets, setExitOverlayTargets] = useState<
-    Record<string, ExitOverlayTarget>
-  >({});
-  const [exitAtrValues, setExitAtrValues] = useState<Record<string, number | null>>({});
+  const [exitSource, setExitSource] = useState<{ key: string; targets: Record<string, ExitOverlayTarget> }>();
+  const [positionRefreshRevision, setPositionRefreshRevision] = useState(0);
 
   const accountOptions = useMemo(
     () => Object.values(summariesByAccount)
@@ -378,33 +382,50 @@ function DashboardPage() {
     }
     return result;
   }, [symbolInfoMap, symbols, positions, watchlistGroups]);
+  const positionExitScope = useMemo<PositionExitScope | null>(() => {
+    const brokerAccountId = activeBrokerProfile?.brokerAccountId;
+    const brokerProfileId = activeBrokerProfile?.profileId;
+    const environment = activeBrokerProfile?.environment;
+    const nativeAccountId = resolveNativePositionAccount(displayedPositions, accountSummary?.accountId, selectedPositionAccountId ?? selectedAccountId);
+    return brokerAccountId && brokerProfileId && environment && nativeAccountId ? {brokerAccountId, brokerProfileId, environment, nativeAccountId} : null;
+  }, [accountSummary?.accountId, activeBrokerProfile?.brokerAccountId, activeBrokerProfile?.environment, activeBrokerProfile?.profileId, displayedPositions, selectedAccountId, selectedPositionAccountId]);
+  const verifiedScopePositions = useMemo(
+    () => displayedPositions.filter(row=>row.accountId===positionExitScope?.nativeAccountId && row.quantity!==0),
+    [displayedPositions, positionExitScope]);
+  const positionScopeIdentity = scopeKey && positionExitScope
+    ? JSON.stringify([scopeKey, positionExitScope, selectedPositionAccountId,
+        verifiedScopePositions.map(row=>JSON.stringify([row.id,row.contractId,row.quantity])).sort()]) : null;
+  // If a net position disappears then reopens with the same conid and size, an
+  // earlier read may not be reused under the same apparent account row.
+  const positionView = useRef({identity:positionScopeIdentity,generation:0});
+  if (positionView.current.identity!==positionScopeIdentity) positionView.current={
+    identity:positionScopeIdentity,generation:positionView.current.generation+1,
+  };
+  const positionScopeKey = positionScopeIdentity
+    ? JSON.stringify([positionScopeIdentity,positionView.current.generation]) : null;
+  const currentPositionScope = useRef(positionScopeKey);
+  currentPositionScope.current = positionScopeKey;
+  const { targets: exitOverlayTargets, atrValues: exitAtrValues } = useMemo(() => {
+    const targets: Record<string, ExitOverlayTarget> = {};
+    const atrValues: Record<string, number | null> = {};
+    if (!positionScopeKey || exitSource?.key !== positionScopeKey || !positionExitScope) return { targets, atrValues };
+    for (const position of verifiedScopePositions) {
+      if (verifiedScopePositions.filter(row=>row.contractId===position.contractId).length!==1) continue;
+      const target = resolveVerifiedPositionExitTarget(position, exitSource.targets, positionExitScope);
+      if (!target) continue;
+      const key = positionExitTargetKey(position);
+      targets[key] = target;
+      targets[`CONTRACT:${position.contractId}`] = target;
+      atrValues[key] = target.strategyPositions?.length===1 ? target.strategyPositions[0].atr_value : null;
+    }
+    return { targets, atrValues };
+  }, [exitSource, positionScopeKey, positionExitScope, verifiedScopePositions]);
   const selectedPosition = useMemo(
-    () => positions.find((item) => item.symbol === effectiveSymbol) ?? null,
-    [positions, effectiveSymbol]
+    () => resolveChartPosition(displayedPositions, effectiveSymbol),
+    [displayedPositions, effectiveSymbol]
   );
-  const resolveExitTarget = useCallback(
-    (position: PositionItem | null, symbol: string) => {
-      if (position) {
-        const contractKey = position.contractId != null ? `CONTRACT:${position.contractId}` : '';
-        const localKey = position.localSymbol?.trim().toUpperCase() ?? '';
-        const symbolKey = position.symbol.trim().toUpperCase();
-        const target =
-          (contractKey ? exitOverlayTargets[contractKey] : null) ??
-          (localKey ? exitOverlayTargets[localKey] : null) ??
-          (symbolKey ? exitOverlayTargets[symbolKey] : null);
-        if (target) {
-          return target;
-        }
-      }
-      const fallbackKey = symbol.trim().toUpperCase();
-      return fallbackKey ? (exitOverlayTargets[fallbackKey] ?? null) : null;
-    },
-    [exitOverlayTargets]
-  );
-  const selectedExitTarget = useMemo(
-    () => resolveExitTarget(selectedPosition, effectiveSymbol),
-    [effectiveSymbol, resolveExitTarget, selectedPosition]
-  );
+  const selectedExitTarget = selectedPosition?.contractId != null && selectedPosition.accountId===positionExitScope?.nativeAccountId
+    ? exitOverlayTargets[positionExitTargetKey(selectedPosition)] ?? null : null;
   const inlineRiskRule = useMemo(() => {
     const matched = riskRules.find((rule) => rule.symbol === effectiveSymbol);
     if (matched) {
@@ -1050,19 +1071,71 @@ function DashboardPage() {
 
   const handleRefreshPositions = useCallback(() => {
     void dispatch(refreshAccountPositions());
+    setPositionRefreshRevision(revision=>revision+1);
   }, [dispatch]);
+
+  const latestProtectionTargets = useRef(exitOverlayTargets);
+  latestProtectionTargets.current = exitOverlayTargets;
+  const savingProtection = useRef(new Set<string>());
+
+  const savePositionProtection = useCallback(async (
+    position: PositionItem, row: StrategyPositionExitSummary, field: PositionExitField, price: number
+  ) => {
+    const account = positionExitScope?.brokerAccountId;
+    const accessToken = getToken();
+    const exact = () => currentPositionScope.current === positionScopeKey &&
+      latestProtectionTargets.current[positionExitTargetKey(position)]?.strategyPositions?.find(candidate =>
+        candidate.position_id === row.position_id && candidate.owner_id === row.owner_id &&
+        candidate.position_opened_at === row.position_opened_at && candidate.contract_id === row.contract_id &&
+        candidate.price_editable === true);
+    if (!positionScopeKey || !account || !accessToken || row.contract_id == null || row.contract_id !== position.contractId || !exact())
+      throw new Error(t('dashboard.positions.protection_unavailable'));
+    if (!Number.isFinite(price) || price <= 0) throw new Error(t('dashboard.positions.protection_positive_price'));
+    const instrument = symbols.find(item=>item.symbol===position.localSymbol) ?? symbols.find(item=>item.symbol===position.symbol);
+    const tick = resolveTickSize(position.symbol, instrument?.tickSize ?? (position.secType === 'STK' ? .01 : null));
+    if (tick && Number.isFinite(tick) && Math.abs(price-Math.round(price/tick)*tick)>1e-8)
+      throw new Error(t('dashboard.positions.protection_invalid_tick',{tick}));
+    const key = JSON.stringify([positionScopeKey,row.position_id,field]);
+    if (savingProtection.current.has(key)) throw new Error(t('dashboard.positions.protection_in_flight'));
+    savingProtection.current.add(key);
+    try {
+      const receipt = await updatePositionExitLevel(accessToken, account, {
+        symbol: position.symbol, contract_id: row.contract_id, position_id: row.position_id, field, price,
+      });
+      // Do not use an edit response as a confirmed level or move it into another position.
+      if (!exact()) throw new Error(t('dashboard.positions.protection_unavailable'));
+      if (receipt.position_id !== row.position_id || receipt.field !== field || !Number.isFinite(receipt.desired_price))
+        throw new Error(t('dashboard.positions.protection_verification_required'));
+      // Existing Risk rules may tighten a trailing stop. Don't silently mark a
+      // different price as the user's requested change.
+      if (Math.abs(receipt.desired_price-price)>1e-8)
+        throw new Error(t('dashboard.positions.protection_risk_adjusted',{price:receipt.desired_price}));
+    } catch (reason) {
+      const errors:Record<string,string> = {
+        position_lifecycle_closed:'protection_unavailable',
+        position_account_changed:'protection_unavailable',
+        position_protection_edit_not_allowed:'protection_unavailable',
+        fresh_position_market_price_required:'protection_market_unavailable',
+        exit_level_on_wrong_side_of_market:'protection_wrong_market_side',
+      };
+      const message=reason instanceof Error ? reason.message : '';
+      if (Object.prototype.hasOwnProperty.call(errors,message))
+        throw new Error(t('dashboard.positions.'+errors[message]));
+      throw reason;
+    } finally {
+      savingProtection.current.delete(key);
+      if (currentPositionScope.current===positionScopeKey) setPositionRefreshRevision(revision=>revision+1);
+    }
+  }, [getToken, positionExitScope?.brokerAccountId, positionScopeKey, symbols, t]);
 
   const pendingExitLevelEdits = useRef(new Map<string, { price: number }>());
   const handleChangeExitLevel = useCallback(async (
     row: StrategyPositionExitSummary, field: PositionExitField, price: number
   ) => {
-    if (!token || !activeBrokerProfile?.brokerAccountId || row.contract_id == null) return;
-    const key = `${activeBrokerProfile.brokerAccountId}:${row.position_id}:${field}`;
+    if (!selectedPosition || !positionScopeKey) return;
+    const key = JSON.stringify([positionScopeKey,row.position_id,field]);
     const pending = pendingExitLevelEdits.current.get(key);
-    if (pending) {
-      pending.price = price;
-      return;
-    }
+    if (pending) { pending.price = price; return; }
     const edit = { price };
     pendingExitLevelEdits.current.set(key, edit);
     try {
@@ -1070,48 +1143,28 @@ function DashboardPage() {
       do {
         submittedPrice = edit.price;
         try {
-          const result = await updatePositionExitLevel(token, activeBrokerProfile.brokerAccountId, {
-            symbol: effectiveSymbol, contract_id: row.contract_id, position_id: row.position_id, field, price: submittedPrice
-          });
-          setExitOverlayTargets(current => Object.fromEntries(Object.entries(current).map(([symbol, target]) => {
-            const rows = target.strategyPositions;
-            if (!rows?.some(candidate => candidate.position_id === row.position_id)) return [symbol, target];
-            return [symbol, { ...target, strategyPositions: rows.map(candidate => candidate.position_id === row.position_id
-              ? { ...candidate, [field === 'sl' ? 'stop_loss_price' : 'take_profit_price']: result.desired_price }
-              : candidate) }];
-          })));
+          await savePositionProtection(selectedPosition,row,field,submittedPrice);
         } catch (reason) {
-          dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed'), variant: 'error' }));
+          if (currentPositionScope.current === positionScopeKey)
+            dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed'), variant: 'error' }));
         }
-      } while (edit.price !== submittedPrice);
+      } while (edit.price !== submittedPrice && currentPositionScope.current === positionScopeKey);
     } finally {
       pendingExitLevelEdits.current.delete(key);
     }
-  }, [activeBrokerProfile?.brokerAccountId, dispatch, effectiveSymbol, t, token]);
+  }, [dispatch, positionScopeKey, savePositionProtection, selectedPosition, t]);
 
   const handleOpenExitEngineDetails = useCallback(() => {
     window.location.assign('/exit-engine');
   }, []);
 
-  const handleExitItemsChange = useCallback(
-    (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null }>) => {
-      setExitOverlayTargets((current) => {
-        const next = mergeExitOverlayItems(current, {}, items).targets;
-        if (sameExitOverlayTargets(current, next)) {
-          return current;
-        }
-        return next;
-      });
-      setExitAtrValues((current) => {
-        const nextAtr = mergeExitOverlayItems({}, current, items).atrValues;
-        if (sameExitAtrValues(current, nextAtr)) {
-          return current;
-        }
-        return nextAtr;
-      });
-    },
-    []
-  );
+  const handleExitItemsChange = useCallback((items: ExitOverlayItem[]) => {
+    if (!positionScopeKey || currentPositionScope.current!==positionScopeKey) return;
+    setExitSource(current => {
+      const targets = mergeExitOverlayItems({}, {}, items).targets;
+      return current?.key===positionScopeKey && sameExitOverlayTargets(current.targets, targets) ? current : { key: positionScopeKey, targets };
+    });
+  }, [positionScopeKey]);
 
   const blotterDeploymentId=blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null;
   useEffect(()=>{
@@ -1359,7 +1412,7 @@ function DashboardPage() {
           <Suspense fallback={<LoadingIndicator message={t('common.loading')} />}>
             <SpecStrategiesPanel
               compact selectedId={currentStrategy?.deployment.deploymentId}
-              positions={displayedPositions} exitTargets={exitOverlayTargets}
+              positions={verifiedScopePositions} exitTargets={exitOverlayTargets}
               detailRequest={strategyDetailRequest}
               detailTab={strategyDetailTab}
               onSelect={(strategy) => {
@@ -1452,7 +1505,7 @@ function DashboardPage() {
           ordersLoading={ordersState.status==='loading'} ordersError={ordersState.error}
           onCreateOrder={handleOpenOrderEntry}
           positions={
-              <PositionsPanel compact
+              <PositionsPanel compact exactExitTargets onSavePositionProtection={savePositionProtection}
                 positions={displayedPositions.filter(position=>position.quantity!==0)}
                 deploymentId={blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null}
                 positionAccounts={positionAccountOptions}
@@ -1496,12 +1549,14 @@ function DashboardPage() {
         />:null}
       </Modal>
       {/* Asset exit prices come from the SPEC runtime. */}
-      {token ? (
+      {token && positionScopeKey && accountStatus==='succeeded' ? (
         <Suspense fallback={null}>
           <ExitEngineCompactPanel
+            key={positionScopeKey}
             hidden
             token={token}
-            sessionScope={scopeKey}
+            sessionScope={positionScopeKey}
+            positionRefreshRevision={positionRefreshRevision}
             tokenProvider={getToken}
             onOpenDetails={handleOpenExitEngineDetails}
             onSelectSymbol={handleSelectSymbol}

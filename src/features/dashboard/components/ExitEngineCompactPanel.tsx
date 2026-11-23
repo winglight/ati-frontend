@@ -25,7 +25,8 @@ interface ExitEngineCompactPanelProps {
   onOpenDetails: () => void;
   onSelectSymbol?: (symbol: string) => void;
   onItemsChange?: (items: Array<{ symbol: string; sl: number | null; tp: number | null; atr: number | null;
-    strategyPositions?: StrategyPositionExitSummary[] }>) => void;
+    strategyPositions?: StrategyPositionExitSummary[]; ownershipStatus?: string }>) => void;
+  positionRefreshRevision?: number;
   hidden?: boolean;
 }
 
@@ -89,6 +90,7 @@ function hasSameSummarySignature(left: ExitEngineSummaryResponse, right: ExitEng
         item.symbol === other.symbol &&
         item.runtime.stop_loss_price === other.runtime.stop_loss_price &&
         item.runtime.take_profit_price === other.runtime.take_profit_price &&
+        item.runtime.ownership_status === other.runtime.ownership_status &&
         item.runtime.atr_value === other.runtime.atr_value &&
         JSON.stringify(item.runtime.strategy_positions) === JSON.stringify(other.runtime.strategy_positions) &&
         item.runtime.daily_atr === other.runtime.daily_atr &&
@@ -122,6 +124,7 @@ function ExitEngineCompactPanel({
   onOpenDetails,
   onSelectSymbol,
   onItemsChange,
+  positionRefreshRevision = 0,
   hidden = false
 }: ExitEngineCompactPanelProps) {
   useTranslation();
@@ -134,18 +137,23 @@ function ExitEngineCompactPanel({
   scopeRef.current = scopeKey;
   const activeRef = useRef(true);
   const requestRevision = useRef(0);
+  const activeRequest = useRef<AbortController|null>(null);
   const pushRevision = useRef(0);
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
+  const queuedRefresh = useRef(false);
+  const latestSummaryTime = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {
     activeRef.current = true;
     refreshInFlightRef.current = false;
+    queuedRefresh.current = false;
+    latestSummaryTime.current = Number.NEGATIVE_INFINITY;
     setSummary(EMPTY_SUMMARY);
-    return () => { activeRef.current = false; requestRevision.current += 1; };
+    return () => { activeRef.current = false; requestRevision.current += 1; activeRequest.current?.abort(); activeRequest.current = null; };
   }, [scopeKey]);
 
   const aggregate = useMemo(() => {
@@ -203,6 +211,7 @@ function ExitEngineCompactPanel({
         templateId,
         exitMode: item.settings.exit_mode ?? item.settings.rule_type ?? 'strategy_exit',
         strategyPositions: item.runtime.strategy_positions,
+        ownershipStatus: item.runtime.ownership_status,
         sl,
         tp,
         atr
@@ -215,7 +224,7 @@ function ExitEngineCompactPanel({
       items.flatMap((item) => {
         if (!item.strategyPositions?.length) {
           return item.aliases.map((symbol) => ({ symbol, sl: item.sl, tp: item.tp, atr: item.atr,
-            strategyPositions: item.strategyPositions }));
+            strategyPositions: item.strategyPositions, ownershipStatus: item.ownershipStatus }));
         }
         const groups = new Map<string, StrategyPositionExitSummary[]>();
         for (const row of item.strategyPositions) {
@@ -227,43 +236,67 @@ function ExitEngineCompactPanel({
           const aliases = new Set([key, rows[0].local_symbol, ...(groups.size === 1 ? [item.symbol] : [])]);
           return Array.from(aliases).filter((value): value is string => Boolean(value)).map((symbol) => ({
             symbol, sl: only?.stop_loss_price ?? null, tp: only?.take_profit_price ?? null,
-            atr: only?.atr_value ?? null, strategyPositions: rows
+            atr: only?.atr_value ?? null, strategyPositions: rows, ownershipStatus: item.ownershipStatus
           }));
         });
       })
     );
   }, [items, onItemsChange]);
 
+  const snapshotName = hidden ? 'position-exit-summary' : 'exit-summary';
   const applySummary = useCallback((summaryPayload: unknown) => {
     const normalizedSummary = normalizeExitEngineSummary(summaryPayload);
-    if (scopeKey) updateTradingSnapshot(scopeKey, 'exit-summary', () => normalizedSummary);
+    const observed = Date.parse(normalizeServerTimestampToUtc(normalizedSummary.timestamp) ?? '');
+    if (hidden && !Number.isFinite(observed)) return;
+    if (Number.isFinite(observed)) {
+      if (observed < latestSummaryTime.current) return;
+      latestSummaryTime.current = observed;
+    }
+    if (scopeKey) updateTradingSnapshot(scopeKey, snapshotName, () => normalizedSummary);
     setSummary((current) => (hasSameSummarySignature(current, normalizedSummary) ? current : normalizedSummary));
-  }, [scopeKey]);
+  }, [hidden, scopeKey, snapshotName]);
 
-  const refresh = useCallback(async (force = false) => {
+  const refresh = useCallback(async function refreshSummary(force = false) {
     const accessToken = getToken();
     if (!accessToken || !scopeKey) {
       return;
     }
     if (refreshInFlightRef.current) {
+      if (hidden && force) queuedRefresh.current = true;
       return;
     }
     refreshInFlightRef.current = true;
     const request = ++requestRevision.current;
+    const control = hidden ? new AbortController() : null;
+    activeRequest.current = control;
     const pushedAtStart = pushRevision.current;
     const current = () => activeRef.current && request === requestRevision.current && scopeRef.current === scopeKey && Boolean(getToken());
     setLoading(true);
     setError(null);
     try {
-      const summaryPayload = await readTradingSnapshot(scopeKey, 'exit-summary', () => fetchExitEngineSummary(accessToken, { limit: 80 }), force);
+      const summaryPayload = hidden
+        ? await fetchExitEngineSummary(accessToken, { limit: 1, signal: control?.signal })
+        : await readTradingSnapshot(scopeKey, snapshotName, () => fetchExitEngineSummary(accessToken, { limit: 80 }), force);
       if (current() && pushedAtStart === pushRevision.current) applySummary(summaryPayload);
     } catch (err) {
       if (!current() || pushedAtStart !== pushRevision.current) return;
       setError(err instanceof Error ? err.message : l('Failed to load Exit Engine status', '加载 Exit Engine 状态失败'));
     } finally {
-      if (current()) { refreshInFlightRef.current = false; setLoading(false); }
+      if (current()) {
+        if (activeRequest.current===control) activeRequest.current = null;
+        refreshInFlightRef.current = false;
+        setLoading(false);
+        if (queuedRefresh.current) {
+          queuedRefresh.current = false;
+          void refreshSummary(true);
+        }
+      }
     }
-  }, [applySummary, getToken, scopeKey]);
+  }, [applySummary, getToken, hidden, scopeKey, snapshotName]);
+
+  useEffect(() => {
+    if (hidden) void refresh(true);
+  }, [hidden, positionRefreshRevision, refresh]);
 
   useEffect(() => {
     if (!scopeKey) {
@@ -271,6 +304,7 @@ function ExitEngineCompactPanel({
       return;
     }
     let active = true;
+    let opened = false;
     let handle: WebSocketSubscription | null = null;
     handle = subscribeWebSocket({
       name: 'ws',
@@ -279,6 +313,8 @@ function ExitEngineCompactPanel({
         if (!active || !getToken()) return;
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
+        if (hidden && opened) void refresh(true);
+        opened = true;
       },
       onMessage: (raw) => {
         if (!active || !getToken()) return;
@@ -309,7 +345,7 @@ function ExitEngineCompactPanel({
       handle?.send({ action: 'unsubscribe', topics: ['risk.exit.summary'] });
       handle?.dispose();
     };
-  }, [applySummary, getToken, scopeKey]);
+  }, [applySummary, getToken, hidden, refresh, scopeKey]);
 
   if (hidden) {
     return null;
