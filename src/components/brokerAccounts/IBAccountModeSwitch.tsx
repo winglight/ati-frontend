@@ -98,21 +98,21 @@ export default function IBAccountModeSwitch({ profileId, token, readOnly, onChan
         className={styles.secondaryButton} onClick={() => { setTarget(mode); setConfirmLive(false); }}>
         {l('Switch to', '切换到')} {mode.toUpperCase()}</button>)}
       <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void refresh.current()}>{l('Refresh switch status', '刷新切换状态')}</button>
-      {state?.recovery_required ? <button type="button" disabled={busy} onClick={() => void submit(true)}>{l('Restore previous connection', '恢复原连接')}</button> : null}
+      {state?.recovery_required ? <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void submit(true)}>{l('Restore previous connection', '恢复原连接')}</button> : null}
     </div>
     {state?.operation ? <p role="status">{l('Switch status', '切换状态')}：{state.operation.status}
       {state.operation.error_message ? ` · ${state.operation.error_message}` : ''}
       {state.operation.blockers?.map(item => <span key={item.code}> · {item.message}</span>)}</p> : null}
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     <Modal open={target !== null} title={l(`Switch IB to ${target?.toUpperCase() ?? ''}`, `将 IB 切换到 ${target?.toUpperCase() ?? ''}`)}
-      onClose={() => { if (!busy) setTarget(null); }}>
-      <p>{l('The connection will be interrupted while the Gateway and broker services switch. Account histories and risk ledgers are retained separately.', '切换 Gateway 和券商服务期间连接会中断，账户历史与风控账本将分别保留。')}</p>
-      {target === 'live' ? <label><input type="checkbox" checked={confirmLive} onChange={event => setConfirmLive(event.target.checked)} />
-        {l('I confirm switching to the real-money LIVE account.', '我确认切换到使用真实资金的 LIVE 账户。')}</label> : null}
-      <div className={styles.actions}>
-        <button type="button" onClick={() => setTarget(null)}>{l('Cancel', '取消')}</button>
+      onClose={() => { if (!busy) setTarget(null); }}
+      footer={<>
+        <button type="button" className={styles.secondaryButton} onClick={() => setTarget(null)}>{l('Cancel', '取消')}</button>
         <button type="button" className={styles.primaryButton} disabled={blocked || (target === 'live' && !confirmLive)} onClick={() => void submit()}>{l('Confirm connection switch', '确认切换连接')}</button>
-      </div>
+      </>}>
+      <p>{l('The connection will be interrupted while the Gateway and broker services switch. Account histories and risk ledgers are retained separately.', '切换 Gateway 和券商服务期间连接会中断，账户历史与风控账本将分别保留。')}</p>
+      {target === 'live' ? <label className={styles.connectionConfirmation}><input type="checkbox" checked={confirmLive} onChange={event => setConfirmLive(event.target.checked)} />
+        {l('I confirm switching to the real-money LIVE account.', '我确认切换到使用真实资金的 LIVE 账户。')}</label> : null}
     </Modal>
   </section>;
 }

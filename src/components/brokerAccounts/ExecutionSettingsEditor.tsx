@@ -55,10 +55,10 @@ export default function ExecutionSettingsEditor({ token, profileId, readOnly, on
     } finally { if (current === generation.current) setSaving(false); }
   };
 
-  return <form className={styles.form} onSubmit={event => { event.preventDefault(); void save(); }}>
+  return <form className={styles.executionForm} onSubmit={event => { event.preventDefault(); void save(); }}>
     <p>{l('Inheritance: global → account → asset class → instrument → deployment preference. Broker capabilities and global limits remain mandatory.', '继承顺序：全局 → 账户 → 资产类别 → 具体合约 → 部署偏好。经纪商能力和全局限制始终必须满足。')}</p>
     <p>{l('Ordinary exit preferences do not replace protective stop orders.', '普通退出订单偏好不替代保护性止损订单。')}</p>
-    {error ? <div role="alert" className={styles.error}>{error}<button type="button" disabled={saving} onClick={() => {
+    {error ? <div role="alert" className={styles.error}>{error} <button type="button" className={styles.secondaryButton} disabled={saving} onClick={() => {
       if (draft && !globalThis.confirm(l('Discard edits and reload settings?', '放弃当前编辑并重新加载设置？'))) return;
       onDirtyChange(false); setRetry(value => value + 1);
     }}>{l('Reload', '重新加载')}</button></div> : null}
@@ -73,15 +73,15 @@ export default function ExecutionSettingsEditor({ token, profileId, readOnly, on
           }}><option value="class">{l('Asset class', '资产类别')}</option><option value="instrument">{l('Exact instrument ID', '精确合约 ID')}</option></select></label>
           <label>{rule.assetClass !== undefined ? l('Asset class', '资产类别') : l('Canonical instrument ID', '标准合约 ID')}{rule.assetClass !== undefined ? <select value={rule.assetClass} onChange={event => change({ ...draft, account: { ...draft.account!, assetRules: draft.account!.assetRules.map((item, i) => i === index ? { ...item, assetClass: event.target.value } : item) } })}>{[['STK', l('Stocks', '股票')], ['FUT', l('Futures', '期货')], ['OPT', l('Options', '期权')], ['CRYPTO_SPOT', l('Crypto spot', '加密现货')], ['CRYPTO_PERPETUAL', l('Crypto perpetual', '加密永续')], ['CASH', l('Forex', '外汇')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : <input required value={rule.instrumentId ?? ''} onChange={event => change({ ...draft, account: { ...draft.account!, assetRules: draft.account!.assetRules.map((item, i) => i === index ? { ...item, instrumentId: event.target.value } : item) } })} />}</label>
           <OrderPreferenceFields value={rule.preferences} defaults={draft.global.defaults} inherited disabled={readOnly || saving} onChange={preferences => change({ ...draft, account: { ...draft.account!, assetRules: draft.account!.assetRules.map((item, i) => i === index ? { ...item, preferences } : item) } })} />
-          {!readOnly ? <button type="button" onClick={() => change({ ...draft, account: { ...draft.account!, assetRules: draft.account!.assetRules.filter((_, i) => i !== index) } })}>{l('Remove exception', '移除例外')}</button> : null}
+          {!readOnly ? <button type="button" className={styles.secondaryButton} onClick={() => change({ ...draft, account: { ...draft.account!, assetRules: draft.account!.assetRules.filter((_, i) => i !== index) } })}>{l('Remove exception', '移除例外')}</button> : null}
         </fieldset>)}
-        {!readOnly ? <button type="button" disabled={saving || draft.account.assetRules.length >= 200} onClick={() => change({ ...draft, account: { ...draft.account!, assetRules: [...draft.account!.assetRules, { ruleId: crypto.randomUUID(), assetClass: 'STK', preferences: {} }] } })}>{l('Add asset exception', '添加资产例外')}</button> : null}
-      </section> : <fieldset disabled={readOnly || saving}><legend>{l('System limits', '系统限制')}</legend>
+        {!readOnly ? <button type="button" className={styles.secondaryButton} disabled={saving || draft.account.assetRules.length >= 200} onClick={() => change({ ...draft, account: { ...draft.account!, assetRules: [...draft.account!.assetRules, { ruleId: crypto.randomUUID(), assetClass: 'STK', preferences: {} }] } })}>{l('Add asset exception', '添加资产例外')}</button> : null}
+      </section> : <fieldset className={styles.form} disabled={readOnly || saving}><legend>{l('System limits', '系统限制')}</legend>
         <label>{l('Quote age ceiling (seconds)', '行情延迟上限（秒）')}<input required type="number" min={.01} max={300} step={.01} value={Number.isNaN(draft.global.quoteAgeCeilingSeconds) ? '' : draft.global.quoteAgeCeilingSeconds} onChange={event => change({ ...draft, global: { ...draft.global, quoteAgeCeilingSeconds: event.target.value === '' ? NaN : Number(event.target.value) } })} /></label>
         <label>{l('Request timeout (seconds)', '请求超时（秒）')}<input required type="number" min={.01} max={120} step={.01} value={Number.isNaN(draft.global.requestTimeoutSeconds) ? '' : draft.global.requestTimeoutSeconds} onChange={event => change({ ...draft, global: { ...draft.global, requestTimeoutSeconds: event.target.value === '' ? NaN : Number(event.target.value) } })} /></label>
         <label><input type="checkbox" checked={draft.global.allowMarketFallback} onChange={event => change({ ...draft, global: { ...draft.global, allowMarketFallback: event.target.checked } })} />{l('Permit market fallback', '允许使用转市价机制')}</label>
       </fieldset>}
-      {!readOnly ? <div className={styles.actions}><button type="button" disabled={saving} onClick={() => change(draft.account ? { ...draft, account: structuredClone(draft.defaults as AccountOrderSettings) } : { ...draft, global: structuredClone(draft.defaults as GlobalExecutionSettings) })}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save settings', '保存设置')}</button></div> : null}
+      {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={saving} onClick={() => change(draft.account ? { ...draft, account: structuredClone(draft.defaults as AccountOrderSettings) } : { ...draft, global: structuredClone(draft.defaults as GlobalExecutionSettings) })}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save settings', '保存设置')}</button></div> : null}
     </> : null}
   </form>;
 }
