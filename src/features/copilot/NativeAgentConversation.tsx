@@ -11,7 +11,7 @@ import CopilotMarkdown from './CopilotMarkdown';
 import MessageTime from './MessageTime';
 import {useComposerShortcut} from './composerShortcut';
 
-export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange,sessionScope,tokenProvider}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void;sessionScope?:string|null;tokenProvider?:()=>string|null}){
+export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange,onActivityChange,sessionScope,tokenProvider}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void;onActivityChange?:(active:boolean|null)=>void;sessionScope?:string|null;tokenProvider?:()=>string|null}){
  const {t}=useTranslation(),key=ownerKey+':native:'+contextKey;
  const [session,setSession]=useState<NativeSession|null>(null),[caps,setCaps]=useState<NativeCapabilities|null>(null),[rows,setRows]=useState<PushEvent[]>([]);
  const [error,setError]=useState<string|null>(null),[sending,setSending]=useState(false),[revision,setRevision]=useState(0),[connected,setConnected]=useState(false);
@@ -31,6 +31,8 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
  const rowRef=useRef<NativeSession|null>(null),refresh=useRef<()=>Promise<void>>(async()=>undefined),lock=useRef(false),id=useId();
  const writer=nativeWriters.get(key)||crypto.randomUUID();if(!nativeWriters.has(key))nativeWriters.set(key,writer);
  void revision;const pending=nativePending.get(key),view=useMemo(()=>nativePresentation(rows),[rows]);
+ const activity=connected?Boolean(view.messages.length||older||pending||nativeActive||sending||liveRequests.length):null;
+ useEffect(()=>{onActivityChange?.(activity);return()=>onActivityChange?.(null);},[activity,onActivityChange]);
  const replace=(value:NativeSession)=>{rowRef.current=value;setSession(value);};
  useEffect(()=>{
   const token=getToken();if(!token)return;

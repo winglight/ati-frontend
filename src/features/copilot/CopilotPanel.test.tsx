@@ -5,7 +5,7 @@ import {Provider} from 'react-redux';
 import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
 import {within} from '@testing-library/dom';
 import {setLanguage} from '@i18n';
-import CopilotPanel from './CopilotPanel';
+import CopilotPanel,{CopilotConversation} from './CopilotPanel';
 import {chatSelections,pendingRequests,composerDrafts,type CopilotChat,type CopilotScope} from './api';
 import {clearSessionCaches} from '@services/sessionCache';
 
@@ -58,7 +58,7 @@ try{
  fireEvent.keyDown(document,{key:'Escape'});assert.equal(document.activeElement,strategy);
  const question=view.getByLabelText('Question');
  fireEvent.click(view.getByRole('button',{name:'Analyze this chart'}));
- assert.match((question as HTMLTextAreaElement).value,/structured long and short trade plans/);
+ assert.match((question as HTMLTextAreaElement).value,/nearby conditional trade plan/);
  assert.equal(writes.length,0,'The suggestion fills the composer without sending');
  assert.equal(document.activeElement,question,'Analyze this chart focuses the composer');
  fireEvent.change(question,{target:{value:'  \n  '}});
@@ -227,4 +227,25 @@ try{
  await act(async()=>{complete!(new Response(JSON.stringify({id:'retried-inference'})));});
  await busy.findByText('Retry succeeded');
  assert.equal((busyInput as HTMLTextAreaElement).value,'Keep this draft while a remote turn runs');
+ cleanup();clearSessionCaches();turns=[];latest=undefined;setLanguage('en');
+ const chart=(instrument:string,timeframe:string)=><Provider store={store}><CopilotConversation
+   scope={{domain:'chart',instrument,timeframe}} embedded followChart/></Provider>;
+ const linked=render(chart('MNQ','5m'));
+ await waitFor(()=>assert(!(linked.getByLabelText('Question') as HTMLTextAreaElement).disabled));
+ await act(async()=>{linked.rerender(chart('QQQ','15m'));});
+ assert(linked.getByRole('button',{name:'QQQ · 15m'}));
+ await act(async()=>{linked.rerender(chart('QQQ','1h'));});
+ assert(linked.getByRole('button',{name:'QQQ · 1h'}));
+ turns=[{id:'chart-history',requestId:'chart-request',feature:'chat',state:'completed',createdAt:1700000000,
+   input:{text:'Existing chart question'},result:{answer:'Existing chart answer'},errorCode:null}];
+ await act(async()=>{stream!.enqueue(new TextEncoder().encode('id: 4\nevent: copilot\ndata: {"sequence":4,"type":"turn.completed","payload":{}}\n\n'));});
+ await linked.findByText('Existing chart answer');
+ await act(async()=>{linked.rerender(chart('SPY','1d'));});
+ assert(linked.getByRole('button',{name:'QQQ · 1h'}));
+ fireEvent.click(linked.getByRole('button',{name:'QQQ · 1h'}));
+ fireEvent.change(linked.getByRole('combobox',{name:'Symbol'}),{target:{value:'MES'}});
+ fireEvent.change(linked.getByRole('combobox',{name:'Timeframe'}),{target:{value:'15m'}});
+ fireEvent.click(linked.getByRole('button',{name:'Save'}));
+ assert(linked.getByRole('button',{name:'MES · 15m'}));
+ assert(linked.getByText('Existing chart answer'));
 }finally{cleanup();clearSessionCaches();pendingRequests.clear();composerDrafts.clear();globalThis.fetch=originalFetch;}

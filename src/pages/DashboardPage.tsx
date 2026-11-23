@@ -1550,7 +1550,7 @@ function DashboardPage() {
           orders={<OrdersPanel compact orders={orders} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}
         />
         <CopilotDock id="dashboard-copilot" open={copilotEnabled&&copilotOpen} onClose={closeCopilot} className={styles.copilotDock}>
-          <CopilotConversation scope={copilotScope} embedded/>
+          <CopilotConversation scope={copilotScope} embedded followChart/>
         </CopilotDock>
       </div>
       <Modal open={watchlistOpen} onClose={()=>setWatchlistOpen(false)} title={wt('管理自选列表')} size="lg">

@@ -24,7 +24,7 @@ import ActiveConditionalWatch from './ActiveConditionalWatch';
 
 type RecentChats = { scope: string; items: CopilotChat[]; status: 'loading' | 'ready' | 'error' };
 
-export function CopilotConversation({scope,active=true,mobile=false,embedded=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean}){
+export function CopilotConversation({scope,active=true,mobile=false,embedded=false,followChart=false}:{scope:CopilotScope;active?:boolean;mobile?:boolean;embedded?:boolean;followChart?:boolean}){
   const {t}=useTranslation();
   const composerShortcut=useComposerShortcut();
   const token=useAppSelector(state=>state.auth.token);
@@ -62,11 +62,14 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const key=ownerKey+scopeKey,liveKey=useRef(key),tokenRef=useRef(token);liveKey.current=key;tokenRef.current=token;
   const [mode,setMode]=useState<'inference'|'agent'>('inference');
   const [session,setSession]=useState<string|null>(null),[rows,setRows]=useState<CopilotTurn[]>([]),[permissions,setPermissions]=useState<ResolvedCopilotSession|null>(null);
+  const [messagesReadFor,setMessagesReadFor]=useState<string|null>(null);
+  const [nativeActivity,setNativeActivity]=useState<boolean|null>(null);
   const [draft,setDraft]=useState(()=>composerDrafts.get(key)||''),[error,setError]=useState<string|null>(null),[connected,setConnected]=useState(false);
   const [connectionError,setConnectionError]=useState<string|null>(null);
   const [loadingSession,setLoading]=useState(false),[sending,setSending]=useState(false),[refreshVersion,setRefreshVersion]=useState(0),[pendingVersion,setPendingVersion]=useState(0);
   const loading=loadingSession||Boolean(recentChatScope&&!selectedScope&&!connectionError);
   const [savedAnalysis,setSavedAnalysis]=useState<{key:string;value:AnalysisContext}|null>(null);
+  const lastChartContext=useRef<{owner:string;instrument:string;timeframe:string}|null>(null);
   const analysisContext=savedAnalysis?.key===key?savedAnalysis.value:analysisContexts.get(key);
   const analysisScope=useMemo(()=>withAnalysisContext(activeScope,analysisContext),[activeScope,analysisContext]);
   const [contextEditor,setContextEditor]=useState<string|null>(null);
@@ -105,7 +108,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     if(!hasSelectedScope)return;
     let current=true,stop:undefined|(()=>void),reading=false,readAgain=false,needsSync=true;
     const controller=new AbortController();
-    setSession(null);setRows([]);setError(null);setConnectionError(null);setConnected(false);setLoading(true);setPermissions(null);
+    setSession(null);setRows([]);setMessagesReadFor(null);setError(null);setConnectionError(null);setConnected(false);setLoading(true);setPermissions(null);
     setDraft(composerDrafts.get(key)||'');setCandidateId(null);setContextId(null);
     const read=async(id:string)=>{
       const token=getToken();if(!current||!token)return;
@@ -114,7 +117,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       try{
         const value=await copilotRequest<{items:CopilotTurn[];nextCursor:string|null}>(`sessions/${id}/messages`,token,{signal:controller.signal});
         if(!current)return;
-        setRows(value.items);setNextCursor(value.nextCursor);needsSync=false;
+        setRows(value.items);setNextCursor(value.nextCursor);setMessagesReadFor(key);needsSync=false;
         const queued=pendingRequests.get(key);
         if(queued&&value.items.some(row=>row.requestId===queued.requestId)){
           pendingRequests.delete(key);setPendingVersion(value=>value+1);
@@ -144,6 +147,21 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     return()=>{current=false;controller.abort();stop?.();requestRead.current=async()=>undefined;};
   // scopeKey and ownerKey are stable serialized identities, not presentation labels.
   },[active,getToken,key,scopeKey,hasSelectedScope,ownerKey,loginScope,refreshVersion,authorizationRevision]);
+
+  useEffect(()=>{
+    const {instrument,timeframe}=scope;
+    if(!followChart||!recentChatScope||typeof instrument!=='string'||typeof timeframe!=='string')return;
+    const previous=lastChartContext.current;
+    const next={owner:recentChatScope,instrument,timeframe};
+    if(previous?.owner!==recentChatScope){lastChartContext.current=next;return;}
+    if(previous.instrument===instrument&&previous.timeframe===timeframe)return;
+    if(messagesReadFor!==key||loading||connectionError||(mode==='agent'&&nativeActivity===null))return;
+    lastChartContext.current=next;
+    if(rows.length||nextCursor||pendingRequests.has(key)||inFlight.current||(mode==='agent'&&nativeActivity))return;
+    const value={instrument,timeframe};
+    analysisContexts.set(key,value);
+    setSavedAnalysis({key,value});
+  },[followChart,recentChatScope,scope,key,messagesReadFor,loading,connectionError,mode,nativeActivity,rows,nextCursor]);
 
   const sendRequest=async(payload:PendingRequest['payload'],{clearDraft=false,retryPending=false}={})=>{
     if(!token||!session||inFlight.current||!payload.text.trim()||loading||!permissions?.authorized||rows.some(row=>['queued','running'].includes(row.state)))return;
@@ -235,7 +253,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       }
       setRefreshVersion(value=>value+1);
     }}>{t('copilot.retryConnection')}</button></div>}
-    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={analysisScope} authorized={permissions?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
+    {mode==='agent'?(session&&token?<NativeAgentConversation key={key} contextKey={session} ownerKey={ownerKey} token={token} sessionScope={loginScope} tokenProvider={getToken} scope={analysisScope} authorized={permissions?.authorized===true} composerControls={modeControl} onConnectionChange={nativeConnectionChanged} onActivityChange={setNativeActivity}/>:<p role="status" className={styles.notice}>{loading?t('common.loading'):t('copilot.unavailable')}</p>):<>
     {permissions&&!permissions.authorized&&<p role="status" className={styles.notice}>{t('copilot.authorizationRequired')}</p>}
     <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} data-empty={!rows.length} role="log" aria-live="polite">
       {nextCursor&&<button type="button" className={buttons.secondaryButton} onClick={()=>void loadEarlier().catch(()=>setError('COPILOT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
