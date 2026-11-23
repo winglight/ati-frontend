@@ -134,6 +134,7 @@ export interface OrderItem {
   pnlQuality?: string | null;
   commissionSource?: string | null;
   brokerReportedPnl?: number | null;
+  entryOrderIds?: string[];
   raw?: Record<string, unknown>;
   rawStatus?: string | null;
 }

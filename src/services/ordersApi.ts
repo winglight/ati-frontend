@@ -696,6 +696,13 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     pnlQuality: toNullableString(recordMap.pnl_quality),
     commissionSource: toNullableString(recordMap.commission_source),
     brokerReportedPnl: toNullableNumber(recordMap.broker_reported_pnl),
+    entryOrderIds: Array.isArray(recordMap.entry_order_links)
+      ? [...new Set(recordMap.entry_order_links.flatMap(link => {
+          const entry = toRecordOrNull(link);
+          const id = entry?.order_id;
+          return typeof id === 'number' || (typeof id === 'string' && id.trim()) ? [String(id)] : [];
+        }))]
+      : undefined,
     raw: normalisePayload(payload)
   };
 };

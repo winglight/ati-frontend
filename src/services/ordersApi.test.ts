@@ -71,7 +71,8 @@ const avgPreferredRecord = mapOrderRecord({
   avg_fill_price: 29107.5,
   fill_price: 29093,
   last_fill_price: 29093,
-  exit_reason_semantic: 'take_profit'
+  exit_reason_semantic: 'take_profit',
+  entry_order_links: [{ order_id: 2267, quantity: 1 }, { order_id: '2267' }]
 });
 
 assert(
@@ -82,6 +83,7 @@ assert(
   avgPreferredRecord.exitReasonSemantic === 'take_profit',
   'mapOrderRecord should expose backend exit reason semantics'
 );
+assertDeepEqual(avgPreferredRecord.entryOrderIds, ['2267'], 'Opening order links should be available in execution details');
 
 const event = {
   order_id: 'A1',

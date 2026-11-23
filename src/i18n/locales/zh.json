@@ -1652,6 +1652,7 @@
         "adapter_order_ref": "Adapter 订单引用",
         "client_order_id": "客户端订单号",
         "parent_order_id": "父订单号",
+        "entry_order_ids": "开仓订单",
         "created_at": "创建时间",
         "executed_at": "执行时间",
         "updated_at": "更新时间"

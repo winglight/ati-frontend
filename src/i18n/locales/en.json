@@ -1652,6 +1652,7 @@
         "adapter_order_ref": "Adapter Order Reference",
         "client_order_id": "Client Order ID",
         "parent_order_id": "Parent Order ID",
+        "entry_order_ids": "Opening orders",
         "created_at": "Created At",
         "executed_at": "Executed At",
         "updated_at": "Updated At"

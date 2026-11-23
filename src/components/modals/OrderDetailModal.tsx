@@ -257,6 +257,10 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
         { label: t('modals.order_detail.summary.adapter_order_ref'), value: order.adapterOrderRef ?? '—', muted: !order.adapterOrderRef },
         { label: t('modals.order_detail.summary.client_order_id'), value: order.clientOrderId ?? '—', muted: !order.clientOrderId },
         { label: t('modals.order_detail.summary.parent_order_id'), value: order.parentOrderId ?? '—', muted: !order.parentOrderId },
+        ...(order.entryOrderIds?.length ? [{
+          label: t('modals.order_detail.summary.entry_order_ids'),
+          value: order.entryOrderIds.map(id => `#${id}`).join(', ')
+        }] : []),
         { label: t('modals.order_detail.summary.created_at'), value: formatTimestamp(order.createdAt), muted: !order.createdAt },
         { label: t('modals.order_detail.summary.executed_at'), value: formatTimestamp(order.executedAt), muted: !order.executedAt },
         { label: t('modals.order_detail.summary.updated_at'), value: formatTimestamp(order.updatedAt), muted: !order.updatedAt }

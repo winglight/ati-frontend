@@ -158,6 +158,8 @@ const exitEngineProfitableStopOrder = makeOrder({
     'Strategy EE strategy_ee requested EXIT_POSITION: current_stop_crossed. LONG market price 30694.25 <= target threshold 30695.75'
 });
 const exitEngineProfitableStopRender = renderOrder(exitEngineProfitableStopOrder);
+assert(resolveOrderStrategyLabel(exitEngineProfitableStopOrder) === '风控-止盈',
+  'The execution details label must use the same take-profit classification as the list');
 assert(
   exitEngineProfitableStopRender.includes('退出-止盈'),
   'Exit-engine stop-triggered exits above cost should display as take-profit orders'

@@ -91,6 +91,9 @@ export const resolveOrderStrategyLabel = (order: OrderItem): string => {
     if (ruleId.split(':').pop() === 'no_overnight_positions' || order.exitReasonSemantic === 'session_close') {
       return `${i18n.t('dashboard.orders.card.origin.risk_prefix')}-${i18n.t('dashboard.orders.card.position_effect.session_close')}`;
     }
+    if (order.exitReasonSemantic === 'take_profit') {
+      return `${i18n.t('dashboard.orders.card.origin.risk_prefix')}-${i18n.t('dashboard.orders.card.origin.risk.tp')}`;
+    }
     if (isExitEngineOrder) {
       const riskExit = i18n.language === 'zh' ? '退出' : 'Exit';
       return `${i18n.t('dashboard.orders.card.origin.risk_prefix')}-${riskExit}`;
