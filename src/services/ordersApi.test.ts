@@ -214,6 +214,7 @@ try {
   assertDeepEqual(protectedOrder.manualProtection,{state:'pending_activation'},'POST acceptance is pending, not protected');
   assert(!createdOrder.manualProtection,'Legacy entry receipt is not interpreted as paired');
   assert(!mapOrderRecord({...record,manual_protection:{state:'active'}}).manualProtection,'An order is not a scoped proof of active position protection');
+  assert(!mapOrderRecord({...record,status:'Rejected',manual_protection:{state:'entry_not_accepted'}}).manualProtection,'A rejected entry must not be read as a pending paired protection receipt');
   assert(issuedRequests.length === 2, 'A paired entry sends exactly one new order request');
   assertDeepEqual(issuedRequests[1].body.manualProtection,{stopLossPrice:26076.75,takeProfitPrice:25948.25},
     'Both exact confirmed protective prices are passed together on the existing /orders request');

@@ -678,6 +678,7 @@
         "opening_fill_outside_pair": "开仓成交价不在已确认的止损止盈之间，这组开仓价格未应用。",
         "scope_unverified": "Risk 无法核实这组开仓价格与当前持仓的归属，未应用这组价格。",
         "opening_execution_unverified": "Risk 无法核实开仓成交记录，这组开仓止损止盈未应用。",
+        "mixed_opening_roots": "当前持仓涉及其他开仓委托，或已无法对应原开仓单，因此未应用这组止损止盈。",
         "reversal_execution_unverified": "Risk 无法核实反手后的开仓成交，这组开仓止损止盈未应用。",
         "unknown": "这组开仓止损止盈未应用，无法核实具体原因。"
       },

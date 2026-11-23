@@ -904,7 +904,8 @@ export interface ExitIntentItem {
 }
 
 export type ManualProtectionActivationReason =
-  | 'opening_fill_outside_pair' | 'scope_unverified' | 'opening_execution_unverified' | 'reversal_execution_unverified';
+  | 'opening_fill_outside_pair' | 'scope_unverified' | 'opening_execution_unverified' | 'reversal_execution_unverified'
+  | 'mixed_opening_roots';
 export type ManualProtectionActivation =
   | {state:'active';reason:null}
   | {state:'not_applied';reason:ManualProtectionActivationReason|null};

@@ -107,7 +107,7 @@ test('an exact last recorded broker stop is displayed without promotion to live 
 });
 
 test('manual entry activation carries its exact reason without replacing independent proven stops',()=>{
-  for (const reason of ['opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified'] as const) {
+  for (const reason of ['opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified','mixed_opening_roots'] as const) {
     const read=resolveVerifiedPositionExitTarget(position,fromRisk([{...owned,manual_protection_activation:{state:'not_applied',reason}}]),scope);
     const row=read?.strategyPositions?.[0];
     assert.deepEqual(row?.manual_protection_activation,{state:'not_applied',reason});

@@ -76,7 +76,7 @@ const amount = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
 const manualProtectionReasons = new Set<ManualProtectionActivationReason>([
-  'opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified',
+  'opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified','mixed_opening_roots',
 ]);
 
 export function readManualProtectionActivation(value:unknown):ManualProtectionActivation|undefined {

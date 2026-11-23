@@ -678,6 +678,7 @@
         "opening_fill_outside_pair": "The opening fill was outside the reviewed SL/TP range. This entry pair was not applied.",
         "scope_unverified": "Risk could not verify that this entry pair belongs to the current position. The pair was not applied.",
         "opening_execution_unverified": "Risk could not verify the opening execution. This entry pair was not applied.",
+        "mixed_opening_roots": "This entry pair was not applied because the current position spans other opening orders or can no longer be linked to the original entry.",
         "reversal_execution_unverified": "Risk could not verify the opening leg of the reversal. This entry pair was not applied.",
         "unknown": "This opening order’s SL/TP pair was not applied. The reason could not be verified."
       },
