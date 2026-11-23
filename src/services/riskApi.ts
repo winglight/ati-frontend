@@ -903,7 +903,14 @@ export interface ExitIntentItem {
   order?: Record<string, unknown> | null;
 }
 
+export type ManualProtectionActivationReason =
+  | 'opening_fill_outside_pair' | 'scope_unverified' | 'opening_execution_unverified' | 'reversal_execution_unverified';
+export type ManualProtectionActivation =
+  | {state:'active';reason:null}
+  | {state:'not_applied';reason:ManualProtectionActivationReason|null};
+
 export interface StrategyPositionExitSummary {
+  manual_protection_activation?: ManualProtectionActivation;
   position_id: string;
   owner_id: string;
   broker_account_id?: string;

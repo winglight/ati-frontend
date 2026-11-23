@@ -672,6 +672,15 @@
       "protection_risk_adjusted": "Risk 返回的价格是 {{price}}，与输入不同，请核对刷新后的持仓。",
       "protection_market_unavailable": "缺少该合约的当前行情，未更改价格。",
       "protection_wrong_market_side": "输入价格位于当前行情不允许的一侧，未更改价格。",
+      "manual_protection": {
+        "active": "开仓单的这组止损止盈已配置到 Risk，券商是否确认是独立状态。",
+        "not_applied_short": "开仓止损止盈未应用",
+        "opening_fill_outside_pair": "开仓成交价不在已确认的止损止盈之间，这组开仓价格未应用。",
+        "scope_unverified": "Risk 无法核实这组开仓价格与当前持仓的归属，未应用这组价格。",
+        "opening_execution_unverified": "Risk 无法核实开仓成交记录，这组开仓止损止盈未应用。",
+        "reversal_execution_unverified": "Risk 无法核实反手后的开仓成交，这组开仓止损止盈未应用。",
+        "unknown": "这组开仓止损止盈未应用，无法核实具体原因。"
+      },
       "protection_edit_failed": "修改止损或止盈失败",
       "direction": {
         "long": "多头",
@@ -1551,6 +1560,8 @@
         "side": "两个保护价格的方向必须与委托一致，并夹住限价或开仓触发价。",
         "market_fill": "市价成交价可能与预览不同，Risk 会按实际成交价核验两个价格，再设置保护。",
         "confirm": "我确认本次开仓的止损和止盈价格。",
+        "pending_activation": "已收到委托请求及这组止损止盈价格，等待核实开仓成交后设置保护。",
+        "activation_unconfirmed": "订单回执未确认收到这组止损止盈价格。请先核查订单，不要重复下单。",
         "confirm_required": "请核对并确认两个保护价格。"
       },
       "fields": {

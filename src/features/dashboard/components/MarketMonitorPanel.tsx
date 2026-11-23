@@ -1,5 +1,5 @@
 import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
-import { displayedPositionStop } from '@pages/dashboardExitTargets';
+import { displayedPositionStop, manualProtectionNotAppliedReason } from '@pages/dashboardExitTargets';
 import { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 export { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -575,7 +575,7 @@ export const resolveRiskPrice = (
       : [];
     for (const row of scoped) {
       const editable = row.price_editable && Boolean(onChangeExitLevel);
-      const suggested = editable && effectiveLastPrice != null ? computeRiskTargets({
+      const suggested = !manualProtectionNotAppliedReason(row) && editable && effectiveLastPrice != null ? computeRiskTargets({
         symbol: selectedSymbol, avgPrice: effectiveLastPrice,
         direction: row.position_qty > 0 ? 'long' : 'short'
       }) : null;
@@ -647,6 +647,11 @@ export const resolveRiskPrice = (
     selectedSymbol,
     t
   ]);
+
+  const protectionNotices = hasPosition ? (exitTarget?.strategyPositions??[]).flatMap(row => {
+    const reason=manualProtectionNotAppliedReason(row);
+    return row.contract_id===position?.contractId && row.position_qty!==0 && reason ? [{id:row.position_id,reason}] : [];
+  }) : [];
 
   useEffect(() => {
     if ((viewportHeight != null || fullscreen) && chartFrameRef.current) {
@@ -782,6 +787,7 @@ export const resolveRiskPrice = (
               </div>
             </div>
           </div>
+          {protectionNotices.map(notice=><p key={notice.id} role="status">{t(notice.reason)}</p>)}
           <div data-chart-frame ref={chartFrameRef} className={styles.chartFrame}>
           <PineEnabledMarketChart
             dataKey={selectedSymbol + ":" + selectedTimeframe}

@@ -672,6 +672,15 @@
       "protection_risk_adjusted": "The Risk service returned {{price}} instead of the requested price. Check the refreshed position.",
       "protection_market_unavailable": "A current price for this contract is unavailable. Nothing was changed.",
       "protection_wrong_market_side": "The price is on the wrong side of the current market. Nothing was changed.",
+      "manual_protection": {
+        "active": "The opening order’s SL/TP prices are configured in Risk; broker confirmation is separate.",
+        "not_applied_short": "Entry pair not applied",
+        "opening_fill_outside_pair": "The opening fill was outside the reviewed SL/TP range. This entry pair was not applied.",
+        "scope_unverified": "Risk could not verify that this entry pair belongs to the current position. The pair was not applied.",
+        "opening_execution_unverified": "Risk could not verify the opening execution. This entry pair was not applied.",
+        "reversal_execution_unverified": "Risk could not verify the opening leg of the reversal. This entry pair was not applied.",
+        "unknown": "This opening order’s SL/TP pair was not applied. The reason could not be verified."
+      },
       "protection_edit_failed": "Could not change SL/TP",
       "direction": {
         "long": "Long",
@@ -1551,6 +1560,8 @@
         "side": "The protective prices must bracket the limit or entry trigger in the correct direction.",
         "market_fill": "A market fill may differ from the preview price. Risk validates these prices against the actual fill before applying protection.",
         "confirm": "I confirm both protection prices for this entry.",
+        "pending_activation": "Order request received. The submitted SL/TP prices are saved pending a verified opening fill.",
+        "activation_unconfirmed": "The order response did not confirm that the SL/TP pair was saved. Check the order before submitting again.",
         "confirm_required": "Review and confirm both protection prices."
       },
       "fields": {

@@ -173,7 +173,8 @@ globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
         order_type: 'LMT',
         price: 4221.75,
         limit_price: 4221.75,
-        filled_quantity: 0
+        filled_quantity: 0,
+        ...(parsedBody.manualProtection ? {manual_protection:{state:'pending_activation'}} : {}),
       }
     }),
     {
@@ -206,10 +207,13 @@ try {
   );
   assert(createdOrder.limitPrice === 4221.75, 'createOrder should return normalized limit price');
   assert(!('manualProtection' in requestBody), 'Unprotected entry keeps the exact prior wire shape');
-  await createOrder('test-token', {
+  const protectedOrder=await createOrder('test-token', {
     symbol: 'MNQ', secType:'FUT', side:'sell', type:'stop', quantity:1, stopPrice:26014.75,
     manualProtection:{stopLossPrice:26076.75,takeProfitPrice:25948.25},
   });
+  assertDeepEqual(protectedOrder.manualProtection,{state:'pending_activation'},'POST acceptance is pending, not protected');
+  assert(!createdOrder.manualProtection,'Legacy entry receipt is not interpreted as paired');
+  assert(!mapOrderRecord({...record,manual_protection:{state:'active'}}).manualProtection,'An order is not a scoped proof of active position protection');
   assert(issuedRequests.length === 2, 'A paired entry sends exactly one new order request');
   assertDeepEqual(issuedRequests[1].body.manualProtection,{stopLossPrice:26076.75,takeProfitPrice:25948.25},
     'Both exact confirmed protective prices are passed together on the existing /orders request');

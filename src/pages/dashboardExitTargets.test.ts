@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {PositionItem} from '@features/dashboard/types';
 import type {StrategyPositionExitSummary} from '@services/riskApi';
-import {displayedPositionStop, mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget} from './dashboardExitTargets';
+import {displayedPositionStop, manualProtectionNotAppliedReason, readManualProtectionActivation, mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget} from './dashboardExitTargets';
 
 const position:PositionItem={id:'test-position',symbol:'MNQ',localSymbol:'MNQZ6',contractId:42,accountId:'native-fixture',
   direction:'short',quantity:-1,avgPrice:26016,markPrice:26014.75,pnl:2.5,positionOpenedAt:'2026-11-23T14:30:00Z'};
@@ -104,4 +104,20 @@ test('an exact last recorded broker stop is displayed without promotion to live 
   const duplicateVerified=resolveVerifiedPositionExitTarget(position,fromRisk([duplicate]),scope);
   assert.equal(displayedPositionStop(duplicateVerified?.sl,duplicateVerified?.strategyPositions?.[0]).pending,null);
   assert.equal(resolveVerifiedPositionExitTarget(position,fromRisk([last]),{...scope,environment:'LIVE'}),null);
+});
+
+test('manual entry activation carries its exact reason without replacing independent proven stops',()=>{
+  for (const reason of ['opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified'] as const) {
+    const read=resolveVerifiedPositionExitTarget(position,fromRisk([{...owned,manual_protection_activation:{state:'not_applied',reason}}]),scope);
+    const row=read?.strategyPositions?.[0];
+    assert.deepEqual(row?.manual_protection_activation,{state:'not_applied',reason});
+    assert.equal(manualProtectionNotAppliedReason(row),'dashboard.positions.manual_protection.'+reason);
+    assert.equal(row?.stop_loss_price,owned.confirmed_protection?.stop_loss_price,'A different verified stop is retained');
+    assert.equal(row?.take_profit_price,owned.confirmed_protection?.take_profit_price,'A different verified TP is retained');
+  }
+  const validActive=readManualProtectionActivation({state:'active',reason:null});
+  assert.deepEqual(validActive,{state:'active',reason:null});
+  assert.equal(readManualProtectionActivation({state:'active',reason:'opening_execution_unverified'}),undefined);
+  assert.deepEqual(readManualProtectionActivation({state:'not_applied',reason:'unexpected native text'}),{state:'not_applied',reason:null});
+  assert.equal(readManualProtectionActivation({state:'pending_activation'}),undefined,'Order receipt activation is not position state');
 });

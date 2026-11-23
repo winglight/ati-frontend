@@ -1,4 +1,4 @@
-import type { StrategyPositionExitSummary } from '@services/riskApi';
+import type { ManualProtectionActivation, ManualProtectionActivationReason, StrategyPositionExitSummary } from '@services/riskApi';
 import type { PositionItem } from '@features/dashboard/types';
 import { normalizeServerTimestampToUtc } from '@utils/timezone';
 
@@ -75,6 +75,25 @@ const timestamp = (value: string | null | undefined) => Date.parse(normalizeServ
 const amount = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
+const manualProtectionReasons = new Set<ManualProtectionActivationReason>([
+  'opening_fill_outside_pair','scope_unverified','opening_execution_unverified','reversal_execution_unverified',
+]);
+
+export function readManualProtectionActivation(value:unknown):ManualProtectionActivation|undefined {
+  if (!value || typeof value!=='object' || Array.isArray(value)) return undefined;
+  const raw=value as Record<string,unknown>;
+  if (raw.state==='active') return raw.reason===null ? {state:'active',reason:null} : undefined;
+  if (raw.state==='not_applied') return {state:'not_applied',reason:
+    typeof raw.reason==='string'&&manualProtectionReasons.has(raw.reason as ManualProtectionActivationReason)
+      ? raw.reason as ManualProtectionActivationReason : null};
+  return undefined;
+}
+
+export function manualProtectionNotAppliedReason(row?:StrategyPositionExitSummary|null) {
+  const status=readManualProtectionActivation(row?.manual_protection_activation);
+  return status?.state==='not_applied' ? `dashboard.positions.manual_protection.${status.reason??'unknown'}` : null;
+}
+
 export function resolveVerifiedPositionExitTarget(
   position: PositionItem,
   targets: Record<string, ExitOverlayTarget>,
@@ -105,6 +124,7 @@ export function resolveVerifiedPositionExitTarget(
     const last = amount(proof?.last_recorded_stop_loss_price);
     // Do not promote legacy effective/preview prices or detached stop receipts.
     return {...row, stop_loss_price: sl, take_profit_price: tp,
+      manual_protection_activation: readManualProtectionActivation(row.manual_protection_activation),
       confirmed_stop_price: proof?.stop_loss_source==='broker_stp' ? sl : null,
       confirmed_protection: proof ? {...proof,last_recorded_stop_loss_price:last,saved_unconfirmed_stop_loss_price: desired!==sl ? desired : null} : undefined};
   });

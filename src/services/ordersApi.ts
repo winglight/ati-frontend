@@ -631,7 +631,10 @@ export const mapOrderRecord = (payload: OrderRecordPayload): OrderItem => {
     }
   }
 
+  const protection = toRecordOrNull(payload.manual_protection);
+
   return {
+    ...(protection?.state==='pending_activation'?{manualProtection:{state:'pending_activation' as const}}:{}),
     id: payload.id !== undefined && payload.id !== null ? String(payload.id) : '—',
     adapterId: toNullableString(payload.adapter_id) ?? '',
     adapterOrderId: toNullableString(payload.adapter_order_id),

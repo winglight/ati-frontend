@@ -72,6 +72,7 @@ export interface WatchlistGroup {
 }
 
 export interface OrderItem {
+  manualProtection?: {state:'pending_activation'};
   copilotAssessments?: Array<Record<string, unknown>>;
   copilotAssessmentsStatus?: string | null;
   id: string;

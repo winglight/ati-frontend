@@ -1,3 +1,4 @@
+import i18n from '@i18n';
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { OrderItem } from '@features/dashboard/types';
 import type { RootState } from '@store/index';
@@ -185,7 +186,16 @@ export const submitOrder = createAsyncThunk<OrderItem, CreateOrderArgs, { state:
 
     try {
       const result = await createOrderRequest(token, payload);
-      thunkAPI.dispatch(addToast({ message: 'paper/sim 账户下单请求已提交', variant: 'success' }));
+      if (payload.manualProtection) {
+        const retained=result.manualProtection?.state==='pending_activation' &&
+          result.status!=='rejected' && result.status!=='cancelled';
+        thunkAPI.dispatch(addToast({
+          message:i18n.t(retained?'modals.order_entry.protection.pending_activation':'modals.order_entry.protection.activation_unconfirmed'),
+          variant:retained?'info':'warning',
+        }));
+      } else {
+        thunkAPI.dispatch(addToast({ message: 'paper/sim 账户下单请求已提交', variant: 'success' }));
+      }
       return result;
     } catch (error) {
       if (error instanceof OrdersApiError) {

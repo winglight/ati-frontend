@@ -1,5 +1,5 @@
 import { positionPriceStyle } from '@utils/positionPriceColors';
-import { displayedPositionStop } from '@pages/dashboardExitTargets';
+import { displayedPositionStop, manualProtectionNotAppliedReason } from '@pages/dashboardExitTargets';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
 import type { SavePositionProtection } from '@components/modals/PositionProtectionEditor';
@@ -1091,6 +1091,7 @@ function PositionsPanel({
           const price = (value:number|null|undefined) => formatPriceWithTick(value??null,position.symbol,{tickSize:resolveTickSize(position.symbol,symbols)});
           return rows.map(row=>{
             const stop=displayedPositionStop(row.sl,exactExitTargets?row.protectiveStop:null);
+            const notApplied=exactExitTargets&&row.qty!==0 ? manualProtectionNotAppliedReason(row.protectiveStop) : null;
             return <tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
             <td className={tableStyles.numeric}>{row.qty}</td>
@@ -1108,7 +1109,12 @@ function PositionsPanel({
                 </span> : null}
             </td>
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
-              title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>
+              title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>
+              {row.qty!==0?price(row.tp):'—'}
+              {notApplied&&<span className={tableStyles.muted} title={t(notApplied)} aria-label={t(notApplied)}>
+                {' · '}{t('dashboard.positions.manual_protection.not_applied_short')}
+              </span>}
+            </td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
             <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
           </tr>;});
