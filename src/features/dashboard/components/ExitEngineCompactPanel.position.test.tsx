@@ -69,8 +69,9 @@ try {
 
   view.rerender(panel('one',1));
   await waitFor(()=>assert.equal(rest.length,2));
+  await act(async()=>{first.summary(snapshot('14:33:30',26080.5));});
   await act(async()=>rest[1].reply(snapshot('14:34:00',26082)));
-  assert.equal(latest,26082,'Explicit refresh reads verified saved levels');
+  assert.equal(latest,26082,'An older push in flight cannot suppress the newer post-save read');
   await act(async()=>{first.summary(snapshot('14:33:59',26080));});
   assert.equal(latest,26082,'A delayed older push cannot replace newer authoritative levels');
 

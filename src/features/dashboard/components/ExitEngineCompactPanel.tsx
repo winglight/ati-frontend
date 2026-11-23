@@ -277,7 +277,9 @@ function ExitEngineCompactPanel({
       const summaryPayload = hidden
         ? await fetchExitEngineSummary(accessToken, { limit: 1, signal: control?.signal })
         : await readTradingSnapshot(scopeKey, snapshotName, () => fetchExitEngineSummary(accessToken, { limit: 80 }), force);
-      if (current() && pushedAtStart === pushRevision.current) applySummary(summaryPayload);
+      // Position summaries carry a server timestamp. A push arriving while
+      // the request is in flight can still predate its authoritative read.
+      if (current() && (hidden || pushedAtStart === pushRevision.current)) applySummary(summaryPayload);
     } catch (err) {
       if (!current() || pushedAtStart !== pushRevision.current) return;
       setError(err instanceof Error ? err.message : l('Failed to load Exit Engine status', '加载 Exit Engine 状态失败'));

@@ -1074,6 +1074,9 @@ function DashboardPage() {
     void dispatch(refreshAccountPositions());
     setPositionRefreshRevision(revision=>revision+1);
   }, [dispatch]);
+  const handleOpenPositionDetail = useCallback(() => {
+    setPositionRefreshRevision(revision=>revision+1);
+  }, []);
 
   const latestProtectionTargets = useRef(exitOverlayTargets);
   latestProtectionTargets.current = exitOverlayTargets;
@@ -1127,6 +1130,7 @@ function DashboardPage() {
       // different price as the user's requested change.
       if (Math.abs(receipt.desired_price-price)>1e-8)
         throw new Error(t('dashboard.positions.protection_risk_adjusted',{price:receipt.desired_price}));
+      return receipt.desired_price;
     } catch (reason) {
       const errors:Record<string,string> = {
         position_lifecycle_closed:'protection_unavailable',
@@ -1526,6 +1530,7 @@ function DashboardPage() {
           onCreateOrder={handleOpenOrderEntry}
           positions={
               <PositionsPanel compact exactExitTargets onSavePositionProtection={savePositionProtection}
+                onOpenPositionDetail={handleOpenPositionDetail}
                 canSaveManualNetProtection={position=>Boolean(getManualNetProtection(position))}
                 onSaveManualNetProtection={(position,field,price)=>savePositionProtection(position,null,field,price)}
                 positions={displayedPositions.filter(position=>position.quantity!==0)}

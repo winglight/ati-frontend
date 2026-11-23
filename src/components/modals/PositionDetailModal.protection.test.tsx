@@ -60,15 +60,19 @@ try{
 }
 
 let reads=0;
+let opened=0;
 const positions=render(<PositionsPanel compact exactExitTargets positions={[position]}
   exitTargets={{'POSITION:fixture-account-position':{sl:null,tp:null,strategyPositions:[row]}}}
   onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}} onRefresh={()=>{reads++;}}
+  onOpenPositionDetail={()=>{opened++;}}
   onSavePositionProtection={async (owned,native,field,price)=>{
     assert.equal(owned.id,position.id);
     calls.push([native.position_id,field,price]);
+    return price;
   }}/>);
 try{
   fireEvent.click(positions.getByRole('button',{name:'Details'}));
+  assert.equal(opened,1,'Opening the modal requests one protection read');
   const modal=within(positions.getByRole('region',{name:'Position protection'}));
   fireEvent.click(modal.getByRole('button',{name:'Refresh position protection'}));
   assert.equal(reads,1);
@@ -76,7 +80,7 @@ try{
   fireEvent.click(modal.getByRole('button',{name:'Set Take profit'}));
   fireEvent.change(modal.getByRole('textbox',{name:'Take profit'}),{target:{value:'25950.25'}});
   fireEvent.click(modal.getByRole('button',{name:'Save'}));
-  await waitFor(()=>assert.match(modal.getByRole('status').textContent??'',/Saved/));
+  await waitFor(()=>assert.equal(modal.getByRole('status').textContent,'Saved Take profit at 25950.25.'));
   assert.deepEqual(calls[2],['verified-native-lot','tp',25950.25]);
 }finally{
   positions.unmount();

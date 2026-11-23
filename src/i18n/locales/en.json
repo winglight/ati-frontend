@@ -665,6 +665,7 @@
       "protection_save": "Save",
       "protection_cancel": "Cancel",
       "protection_saved_refreshing": "Saved. Refreshing the current position.",
+      "protection_price_saved": "Saved {{field}} at {{price}}.",
       "protection_unavailable": "This position cannot be edited from the current account or strategy view.",
       "protection_position_changed": "This position changed. Refresh it before saving.",
       "protection_ownership_unavailable": "Risk could not verify a single manual position. Nothing was changed.",

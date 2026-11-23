@@ -187,9 +187,10 @@ const watchlistQuoteChanged = (
 
 interface PositionsPanelProps {
   exactExitTargets?: boolean;
-  onSavePositionProtection?: (position:PositionItem,...args:Parameters<SavePositionProtection>)=>Promise<void>;
+  onSavePositionProtection?: (position:PositionItem,...args:Parameters<SavePositionProtection>)=>ReturnType<SavePositionProtection>;
   canSaveManualNetProtection?: (position:PositionItem)=>boolean;
-  onSaveManualNetProtection?: (position:PositionItem,...args:Parameters<SaveManualNetProtection>)=>Promise<void>;
+  onSaveManualNetProtection?: (position:PositionItem,...args:Parameters<SaveManualNetProtection>)=>ReturnType<SaveManualNetProtection>;
+  onOpenPositionDetail?: () => void;
   watchlistOnly?: boolean;
   deploymentId?: number | null;
   compact?: boolean;
@@ -540,6 +541,7 @@ function PositionsPanel({
   onSavePositionProtection,
   canSaveManualNetProtection,
   onSaveManualNetProtection,
+  onOpenPositionDetail,
   exitAtrValues = {},
   onSelectSymbol,
   onConfigureRiskRule,
@@ -1114,7 +1116,7 @@ function PositionsPanel({
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
               title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
-            <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
+            <td><button type="button" onClick={()=>{setDetailPositionId(position.id);onOpenPositionDetail?.();}}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
           </tr>;});
         })}
       </tbody></table>
