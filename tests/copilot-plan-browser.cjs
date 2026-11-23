@@ -30,12 +30,13 @@ const locale=require('../src/i18n/locales/en.json');
     entryPrice:100,eeMode:'trail_stop',confirmedStopLossPrice:'98.5',
     trailingPoints:{copilotStop:1.5,copilotPartialTarget:5,copilotTarget:9}};
   const attempts=new Map();
-  const shadow=(side,status='not_started',revision=0)=>({
+  const shadow=(side,status='not_started',revision=0,targetIndex=0)=>({
     executionMode:'conditional',dispatchMode:'shadow',status,revision,brokerSubmitted:false,
-    operationId:'operation-'+side,previewBinding:(side==='buy'?'a':'b').repeat(64),barsWaited:Math.max(0,revision-1),canArm:revision===0,
+    operationId:'operation-'+side,previewBinding:(side==='buy'?(targetIndex===0?'a':'c'):(targetIndex===0?'b':'d')).repeat(64),barsWaited:Math.max(0,revision-1),canArm:revision===0,
     conditionalPlan:{schemaVersion:'ati.copilot.conditional-plan.v1',symbol:'QQQ',timeframe:'5m',side,
       trigger:'close_break_retest',breakoutPrice:side==='buy'?'100.25':'98.25',stopLossPrice:side==='buy'?'98.25':'100.25',
-      takeProfitPrice:side==='buy'?'104.75':'95.25',minimumNetRewardRisk:'2',maxRetestBars:3,
+      takeProfitPrice:(side==='buy'?['104.75','108.25']:['95.25','92.25'])[targetIndex],targetIndex,
+      takeProfitChoices:side==='buy'?['104.75','108.25']:['95.25','92.25'],minimumNetRewardRisk:'2',maxRetestBars:3,
       session:{timezone:'America/New_York',start:'09:30',end:'11:30'},contract:{id:42,localSymbol:'QQQ'},
       account:{mode:'shadow'},priceEvidence:'unavailable',entryPriceBoundary:null,illustrativeGrossBoundary:side==='buy'?'100.41':'98.58'},
   });
@@ -62,16 +63,17 @@ const locale=require('../src/i18n/locales/en.json');
    }
    if(url.pathname.endsWith('/conditional')){
     const side=url.pathname.endsWith('/sell/conditional')?'sell':'buy',method=request.method();
-    const current=attempts.get(url.pathname)||shadow(side);
+    const body=request.postDataJSON();
+    const targetIndex=method==='GET'?Number(url.searchParams.get('targetIndex')??0):Number(body?.targetIndex??0);
+    const current=attempts.get(url.pathname)||shadow(side,'not_started',0,targetIndex);
     if(method==='GET'){conditionalReads.push(url.pathname);return route.fulfill({json:current});}
     assert(['POST','DELETE'].includes(method));
-    const body=request.postDataJSON();
     if(method==='POST'){
       assert.deepEqual(Object.keys(body).sort(),['expiresAt','previewBinding','quantity','targetIndex']);
       assert.equal(body.previewBinding,current.previewBinding);
     }
     writes.push({method,path:url.pathname,body});
-    const next=shadow(side,method==='POST'?'waiting_breakout':'cancelled',current.revision+1);
+    const next=shadow(side,method==='POST'?'waiting_breakout':'cancelled',current.revision+1,current.conditionalPlan.targetIndex);
     attempts.set(url.pathname,next);
     return route.fulfill({json:next});
    }
@@ -106,6 +108,11 @@ const locale=require('../src/i18n/locales/en.json');
   assert.equal(writes.length,0);
   await quantity.fill('2');
   await confirmation.check();
+  const target=dialog.getByRole('combobox',{name:'Take-profit target'});
+  await target.selectOption('1');
+  await dialog.getByText('SL 98.25 · TP 108.25').waitFor();
+  assert.equal(await submit.isEnabled(),false);
+  await confirmation.check();
   if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-conditional-preview-desktop.png')});
   assert((await dialog.boundingBox()).width<=520,'Desktop ticket stays compact');
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
@@ -117,7 +124,7 @@ const locale=require('../src/i18n/locales/en.json');
   await confirmation.check();await submit.click();
   await dialog.getByText('Waiting for a breakout close',{exact:false}).waitFor();
   assert.equal(writes.length,1);
-  assert.equal(writes[0].body.quantity,2);
+  assert.equal(writes[0].body.quantity,2);assert.equal(writes[0].body.targetIndex,1);assert.equal(writes[0].body.previewBinding,'c'.repeat(64));
   assert(writes[0].path.endsWith('/buy/conditional'));
   if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-conditional-armed-mobile.png')});
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});

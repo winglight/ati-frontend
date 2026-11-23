@@ -5,9 +5,10 @@ import {registerSessionCache} from '@services/sessionCache';
 import {subscribeWebSocket} from '@services/websocketHub';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import {CopilotApiError} from './api';
-import {conditionalPlanRequest,type ConditionalPlan,type ConditionalReceipt,type ConditionalStatus} from './conditionalPlanApi';
+import {conditionalPlanRequest,previewConditionalProtection,type ConditionalPlan,type ConditionalPreview,type ConditionalReceipt,type ConditionalStatus} from './conditionalPlanApi';
 import {CopilotSessionMap} from './sessionMap';
-import type {TradePlan} from './TradePlans';
+import type {ConditionalTradePlan} from './TradePlans';
+import PriceField from './TradePlanPriceField';
 import styles from './CopilotPanel.module.css';
 import ticket from './TradePlans.module.css';
 
@@ -22,8 +23,10 @@ const preAdmissionRejections = new Set([
   'COPILOT_CONDITIONAL_EXPIRY_TOO_SOON', 'COPILOT_CONDITIONAL_SESSION_CHANGED',
   'COPILOT_CONDITIONAL_PATTERN_UNAVAILABLE', 'COPILOT_PLAN_TARGET_INVALID',
   'COPILOT_CONDITIONAL_TICK_SIZE_UNAVAILABLE', 'COPILOT_CONDITIONAL_PRICE_BOUNDARY_UNAVAILABLE',
+  'COPILOT_PLAN_PRICES_INVALID', 'COPILOT_PLAN_SPLIT_INVALID', 'COPILOT_PLAN_LIMIT_TICK_INVALID',
 ]);
 const failureCode = (e: unknown) => e instanceof CopilotApiError ? e.code : 'COPILOT_CONDITIONAL_OUTCOME_UNKNOWN';
+const positive = (raw:string) => /^\d+(?:\.\d+)?$/.test(raw.trim())&&Number.isFinite(Number(raw))&&Number(raw)>0;
 const formatExpiry = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ')+' UTC';
 
 function Conditions({plan}:{plan:ConditionalPlan}){
@@ -37,6 +40,14 @@ function Conditions({plan}:{plan:ConditionalPlan}){
       <dt>{tt('scope')}</dt><dd>{tt(plan.account.brokerEnvironment==='LIVE'?'liveShadow':plan.account.brokerEnvironment==='PAPER'?'paperShadow':'noAccount')}
         {plan.account.label ? ' · '+plan.account.label : ''}</dd>
       <dt>{tt('protection')}</dt><dd>SL {plan.stopLossPrice} · TP {plan.takeProfitPrice}</dd>
+      {plan.protection&&<>
+        <dt>{tt('reviewedEntry')}</dt><dd>{plan.protection.entryPrice}</dd>
+        <dt>{tt('reviewedProtectionMode')}</dt><dd>{tt(plan.protection.eeMode==='trail_stop'?'previewTrail':'previewFixed')}</dd>
+        {plan.protection.firstTakeProfitQuantity!==null&&<>
+          <dt>{tt('reviewedSplitTarget')}</dt>
+          <dd>{plan.protection.takeProfitPrices[0]} · {t('copilot.plans.splitReceipt',{first:plan.protection.firstTakeProfitQuantity})}</dd>
+        </>}
+      </>}
       <dt>{tt('netRR')}</dt><dd>{plan.minimumNetRewardRisk}</dd>
       <dt>{tt('priceBoundary')}</dt>
       <dd>{plan.priceEvidence==='fresh'&&plan.entryPriceBoundary
@@ -48,22 +59,29 @@ function Conditions({plan}:{plan:ConditionalPlan}){
     </dl>
     <ol className={ticket.conditionalSteps}>
       <li>{tt(buy?'buyBreakout':'sellBreakout',{level:plan.breakoutPrice})}</li>
-      <li>{tt(buy?'buyRetest':'sellRetest',{level:plan.breakoutPrice,bars:plan.maxRetestBars})}</li>
+      {plan.trigger==='close_break_retest'&&<li>{tt(buy?'buyRetest':'sellRetest',{level:plan.breakoutPrice,bars:plan.maxRetestBars})}</li>}
       <li>{tt('recheck')}</li>
     </ol>
   </>;
 }
 
 export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorized,readHistory,historyExpanded}:{
-  plan:TradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean;readHistory?:()=>void;historyExpanded?:boolean;
+  plan:ConditionalTradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean;readHistory?:()=>void;historyExpanded?:boolean;
 }){
   const {t}=useTranslation(), formId=useId();
   const key=JSON.stringify([ownerKey,turnId,plan.id]);
-  const eligible=plan.trigger==='close_break_retest'&&plan.timeframe==='5m';
+  const eligible=plan.timeframe==='5m'&&(plan.trigger==='close_break'||plan.trigger==='close_break_retest');
+  const needsRetest=plan.trigger==='close_break_retest';
   const [open,setOpen]=useState(false),[receipt,setReceipt]=useState<ConditionalReceipt>();
   const [busy,setBusy]=useState<'POST'|'DELETE'|null>(null),[reading,setReading]=useState(false);
   const [confirmation,setConfirmation]=useState(false),[cancelConfirmation,setCancelConfirmation]=useState(false);
-  const [quantity,setQuantity]=useState('1'),[minutes,setMinutes]=useState('30');
+  const [quantity,setQuantity]=useState('1'),[minutes,setMinutes]=useState('30'),[targetIndex,setTargetIndex]=useState(0);
+  const [edit,setEdit]=useState(false),[reviewedDraft,setReviewedDraft]=useState<string>();
+  const [protection,setProtection]=useState({entry:plan.entryPrice,stop:plan.stopLossPrice,tp1:plan.takeProfitPrices[0]??'',
+    tp2:plan.takeProfitPrices[1]??'',trail:false,split:false,firstQuantity:'1'});
+  const updateProtection=<K extends keyof typeof protection>(field:K,value:(typeof protection)[K])=>{
+    setProtection(current=>({...current,[field]:value}));setConfirmation(false);setReviewedDraft(undefined);
+  };
   const [error,setError]=useState<string|null>(null),[readFailed,setReadFailed]=useState(false);
   const [previewChanged,setPreviewChanged]=useState(false);
   const [unknown,setUnknown]=useState(()=>unknownMutations.get(key));
@@ -71,13 +89,15 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
   const receiptRef=useRef<ConditionalReceipt>();
   const preview=receipt?.conditionalPlan, status=receipt?.status, previewBinding=receipt?.previewBinding;
   const tt=(name:string,params:Record<string,unknown>={})=>t('copilot.conditional.'+name,params);
-  const read=useCallback(async()=>{
+  const read=useCallback(async(draft?:ConditionalPreview)=>{
     if(!authorized||!eligible||inFlight.current||readControl.current)return;
     const control=new AbortController(), observed=++sequence.current;
     readControl.current=control;
     setReading(true);
     try{
-      const next=await conditionalPlanRequest(turnId,plan.id,token,plan,'GET',undefined,control.signal);
+      const next=draft
+        ?await previewConditionalProtection(turnId,plan.id,token,plan,draft,control.signal)
+        :await conditionalPlanRequest(turnId,plan.id,token,plan,'GET',undefined,control.signal,targetIndex);
       if(control.signal.aborted||observed!==sequence.current)return;
       const current=receiptRef.current;
       if(current?.operationId&&(!next.operationId||next.operationId!==current.operationId||
@@ -86,6 +106,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
       }
       if(next.previewBinding!==current?.previewBinding||next.canArm!==current?.canArm||
           JSON.stringify(next.conditionalPlan)!==JSON.stringify(current?.conditionalPlan))setConfirmation(false);
+      setReviewedDraft(draft&&next.status==='not_started'?JSON.stringify(draft):undefined);
       receiptRef.current=next;setReceipt(next);setReadFailed(false);setError(null);
       // Preserve uncertain state if a concurrent write is not yet visible. Never turn that into another arm.
       const uncertain=unknownMutations.get(key);
@@ -97,7 +118,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
     }finally{
       if(readControl.current===control){readControl.current=null;setReading(false);}
     }
-  },[authorized,eligible,key,plan,token,turnId]);
+  },[authorized,eligible,key,plan,targetIndex,token,turnId]);
 
   useEffect(()=>{
     if(!open||!authorized)return;
@@ -129,8 +150,22 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
 
   const amount=Number(quantity), duration=Number(minutes);
   const validInputs=Number.isSafeInteger(amount)&&amount>=1&&amount<=100&&Number.isSafeInteger(duration)&&duration>=15&&duration<=1440;
+  const validProtection=positive(protection.entry)&&positive(protection.stop)&&positive(protection.tp1)&&
+    (!protection.split||(amount>1&&positive(protection.tp2)&&positive(protection.firstQuantity)&&Number(protection.firstQuantity)<amount));
+  const custom:ConditionalPreview|undefined=edit&&validInputs&&validProtection?{
+    quantity:amount,targetIndex:0,
+    entryPrice:Number(protection.entry),
+    stopLossPrice:Number(protection.stop),
+    takeProfitPrices:protection.split?[Number(protection.tp1),Number(protection.tp2)]:[Number(protection.tp1)],
+    ...(protection.split?{firstTakeProfitQuantity:Number(protection.firstQuantity)}:{}),
+    ...(protection.trail?{eeMode:'trail_stop' as const}:{}),
+  }:undefined;
+  const activeTarget=edit?0:targetIndex;
+  const isCurrentPreview=preview?.targetIndex===activeTarget&&(edit
+    ?Boolean(custom&&preview?.protection&&reviewedDraft===JSON.stringify(custom))
+    :!preview?.protection);
   const canArm=authorized&&eligible&&open&&!inFlight.current&&!busy&&!reading&&!readFailed&&!unknown
-    && notStarted(status)&&Boolean(preview)&&Boolean(previewBinding)&&receipt?.canArm===true&&confirmation&&validInputs;
+    && notStarted(status)&&isCurrentPreview&&Boolean(previewBinding)&&receipt?.canArm===true&&confirmation&&validInputs;
   const canCancel=authorized&&eligible&&open&&!inFlight.current&&!busy&&!reading&&!readFailed&&!unknown&&waiting(status);
   const mutate=async(method:'POST'|'DELETE')=>{
     if(method==='POST'?(!canArm||!previewBinding):(!canCancel||!cancelConfirmation))return;
@@ -141,7 +176,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
     unknownMutations.set(key,method);setUnknown(method);
     try{
       const next=await conditionalPlanRequest(turnId,plan.id,token,plan,method,
-        method==='POST'&&previewBinding?{quantity:amount,expiresAt:Math.floor(Date.now()/1000)+duration*60,targetIndex:0,previewBinding}:undefined);
+        method==='POST'&&previewBinding?{...(custom??{quantity:amount,targetIndex}),expiresAt:Math.floor(Date.now()/1000)+duration*60,previewBinding}:undefined);
       const prior=receiptRef.current;
       if((method==='POST'&&next.previewBinding!==previewBinding)||next.status==='not_started'||(method==='DELETE'&&waiting(next.status))||
           (prior?.operationId&&(next.operationId!==prior.operationId||next.revision<=prior.revision)))
@@ -153,7 +188,9 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
       const code=failureCode(failure);
       const stalePreview=method==='POST'&&failure instanceof CopilotApiError&&failure.status===409
         &&code==='COPILOT_CONDITIONAL_PREVIEW_CHANGED';
-      const noAdmission=stalePreview||(method==='POST'&&failure instanceof CopilotApiError&&[409,422].includes(failure.status)
+      const rolloutDisabled=method==='POST'&&failure instanceof CopilotApiError&&failure.status===503
+        &&code==='COPILOT_CONDITIONAL_ROLLOUT_DISABLED';
+      const noAdmission=stalePreview||rolloutDisabled||(method==='POST'&&failure instanceof CopilotApiError&&[409,422].includes(failure.status)
         &&preAdmissionRejections.has(code));
       if(noAdmission)unknownMutations.delete(key);
       if(observed===sequence.current){
@@ -164,11 +201,12 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
       }
     }finally{
       inFlight.current=false;setBusy(null);
-      if(refreshPreview)void read();
+      if(refreshPreview)void read(custom);
     }
   };
-  const openPreview=()=>{setConfirmation(false);setCancelConfirmation(false);setOpen(true);};
+  const openPreview=()=>{setReviewedDraft(undefined);setConfirmation(false);setCancelConfirmation(false);setOpen(true);};
   const dismiss=()=>{if(!inFlight.current)setOpen(false);};
+  const editingDisabled=reading||Boolean(busy)||Boolean(unknown);
   const action=tt(plan.side==='buy'?'armLong':'armShort');
   return <>
     <tr>
@@ -188,10 +226,10 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
     <Modal open={open} title={action} subtitle={plan.symbol+' · '+plan.timeframe} dialogClassName={ticket.dialog} onClose={dismiss}
       footer={<div className={ticket.footer}>
         {previewChanged&&<p role="status" className={ticket.hint}>{tt('reason.COPILOT_CONDITIONAL_PREVIEW_CHANGED')}</p>}
-        {error&&<p role="alert" className={ticket.error}>{tt('reason.'+error,{defaultValue:tt('failure',{code:error})})}</p>}
+        {error&&<p role="alert" className={ticket.error}>{tt('reason.'+(error==='COPILOT_CONDITIONAL_EXPIRY_TOO_SOON'&&!needsRetest?'closeBreakExpiryTooSoon':error),{defaultValue:t('copilot.plans.validation.'+error,{defaultValue:tt('failure',{code:error})})})}</p>}
         <div className={ticket.footerActions}>
           <button type="button" className={buttons.secondaryButton} disabled={Boolean(busy)} onClick={dismiss}>{tt('close')}</button>
-          <button type="button" className={buttons.secondaryButton} disabled={reading||Boolean(busy)} onClick={()=>void read()}>{tt('refresh')}</button>
+          <button type="button" className={buttons.secondaryButton} disabled={reading||Boolean(busy)} onClick={()=>void read(!unknown?custom:undefined)}>{tt('refresh')}</button>
           {notStarted(status)&&<button type="submit" form={formId} className={buttons.primaryButton} disabled={!canArm}>{tt('confirmArm')}</button>}
           {waiting(status)&&<button type="button" className={ticket.cancelOrder} disabled={!canCancel}
             onClick={()=>{if(cancelConfirmation)void mutate('DELETE');else setCancelConfirmation(true);}}>
@@ -201,29 +239,75 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
       </div>}>
       <div aria-busy={reading||Boolean(busy)} className={ticket.form}>
         <p className={ticket.hint}>{tt('noOrders')}</p>
+        {receipt?.paperAvailable===true&&receipt.conditionalRolloutEnabled===true&&receipt.canArm===true&&
+          <p className={ticket.hint}>{tt('paperAdapterAvailable')}</p>}
         {receipt&&<p role="status">{tt('status.'+status)}{receipt.barsWaited!=null&&' · '+tt('barsWaited',{count:receipt.barsWaited})}
           {receipt.expiresAt&&' · '+tt('expires',{time:formatExpiry(receipt.expiresAt)})}</p>}
         {receipt?.firstEligibleBarStart&&<p className={ticket.hint}>{tt('firstBar',{time:formatExpiry(Date.parse(receipt.firstEligibleBarStart)/1000)})}</p>}
-        {receipt?.canArm!==true&&notStarted(status)&&<p className={ticket.hint}>{tt('notReady')}</p>}
-        {receipt?.setupConfirmed&&<p className={ticket.hint}>{tt('setupConfirmed')}</p>}
+        {receipt?.canArm!==true&&receipt?.conditionalRolloutEnabled!==false&&notStarted(status)&&<p className={ticket.hint}>{tt('notReady')}</p>}
+        {receipt?.setupConfirmed&&<p className={ticket.hint}>{tt(needsRetest?'setupConfirmed':'closeBreakConfirmed')}</p>}
         {receipt?.reason&&<p className={ticket.hint}>{tt('reason.'+receipt.reason,{defaultValue:tt('failure',{code:receipt.reason})})}</p>}
         {unknown&&<p role="alert" className={ticket.error}>{tt('outcomeUnknown')}</p>}
         {cancelConfirmation&&<p role="status">{tt('cancelExplanation')}</p>}
-        {preview?<Conditions plan={preview}/>:<p className={ticket.hint}>{tt(reading?'loading':'previewUnavailable')}</p>}
+        {preview&&(!notStarted(status)||isCurrentPreview)?<Conditions plan={preview}/>:<p className={ticket.hint}>
+          {tt(reading?'loading':edit&&notStarted(status)?'protectionReviewNeeded':'previewUnavailable')}</p>}
         {preview&&notStarted(status)&&<form id={formId} onSubmit={event=>{event.preventDefault();void mutate('POST');}}>
           <div className={ticket.grid}>
             <label className={ticket.field}>{tt('quantity')}
               <input type="number" value={quantity} min={1} max={100} step={1} required disabled={Boolean(busy)||Boolean(unknown)}
-                onChange={event=>{setQuantity(event.target.value);setConfirmation(false);}}/>
+                onChange={event=>{setQuantity(event.target.value);setConfirmation(false);setReviewedDraft(undefined);}}/>
             </label>
             <label className={ticket.field}>{tt('minutes')}
               <input type="number" value={minutes} min={15} max={1440} step={1} required disabled={Boolean(busy)||Boolean(unknown)}
                 onChange={event=>{setMinutes(event.target.value);setConfirmation(false);}}/>
             </label>
           </div>
-          <p className={ticket.hint}>{tt('validityHelp')}</p>
+          {!edit&&!preview.protection&&preview.takeProfitChoices.length>1&&<label className={ticket.field}>{tt('targetChoice')}
+            <select value={targetIndex} disabled={reading||Boolean(busy)||Boolean(unknown)}
+              onChange={event=>{
+                setConfirmation(false);
+                setTargetIndex(Number(event.target.value));
+              }}>
+              {preview.takeProfitChoices.map((price,index)=><option key={index} value={index}>{tt('targetOption',{number:index+1,price})}</option>)}
+            </select>
+          </label>}
+          <label className={ticket.toggle}><input type="checkbox" checked={edit} disabled={editingDisabled}
+            onChange={event=>{
+              const checked=event.target.checked;
+              if(checked&&!preview.protection)setProtection(p=>({...p,tp1:preview.takeProfitPrice}));
+              setEdit(checked);setConfirmation(false);setReviewedDraft(undefined);
+              if(!checked)void read();
+            }}/>{tt('editProtection')}</label>
+          {edit&&<div className={ticket.protection} role="group" aria-label={t('copilot.plans.protection')}>
+            <p className={ticket.hint}>{tt('entryLimitHelp')}</p>
+            <div className={ticket.grid}>
+              <PriceField id={formId+'-entry'} label={tt('editEntryLimit')} value={protection.entry}
+                disabled={editingDisabled} onChange={value=>updateProtection('entry',value)}/>
+              <PriceField id={formId+'-stop'} label={t('copilot.plans.stop')} value={protection.stop}
+                suggestions={[plan.stopLossPrice]} disabled={editingDisabled} onChange={value=>updateProtection('stop',value)}/>
+              <PriceField id={formId+'-tp1'} label={t('copilot.plans.tp1')} value={protection.tp1}
+                suggestions={plan.takeProfitPrices} disabled={editingDisabled} onChange={value=>updateProtection('tp1',value)}/>
+              {protection.split&&<>
+                <PriceField id={formId+'-tp2'} label={t('copilot.plans.tp2')} value={protection.tp2}
+                  suggestions={plan.takeProfitPrices} disabled={editingDisabled} onChange={value=>updateProtection('tp2',value)}/>
+                <label className={ticket.field}>{t('copilot.plans.firstQuantity')}
+                  <input type="number" min="0.00000001" max={Math.max(0,amount-.00000001)} step="any" required
+                    value={protection.firstQuantity} disabled={editingDisabled}
+                    onChange={event=>updateProtection('firstQuantity',event.target.value)}/>
+                </label>
+              </>}
+            </div>
+            <label className={ticket.toggle}><input type="checkbox" checked={protection.trail} disabled={editingDisabled}
+              onChange={event=>updateProtection('trail',event.target.checked)}/>{t('copilot.plans.trailStop')}</label>
+            <label className={ticket.toggle}><input type="checkbox" checked={protection.split}
+              disabled={editingDisabled||(!protection.split&&amount<=1)}
+              onChange={event=>updateProtection('split',event.target.checked)}/>{t('copilot.plans.split')}</label>
+            <button type="button" className={buttons.secondaryButton} disabled={editingDisabled||!custom}
+              onClick={()=>{setConfirmation(false);void read(custom);}}>{tt('reviewProtection')}</button>
+          </div>}
+          <p className={ticket.hint}>{tt(needsRetest?'validityHelp':'closeBreakValidityHelp')}</p>
           <label className={ticket.toggle}><input type="checkbox" checked={confirmation}
-            disabled={reading||readFailed||Boolean(busy)||Boolean(unknown)||receipt?.canArm!==true}
+            disabled={reading||readFailed||Boolean(busy)||Boolean(unknown)||receipt?.canArm!==true||!isCurrentPreview}
             onChange={event=>{setConfirmation(event.target.checked);if(event.target.checked)setPreviewChanged(false);}}/>{tt('acknowledge')}</label>
         </form>}
       </div>

@@ -5,11 +5,16 @@ import {CopilotApiError} from './api';
 import {subscribeWebSocket} from '@services/websocketHub';
 import CopilotTrailControl from './CopilotTrailControl';
 import ConditionalPlanRow from './ConditionalPlanRow';
+import ImmediatePlanRow from './ImmediatePlanRow';
+import PriceField from './TradePlanPriceField';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import styles from './CopilotPanel.module.css';
 import ticket from './TradePlans.module.css';
 
-export interface TradePlan {id:string;side:'buy'|'sell';trigger:'close_break'|'close_break_retest';symbol:string;timeframe:string;entryPrice:string;stopLossPrice:string;takeProfitPrices:string[]}
+interface PlanLevels {id:string;side:'buy'|'sell';symbol:string;timeframe:string;entryPrice:string;stopLossPrice:string;takeProfitPrices:string[]}
+export type ConditionalTradePlan = PlanLevels & {trigger:'close_break'|'close_break_retest'};
+export type ImmediateTradePlan = PlanLevels & {trigger:'immediate'};
+export type TradePlan = ConditionalTradePlan | ImmediateTradePlan;
 interface PlanOrder {id?:number;status:string;order_type?:string;limit_price?:number;broker_native_status?:string;adapter_id?:string;filled_quantity?:number;quantity?:number;fill_price?:number;avg_fill_price?:number;position_effect?:string;exit_reason_semantic?:string;notes?:string;rejection_reason?:string;rejectionReason?:string}
 interface Receipt {status:string;eeMode?:'trail_stop';trailingPoints?:{copilotStop:number;copilotTarget:number;copilotPartialTarget?:number};operationId?:string;executionMode?:string;deploymentId?:number;orderType?:string;entryPrice?:number;order?:PlanOrder;orders?:PlanOrder[];ordersStatus?:string;confirmedStopLossPrice?:string;confirmedTakeProfitPrices?:string[];firstTakeProfitQuantity?:number}
 // The legacy route remains for reading/managing a previously submitted order.
@@ -29,14 +34,14 @@ export async function planRequest<T>(path:string,token:string,body?:{limitPrice:
 
 interface PlanAccess {turnId:string;ownerKey:string;token:string;authorized:boolean;brokerAccountId?:string}
 
-export function renderedTradePlans(raw: unknown): TradePlan[] {
+export function renderedTradePlans(raw: unknown, allowImmediate = false): TradePlan[] {
   if (!Array.isArray(raw)) return [];
   const ids = new Set<string>();
   return raw.filter((item: unknown): item is TradePlan => {
     if (!item || typeof item !== 'object') return false;
     const plan = item as Partial<TradePlan>;
     if (typeof plan.id !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(plan.id) || ids.has(plan.id) ||
-        (plan.side!=='buy'&&plan.side!=='sell') || (plan.trigger!=='close_break'&&plan.trigger!=='close_break_retest') ||
+        (plan.side!=='buy'&&plan.side!=='sell') || (plan.trigger!=='close_break'&&plan.trigger!=='close_break_retest'&&!(allowImmediate&&plan.trigger==='immediate')) ||
         typeof plan.symbol!=='string' || typeof plan.timeframe!=='string' ||
         typeof plan.entryPrice!=='string' || typeof plan.stopLossPrice!=='string' ||
         !Array.isArray(plan.takeProfitPrices) || !plan.takeProfitPrices.length ||
@@ -46,25 +51,15 @@ export function renderedTradePlans(raw: unknown): TradePlan[] {
   });
 }
 
-export default function TradePlans({plans,pendingConfirmation=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean}){
+export default function TradePlans({plans,pendingConfirmation=false,allowImmediate=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean;allowImmediate?:boolean}){
   const {t}=useTranslation();
-  const rows=renderedTradePlans(plans);
+  const rows=renderedTradePlans(plans,allowImmediate&&!pendingConfirmation);
   if(!rows.length)return null;
   return <div className={styles.candidate}><div className={styles.tableScroll}><table>
     {pendingConfirmation&&<caption>{t('copilot.plans.pendingConfirmation')}</caption>}
     <thead><tr><th>{t('copilot.plans.direction')}</th><th>{t('copilot.context')}</th><th>{t('copilot.plans.entry')}</th><th>SL</th><th>TP</th></tr></thead>
     <tbody>{rows.map(plan=><HistoricalPlan key={access.ownerKey+':'+access.turnId+':'+plan.id+':'+(access.brokerAccountId||'')} plan={plan} {...access}/>)}</tbody>
   </table></div></div>;
-}
-
-function PriceField({id,label,value,suggestions,disabled,onChange}:{id:string;label:string;value:string;suggestions?:string[];disabled:boolean;onChange:(value:string)=>void}){
-  return <label className={ticket.field}>
-    {label}
-    <input type="text" aria-label={label} list={suggestions?.length ? id+'-list' : undefined}
-      inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" required value={value} disabled={disabled}
-      onChange={event=>onChange(event.target.value)} />
-    {suggestions?.length ? <datalist id={id+'-list'}>{[...new Set(suggestions)].map(price=><option key={price} value={price}/>)}</datalist> : null}
-  </label>;
 }
 
 function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:PlanAccess&{plan:TradePlan}){
@@ -152,8 +147,12 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
     defaultValue: t('copilot.plans.error', {code}),
   });
   return <>
-    <ConditionalPlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}
-      historyExpanded={expanded} readHistory={()=>{setExpanded(!expanded);setNewLimit(null);setManageError(null);}}/>
+    {plan.trigger==='immediate'
+      ?<ImmediatePlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}
+        historyExpanded={expanded} onExecutionSettled={()=>{setExpanded(true);if(visible.current)void readRef.current();}}
+        readHistory={()=>{setExpanded(!expanded);setNewLimit(null);setManageError(null);}}/>
+      :<ConditionalPlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}
+        historyExpanded={expanded} readHistory={()=>{setExpanded(!expanded);setNewLimit(null);setManageError(null);}}/>}
     {expanded && <tr>
       <td colSpan={5}>
         <section className={ticket.receipt} aria-label={t('copilot.plans.details')} aria-busy={reading}>
