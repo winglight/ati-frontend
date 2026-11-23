@@ -20,12 +20,25 @@ const locale=require('../src/i18n/locales/en.json');
    build.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'js',contents:`const strings=${JSON.stringify(locale)};const i18n={t:(key,params)=>{let value=key.split('.').reduce((v,k)=>v?.[k],strings)||params?.defaultValue||key;for(const [k,v] of Object.entries(params||{}))value=value.replace('{{'+k+'}}',v);return value;}};export default i18n;export const useTranslation=()=>i18n;`}));
   }}]});
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
- const browser=await chromium.launch({headless:true,channel:'chrome'});
+ const browser=await chromium.launch({headless:true,...(process.env.ATI_TEST_CHROMIUM_EXECUTABLE?{executablePath:process.env.ATI_TEST_CHROMIUM_EXECUTABLE}:{channel:'chrome'})});
  try{
   const page=await browser.newPage({viewport:{width:1400,height:900}});
-  const writes=[],reads=[],errors=[],actions=[];
-  let receipt={status:'not_started'},pendingReceipt={status:'not_started'};
+  const writes=[],reads=[],errors=[],actions=[],conditionalReads=[];
   const operationId='c'.repeat(64), positionId='a'.repeat(64);
+  const entry={id:1565,status:'Submitted',order_type:'LMT',adapter_id:'ibkr_paper',limit_price:100,quantity:2,filled_quantity:0};
+  let receipt={status:'submitted',operationId,executionMode:'direct',order:entry,orders:[entry],orderType:'limit',
+    entryPrice:100,eeMode:'trail_stop',confirmedStopLossPrice:'98.5',
+    trailingPoints:{copilotStop:1.5,copilotPartialTarget:5,copilotTarget:9}};
+  const attempts=new Map();
+  const shadow=(side,status='not_started',revision=0)=>({
+    executionMode:'conditional',dispatchMode:'shadow',status,revision,brokerSubmitted:false,
+    operationId:'operation-'+side,previewBinding:(side==='buy'?'a':'b').repeat(64),barsWaited:Math.max(0,revision-1),canArm:revision===0,
+    conditionalPlan:{schemaVersion:'ati.copilot.conditional-plan.v1',symbol:'QQQ',timeframe:'5m',side,
+      trigger:'close_break_retest',breakoutPrice:side==='buy'?'100.25':'98.25',stopLossPrice:side==='buy'?'98.25':'100.25',
+      takeProfitPrice:side==='buy'?'104.75':'95.25',minimumNetRewardRisk:'2',maxRetestBars:3,
+      session:{timezone:'America/New_York',start:'09:30',end:'11:30'},contract:{id:42,localSymbol:'QQQ'},
+      account:{mode:'shadow'},priceEvidence:'unavailable',entryPriceBoundary:null,illustrativeGrossBoundary:side==='buy'?'100.41':'98.58'},
+  });
   let mode={enabled:true,revision:0}, startTrailWrite, finishTrailWrite;
   const trailWriteStarted=new Promise(resolve=>{startTrailWrite=resolve;});
   const trailWrites=[];
@@ -47,18 +60,22 @@ const locale=require('../src/i18n/locales/en.json');
     mode={enabled:body.enabled,revision:body.expected_revision+1};
     return route.fulfill({json:{position_id:positionId,...mode,stop_loss_price:98.5,take_profit_price:109}});
    }
-   if(request.method()==='POST'){
-    const body=request.postDataJSON();writes.push(body);
-    const short=body.planId==='sell';
-    const order={id:short?1566:1565,status:'Submitted',order_type:short?'MKT':'LMT',adapter_id:'ibkr_paper',
-      limit_price:short?null:body.entryPrice,quantity:body.quantity,filled_quantity:0};
-    const submitted={status:'submitted',operationId:'c'.repeat(64),executionMode:'direct',order,entryPrice:body.entryPrice,
-      orderType:short?'market':'limit',orders:[order],
-      ...(body.eeMode==='trail_stop'?{eeMode:body.eeMode,confirmedStopLossPrice:'98.5',
-        trailingPoints:{copilotStop:1.5,copilotPartialTarget:5,copilotTarget:9}}:{})};
-    if(short)pendingReceipt=submitted;else receipt=submitted;
-    return route.fulfill({json:submitted});
+   if(url.pathname.endsWith('/conditional')){
+    const side=url.pathname.endsWith('/sell/conditional')?'sell':'buy',method=request.method();
+    const current=attempts.get(url.pathname)||shadow(side);
+    if(method==='GET'){conditionalReads.push(url.pathname);return route.fulfill({json:current});}
+    assert(['POST','DELETE'].includes(method));
+    const body=request.postDataJSON();
+    if(method==='POST'){
+      assert.deepEqual(Object.keys(body).sort(),['expiresAt','previewBinding','quantity','targetIndex']);
+      assert.equal(body.previewBinding,current.previewBinding);
+    }
+    writes.push({method,path:url.pathname,body});
+    const next=shadow(side,method==='POST'?'waiting_breakout':'cancelled',current.revision+1);
+    attempts.set(url.pathname,next);
+    return route.fulfill({json:next});
    }
+   assert(!url.pathname.endsWith('/execute'),'The Copilot view must never POST an ordinary order');
    if(['PATCH','DELETE'].includes(request.method())){
     const method=request.method(),body=request.postDataJSON();
     assert(request.url().endsWith('/buy/order'));
@@ -67,59 +84,49 @@ const locale=require('../src/i18n/locales/en.json');
     receipt={...receipt,order,orders:[order]};
     return route.fulfill({json:receipt});
    }
-   if(request.url().includes('/'+ '2'.repeat(32)+'/'))return route.fulfill({json:pendingReceipt});
+   if(request.url().includes('/'+ '2'.repeat(32)+'/'))return route.fulfill({json:{status:'not_started'}});
    reads.push(request.url());
    return route.fulfill({json:receipt});
   });
   await page.goto('https://fixture.invalid');await page.addScriptTag({content:js});
-  const trigger=page.getByRole('button',{name:'Execute this plan'}).first();await trigger.waitFor();
+  const trigger=page.getByRole('button',{name:'Enable long conditional order',exact:true}).first();await trigger.waitFor();
   const contingency=page.getByRole('table',{name:'Trading plans awaiting confirmation'});
-  const contingencyLong=contingency.getByRole('row',{name:/100\.25.*98\.25.*104\.75/}).getByRole('button',{name:'Execute this plan'});
-  const contingencyShort=contingency.getByRole('row',{name:/98\.25.*100\.25.*95\.25/}).getByRole('button',{name:'Execute this plan'});
-  assert.equal(await page.getByRole('table').count(),2,'The execution and contingency tables render without a duplicate Markdown table');
-  assert.equal(await contingencyLong.textContent(),'Long');
-  assert.equal(await contingencyShort.textContent(),'Short');
-  assert.equal(await trigger.textContent(),'BUY');
-  assert.equal(reads.length,0);
+  const contingencyShort=contingency.getByRole('button',{name:'Enable short conditional order',exact:true});
+  assert.equal(await page.getByRole('table').count(),2,'The plan and contingency tables render without a duplicate Markdown table');
+  assert.equal(conditionalReads.length,0);assert.equal(reads.length,0);
   await trigger.click();
-  const dialog=page.getByRole('dialog',{name:'Place plan order'});
-  const entry=dialog.getByRole('textbox',{name:'Entry price'}),quantity=dialog.getByRole('spinbutton',{name:'Quantity',exact:true});
-  const submit=dialog.getByRole('button',{name:'Place order',exact:true});
-  await submit.waitFor();
-  await page.waitForFunction(()=>!document.querySelector('[aria-busy=true]'));
-  const openingReads=reads.length;
-  await page.evaluate(()=>{for(let i=0;i<50;i++)for(const event of ['orders.status','orders.fill','orders.sync'])globalThis.planSocket.onMessage(JSON.stringify({type:'event',event,payload:{id:999,status:'Filled',timestamp:String(i)}}));});
-  assert.equal(reads.length,openingReads,'Unrelated order events cannot trigger refreshes');
-  assert.equal(await entry.inputValue(),'100.25');
-  await entry.fill('100');await quantity.fill('2');
-  const trail=dialog.getByRole('checkbox',{name:'Trail stop (fixed points)'});
-  assert.equal(await trail.isChecked(),false);await trail.check();
-  await dialog.getByText(/The stop only tightens/).waitFor();
-  const split=dialog.getByRole('checkbox',{name:'Split take profit'});
-  assert.equal(await split.isChecked(),false);
-  await dialog.getByLabel('Stop-loss price (SL)',{exact:true}).fill('98.5');
-  await dialog.getByLabel('Take-profit price (TP1)',{exact:true}).fill('105');
-  await split.check();
-  const secondTarget=dialog.getByLabel('Second take-profit price (TP2)',{exact:true});
-  assert.equal(await secondTarget.inputValue(),'108.25');await secondTarget.fill('109');
-  if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-ticket-desktop.png')});
-  assert((await dialog.boundingBox()).width<=520,'Desktop ticket uses a compact layout');
+  const dialog=page.getByRole('dialog',{name:'Enable long conditional order'});
+  const confirmation=dialog.getByRole('checkbox',{name:/I confirm the displayed scope/});
+  const quantity=dialog.getByRole('spinbutton',{name:'Quantity (contracts)'});
+  const submit=dialog.getByRole('button',{name:'Confirm shadow activation'});
+  await confirmation.waitFor();
+  assert.equal(await submit.isEnabled(),false);
+  await dialog.getByText(/different candle/).waitFor();
+  await dialog.getByText(/never submits a broker order/).waitFor();
+  assert.equal(writes.length,0);
+  await quantity.fill('2');
+  await confirmation.check();
+  if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-conditional-preview-desktop.png')});
+  assert((await dialog.boundingBox()).width<=520,'Desktop ticket stays compact');
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   assert(await trigger.evaluate(node=>document.activeElement===node));assert.equal(writes.length,0);
   await page.setViewportSize({width:390,height:844});
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Plan table must scroll inside the panel on mobile');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Plans scroll inside their panel on mobile');
   await trigger.click();
-  assert.equal(await entry.inputValue(),'100');assert.equal(await quantity.inputValue(),'2');
-  assert.equal(await trail.isChecked(),true);
-  if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-ticket-mobile.png')});
-  await submit.click();await dialog.waitFor({state:'hidden'});
+  assert.equal(await quantity.inputValue(),'2');assert.equal(await confirmation.isChecked(),false);
+  await confirmation.check();await submit.click();
+  await dialog.getByText('Waiting for a breakout close',{exact:false}).waitFor();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.quantity,2);
+  assert(writes[0].path.endsWith('/buy/conditional'));
+  if(process.env.ATI_COPILOT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.ATI_COPILOT_SCREENSHOT_DIR,'copilot-conditional-armed-mobile.png')});
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Previous broker execution'}).first().click();
   const details=page.getByRole('region',{name:'Execution details'});
   await details.getByText(/Order #1565.*Working.*filled 0 \/ 2/).waitFor();
-  assert.equal(writes.length,1);
-  assert.equal(writes[0].entryPrice,100);assert.equal(writes[0].quantity,2);assert.equal(writes[0].targetIndex,0);
-  assert.equal(writes[0].stopLossPrice,98.5);assert.deepEqual(writes[0].takeProfitPrices,[105,109]);
-  assert.equal(writes[0].firstTakeProfitQuantity,1);assert.equal(writes[0].executionMode,'direct');
-  assert.equal(writes[0].eeMode,'trail_stop');
+  const openingReads=reads.length;
+  await page.evaluate(()=>{for(let i=0;i<50;i++)for(const event of ['orders.status','orders.fill','orders.sync'])globalThis.planSocket.onMessage(JSON.stringify({type:'event',event,payload:{id:999,status:'Filled',timestamp:String(i)}}));});
+  assert.equal(reads.length,openingReads,'Unrelated order events cannot trigger refreshes');
   await details.getByText(/Initial SL distance 1.5 pts.*Initial TP distance 5 \/ 9 pts/).waitFor();
   const workingOrder=receipt.order;
   const inactive={...workingOrder,status:'Inactive',notes:'Copilot original analysis'};
@@ -165,17 +172,19 @@ const locale=require('../src/i18n/locales/en.json');
   assert.deepEqual(actions,[{method:'PATCH',body:{limitPrice:99.75}},{method:'DELETE',body:null}]);
   assert.equal(await details.getByRole('button',{name:'Cancel order'}).count(),0);
   await contingencyShort.click();
-  const sellDialog=page.getByRole('dialog',{name:'Place plan order'});
-  await sellDialog.getByText('QQQ · 5m · Short',{exact:true}).waitFor();
-  assert.equal(await sellDialog.getByRole('textbox',{name:'Entry price'}).inputValue(),'98.25');
-  assert.equal(await sellDialog.getByLabel('Stop-loss price (SL)',{exact:true}).inputValue(),'100.25');
-  assert.equal(writes.length,1,'Opening a plan does not submit an order');
-  await sellDialog.getByRole('button',{name:'Place order'}).click();
-  await sellDialog.waitFor({state:'hidden'});
-  const market=contingency.getByRole('region',{name:'Execution details'});
-  await market.getByText('Market order',{exact:true}).waitFor();
-  assert.equal(await market.getByRole('button',{name:'Cancel order'}).count(),0);
-  assert.equal(writes.length,2);assert.equal(writes[1].turnId,'2'.repeat(32));assert.equal(writes[1].planId,'sell');assert.equal(writes[1].eeMode,undefined);
-  assert.deepEqual(errors,[]);console.log('PASS Copilot ticket, order status push, amendment, cancellation and position trail across token renewal (mock transport)');
+  const sellDialog=page.getByRole('dialog',{name:'Enable short conditional order'});
+  await sellDialog.getByText(/close below 98.25/).waitFor();
+  assert.equal(writes.length,1,'Opening a conditional plan does not write');
+  await sellDialog.getByRole('checkbox',{name:/I confirm the displayed scope/}).check();
+  await sellDialog.getByRole('button',{name:'Confirm shadow activation'}).click();
+  await sellDialog.getByText(/Waiting for a breakout close/).waitFor();
+  assert.equal(writes.length,2);assert(writes[1].path.endsWith('/'+'2'.repeat(32)+'/sell/conditional'));
+  await sellDialog.getByRole('button',{name:'Cancel conditional plan'}).click();
+  assert.equal(writes.length,2);
+  await sellDialog.getByRole('button',{name:'Confirm cancellation'}).click();
+  await sellDialog.getByText(/Monitoring cancelled/).waitFor();
+  assert.equal(writes.length,3);assert.equal(writes[2].method,'DELETE');
+  assert.equal(writes[2].path,writes[1].path);
+  assert.deepEqual(errors,[]);console.log('PASS Copilot conditional shadow preview and confirmation; historical push, amendment, cancellation and position trail (mock transport)');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
