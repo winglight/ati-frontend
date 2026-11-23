@@ -1,4 +1,5 @@
 import { positionPriceStyle } from '@utils/positionPriceColors';
+import { displayedPositionStop } from '@pages/dashboardExitTargets';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
 import type { SavePositionProtection } from '@components/modals/PositionProtectionEditor';
@@ -1088,25 +1089,29 @@ function PositionsPanel({
             ? strategyRows.filter(row=>row.deployment_id===deploymentId).map(row=>({key:row.position_id,qty:row.position_qty,cost:row.avg_cost,atr:row.atr_value,atrTimeframe:row.atr_timeframe,sl:row.stop_loss_price,tp:row.take_profit_price,protectiveStop:row,pnl:null,name:row.strategy_name}))
             : [{key:position.id,qty:position.quantity,cost:position.avgPrice,atr:owner?owner.atr_value:resolvePositionAtr(position),atrTimeframe:owner?.atr_timeframe,sl:owner?owner.stop_loss_price:strategyRows.length?null:target?.sl,tp:owner?owner.take_profit_price:strategyRows.length?null:target?.tp,protectiveStop:owner,pnl:position.pnl,name:position.localSymbol}];
           const price = (value:number|null|undefined) => formatPriceWithTick(value??null,position.symbol,{tickSize:resolveTickSize(position.symbol,symbols)});
-          return rows.map(row=><tr key={row.key} title={row.name??undefined}>
+          return rows.map(row=>{
+            const stop=displayedPositionStop(row.sl,exactExitTargets?row.protectiveStop:null);
+            return <tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
             <td className={tableStyles.numeric}>{row.qty}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
-            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', row.qty !== 0 ? row.sl : null)}
-              title={exactExitTargets&&row.sl!=null ? row.protectiveStop?.confirmed_protection?.stop_loss_source==='broker_stp'
+            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', row.qty !== 0 ? stop.price : null)}
+              title={stop.source==='recorded' ? t('dashboard.positions.sl_last_recorded') :
+                exactExitTargets&&row.sl!=null ? row.protectiveStop?.confirmed_protection?.stop_loss_source==='broker_stp'
                 ? t('dashboard.positions.sl_broker_confirmed') : t('dashboard.positions.sl_risk_trigger') : undefined}>
-              {row.qty!==0?price(row.sl):'—'}
-              {exactExitTargets&&row.qty!==0&&row.protectiveStop?.confirmed_protection?.saved_unconfirmed_stop_loss_price!=null
+              {row.qty!==0?price(stop.price):'—'}
+              {row.qty!==0&&stop.source==='recorded'&&<span className={tableStyles.muted}>{' · '}{t('dashboard.positions.sl_last_recorded_short')}</span>}
+              {row.qty!==0&&stop.pending!=null
                 ? <span className={tableStyles.muted} title={t('dashboard.positions.sl_saved_pending')}>
-                  {' · '}{price(row.protectiveStop.confirmed_protection.saved_unconfirmed_stop_loss_price)}{' '}{t('dashboard.positions.sl_pending_short')}
+                  {' · '}{price(stop.pending)}{' '}{t('dashboard.positions.sl_pending_short')}
                 </span> : null}
             </td>
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
               title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
             <td><button type="button" onClick={()=>setDetailPositionId(position.id)}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
-          </tr>);
+          </tr>;});
         })}
       </tbody></table>
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={detailTarget} atr={detailAtr}

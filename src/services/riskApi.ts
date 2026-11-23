@@ -914,6 +914,7 @@ export interface StrategyPositionExitSummary {
     take_profit_price: number | null;
     stop_loss_source: 'broker_stp' | 'risk_market' | null;
     saved_unconfirmed_stop_loss_price?: number | null;
+    last_recorded_stop_loss_price?: number | null;
     take_profit_source: 'risk_trigger' | null;
   };
   deployment_id: number | null;
