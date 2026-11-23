@@ -19,23 +19,28 @@ const rejectedBeforeAdmission=new Set(['COPILOT_PLAN_PRICES_INVALID','COPILOT_PL
   'COPILOT_PLAN_LIMIT_TICK_INVALID','COPILOT_PLAN_TARGET_INVALID','COPILOT_CONDITIONAL_ARM_REQUIRED',
   'COPILOT_PLAN_EXECUTION_DISPOSITION_UNAVAILABLE']);
 type Scope={turnId:string;planId:string;token:string};
-type Authority={status?:unknown;executionDisposition?:unknown;executionMode?:unknown;operationId?:unknown;turnId?:unknown;planId?:unknown};
+type Authority={status?:unknown;executionDisposition?:unknown;executionMode?:unknown;operationId?:unknown;turnId?:unknown;planId?:unknown;order?:{id?:unknown}|null};
 const receiptMatches=(value:Authority|null,turnId:string,planId:string)=>Boolean(value&&settled(value.status)
   &&value.executionMode==='direct'&&value.turnId===turnId&&value.planId===planId
   &&typeof value.operationId==='string'&&/^[a-f0-9]{64}$/.test(value.operationId));
+const observedOrder=(value:Authority|null) => {
+  const orderId=value?.order?.id;
+  return typeof orderId==='number'&&Number.isSafeInteger(orderId)&&orderId>0?orderId:undefined;
+};
 type Draft={entry:string;stop:string;tp1:string;tp2:string;quantity:string;first:string;trail:boolean;split:boolean};
 const planPath=(turnId:string,planId:string)=>'/spec/copilot/plans/'+encodeURIComponent(turnId)+'/'+encodeURIComponent(planId);
 const authHeaders=(token:string)=>({Accept:'application/json',Authorization:'Bearer '+token,'X-ATI-CSRF':'1'});
 
-export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,onExecutionSettled,historyExpanded,readHistory}:{
+export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,onOrderDetails}:{
   plan:ImmediateTradePlan;turnId:string;ownerKey:string;token:string;authorized:boolean;
-  onExecutionSettled:()=>void;historyExpanded:boolean;readHistory:()=>void;
+  onOrderDetails:(orderId:number)=>void;
 }){
   const {t}=useTranslation(),formId=useId();
   const key=JSON.stringify([ownerKey,turnId,plan.id]);
   const [open,setOpen]=useState(false),[reading,setReading]=useState(false),[verified,setVerified]=useState(false);
   const [busy,setBusy]=useState(false),[unknown,setUnknown]=useState(()=>uncertain.get(key)===true);
   const [problem,setProblem]=useState<string>();
+  const [currentReceipt,setCurrentReceipt]=useState<Authority>();
   const [draft,setDraft]=useState<Draft>({entry:plan.entryPrice,stop:plan.stopLossPrice,tp1:plan.takeProfitPrices[0],
     tp2:plan.takeProfitPrices[1]??'',quantity:'1',first:'1',trail:false,split:false});
   const trust=useRef<Scope>(),turn=useRef(0),sending=useRef(false);
@@ -48,7 +53,7 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
     if(!open||!authorized||sending.current||control.current)return;
     const abort=new AbortController(),generation=++turn.current, scoped={turnId,planId:plan.id,token};
     control.current=abort;
-    trust.current=undefined;setVerified(false);setReading(true);setProblem(undefined);
+    trust.current=undefined;setVerified(false);setReading(true);setProblem(undefined);setCurrentReceipt(undefined);
     try{
       const response=await fetch(resolveRequestUrl(planPath(turnId,plan.id)),{method:'GET',credentials:'include',
         cache:'no-store',signal:abort.signal,headers:authHeaders(token)});
@@ -56,7 +61,7 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
       if(abort.signal.aborted||generation!==turn.current||!sameScope(scoped))return;
       if(!response.ok||!value){setProblem('immediateUnavailable');return;}
       if(receiptMatches(value,turnId,plan.id)){
-        uncertain.delete(key);setUnknown(false);setOpen(false);onExecutionSettled();return;
+        uncertain.delete(key);setUnknown(false);setCurrentReceipt(value);return;
       }
       if(value.status==='not_started'&&value.executionDisposition==='immediate'&&(value.executionMode==null||value.executionMode==='direct')){
         if(!uncertain.get(key)){trust.current=scoped;setVerified(true);}
@@ -97,7 +102,7 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
       const noAdmission=Boolean([409,422].includes(response.status)&&rejectedBeforeAdmission.has(value?.detail?.code));
       if(known||noAdmission)uncertain.delete(key);
       if(generation!==turn.current||!sameScope(scoped))return;
-      if(known){setUnknown(false);setOpen(false);onExecutionSettled();}
+      if(known){setUnknown(false);setCurrentReceipt(value);}
       else if(noAdmission){setUnknown(false);setProblem(value.detail.code);}
     }catch{/* A lost admission response must not enable a second order. */}
     finally{
@@ -106,14 +111,12 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
   };
   const close=()=>{if(!sending.current)setOpen(false);};
   const direction=t('copilot.plans.'+(plan.side==='buy'?'long':'short'));
+  const orderId=observedOrder(currentReceipt??null);
   return <>
     <tr>
       <td>
         <button type="button" className={styles.textButton} disabled={!authorized}
-          onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{t('copilot.plans.reviewImmediate',{direction})}</button>
-        <div className={ticket.rowStatus} role="status">{unknown?t('copilot.plans.immediateUnknown'):null}</div>
-        <button type="button" className={styles.textButton} disabled={!authorized} aria-expanded={historyExpanded}
-          onClick={readHistory}>{t('copilot.conditional.history')}</button>
+          onClick={event=>{event.currentTarget.focus();setOpen(true);}}>{direction}</button>
       </td>
       <td>{plan.symbol} · {plan.timeframe}</td>
       <td>{plan.entryPrice}</td><td>{plan.stopLossPrice}</td><td>{plan.takeProfitPrices.join(' / ')}</td>
@@ -122,14 +125,18 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
       dialogClassName={ticket.dialog} onClose={close} footer={<div className={ticket.footerActions}>
         <button type="button" className={buttons.secondaryButton} onClick={close} disabled={busy}>{t('common.cancel')}</button>
         <button type="button" className={buttons.secondaryButton} onClick={()=>void read()} disabled={reading||busy}>{t('copilot.plans.read')}</button>
-        <button type="submit" form={formId} className={buttons.primaryButton} disabled={disabled||!valid}>
+        {orderId&&authorized&&<button type="button" className={buttons.primaryButton} onClick={()=>{close();onOrderDetails(orderId);}}>
+          {t('copilot.plans.details')}
+        </button>}
+        {!currentReceipt&&<button type="submit" form={formId} className={buttons.primaryButton} disabled={disabled||!valid}>
           {t(busy?'copilot.plans.sending':'copilot.plans.start')}
-        </button>
+        </button>}
       </div>}>
       {unknown&&<p role="alert" className={ticket.error}>{t('copilot.plans.immediateUnknown')}</p>}
       {problem&&<p role="alert" className={ticket.error}>{t('copilot.plans.validation.'+problem,{defaultValue:t('copilot.plans.immediateUnavailable')})}</p>}
       {reading&&<p role="status">{t('copilot.plans.immediateChecking')}</p>}
-      <form id={formId} className={ticket.form} onSubmit={event=>{event.preventDefault();void send();}}>
+      {currentReceipt&&<p role="status">{t('copilot.plans.state_'+(currentReceipt.status==='submitted'?'submitted':'rejected'))}</p>}
+      {!currentReceipt&&<form id={formId} className={ticket.form} onSubmit={event=>{event.preventDefault();void send();}}>
         <p className={ticket.hint}>{t('copilot.plans.'+(plan.side==='buy'?'routeLong':'routeShort'))}</p>
         <div className={ticket.grid}>
           <PriceField id={formId+'-entry'} label={t('copilot.plans.entryPrice')} value={draft.entry} disabled={disabled} onChange={v=>update('entry',v)}/>
@@ -160,7 +167,7 @@ export default function ImmediatePlanRow({plan,turnId,ownerKey,token,authorized,
           <label className={ticket.toggle}><input type="checkbox" checked={draft.split} disabled={disabled||(!draft.split&&qty<=1)}
             onChange={event=>update('split',event.target.checked)}/>{t('copilot.plans.split')}</label>
         </div>
-      </form>
+      </form>}
     </Modal>
   </>;
 }

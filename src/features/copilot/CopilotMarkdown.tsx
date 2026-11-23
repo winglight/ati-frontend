@@ -62,8 +62,13 @@ function componentsFor():Components{
 const components=componentsFor();
 // A validated execution table already follows the prose. Remove only its exact
 // Markdown counterpart; unrelated tables and unsupported plans stay readable.
-function remarkPlanTable({plans}:{plans:TradePlan[]}){
+function remarkPlanTable({plans,suppressTables}:{plans:TradePlan[];suppressTables:boolean}){
   return (tree:Root)=>{
+    if(suppressTables){
+      // An authoritative HOLD never presents prose tables as a plan. Preserve the narrative.
+      tree.children=tree.children.filter(node=>node.type!=='table');
+      return;
+    }
     if(!plans.length)return;
     tree.children=tree.children.filter(node=>{
       if(node.type!=='table'||node.children.length!==plans.length+1)return true;
@@ -82,11 +87,11 @@ function remarkPlanTable({plans}:{plans:TradePlan[]}){
 function safeUrl(url:string){
   return /^(?:https?:\/\/|mailto:)/i.test(url)&&![...url].some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127)?url:'';
 }
-export default function CopilotMarkdown({children,protectedValues=[],plans=[]}:{children:string;protectedValues?:readonly string[];plans?:TradePlan[]}){
+export default function CopilotMarkdown({children,protectedValues=[],plans=[],suppressTables=false}:{children:string;protectedValues?:readonly string[];plans?:TradePlan[];suppressTables?:boolean}){
   // Callers rebuild fact arrays while composing or receiving stream events.
   // Equal contents must keep component types (and table scroll DOM) stable.
   const protectedKey=JSON.stringify(protectedValues);
   const plansKey=JSON.stringify(plans);
-  const plugins=useMemo<PluggableList>(()=>[remarkGfm,[remarkPlanTable,{plans:JSON.parse(plansKey) as TradePlan[]}],[remarkCopilotNumbers,{protectedValues:JSON.parse(protectedKey) as string[]}]], [protectedKey,plansKey]);
+  const plugins=useMemo<PluggableList>(()=>[remarkGfm,[remarkPlanTable,{plans:JSON.parse(plansKey) as TradePlan[],suppressTables}],[remarkCopilotNumbers,{protectedValues:JSON.parse(protectedKey) as string[]}]], [protectedKey,plansKey,suppressTables]);
   return <div className={styles.markdown}><ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml>{children}</ReactMarkdown></div>;
 }

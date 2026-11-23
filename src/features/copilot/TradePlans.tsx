@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from '@i18n';
+import Modal from '@components/modals/Modal';
 import {resolveRequestUrl} from '@services/config';
 import {CopilotApiError} from './api';
 import {subscribeWebSocket} from '@services/websocketHub';
@@ -51,6 +52,18 @@ export function renderedTradePlans(raw: unknown, allowImmediate = false): TradeP
   });
 }
 
+export function tradePlanPresentation(feature:string,result?:{recommendation?:unknown;tradePlans?:unknown}|null){
+  const candidate=result?.recommendation;
+  const recommendation=feature==='chat'||feature==='plan.prepare'
+    ? candidate==='HOLD'||candidate==='CONDITIONAL'||candidate==='IMMEDIATE'?candidate:undefined
+    : undefined;
+  const allowImmediate=feature==='chat'&&recommendation==='IMMEDIATE';
+  const plans=allowImmediate
+    ?renderedTradePlans(result?.tradePlans,true).filter(plan=>plan.trigger==='immediate')
+    :recommendation==='CONDITIONAL'?renderedTradePlans(result?.tradePlans):[];
+  return {recommendation,plans,allowImmediate};
+}
+
 export default function TradePlans({plans,pendingConfirmation=false,allowImmediate=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean;allowImmediate?:boolean}){
   const {t}=useTranslation();
   const rows=renderedTradePlans(plans,allowImmediate&&!pendingConfirmation);
@@ -65,12 +78,15 @@ export default function TradePlans({plans,pendingConfirmation=false,allowImmedia
 function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:PlanAccess&{plan:TradePlan}){
   const {t}=useTranslation(),id=useId(),key=ownerKey+':'+turnId+':'+plan.id;
   const [reading,setReading]=useState(false),[error,setError]=useState<string|null>(null),[stored,setReceipt]=useState<Receipt|null>(null);
-  const [expanded,setExpanded]=useState(false);
+  const [selectedOrderId,setSelectedOrderId]=useState<number>();
   const [manageError,setManageError]=useState<string|null>(null);
   const [newLimit,setNewLimit]=useState<string|null>(null);
   const [management,setManagement]=useState<'amend'|'cancel'|null>(null);
   const managing=useRef(false);
   const path=encodeURIComponent(turnId)+'/'+encodeURIComponent(plan.id);
+  const openOrderDetails=(orderId:number)=>{
+    setReceipt(null);setNewLimit(null);setManageError(null);setError(null);setSelectedOrderId(orderId);
+  };
   const readBusy=useRef(false),readAgain=useRef(false),visible=useRef(false),readGeneration=useRef(0);
   const storedRef=useRef(stored);storedRef.current=stored;
   const read=async()=>{
@@ -81,12 +97,13 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
     setReading(true);setError(null);
     try{const value=await planRequest<Receipt>(path,token);
       if(!visible.current||generation!==readGeneration.current)return;
+      if(value.order?.id!==selectedOrderId){setReceipt(null);setError('COPILOT_PLAN_OUTCOME_UNKNOWN');return;}
       setReceipt(value);
     }catch(failure){if(visible.current&&generation===readGeneration.current)setError(failure instanceof CopilotApiError?failure.code:'COPILOT_PLAN_OUTCOME_UNKNOWN');}
     finally{readBusy.current=false;if(visible.current)setReading(false);if(readAgain.current&&visible.current){readAgain.current=false;void readRef.current();}}
   };
   const readRef=useRef(read);readRef.current=read;
-  const observing=expanded&&authorized;
+  const observing=selectedOrderId!==undefined&&authorized;
   useEffect(()=>{
     if(!observing)return;
     const generation=readGeneration.current;
@@ -110,7 +127,7 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
         void readRef.current();
       }catch{/* Protocol noise. */}}});
     return()=>{active=false;visible.current=false;readGeneration.current=generation+1;readAgain.current=false;socket.dispose();};
-  },[observing,key,token]);
+  },[observing,key,token,selectedOrderId]);
   const orders = stored?.orders?.length ? stored.orders : stored?.order ? [stored.order] : [];
   const entryOrder = orders.find(order => order.id && order.id === stored?.order?.id);
   const orderType = entryOrder?.order_type || (stored?.orderType === 'limit' ? 'LMT' : 'MKT');
@@ -121,7 +138,7 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
   const limitPrice = entryOrder?.limit_price ?? (isLimit ? stored?.entryPrice : undefined);
   const limitDraft = newLimit ?? String(limitPrice ?? '');
   const onManage = async (action: 'amend' | 'cancel') => {
-    if (!authorized || !working || !brokerAccountId || managing.current) return;
+    if (!authorized || !working || entryOrder.id!==selectedOrderId || !brokerAccountId || managing.current) return;
     managing.current = true;
     setManagement(action);
     setManageError(null);
@@ -129,8 +146,8 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
       const value = action === 'amend'
         ? await planRequest<Receipt>(path+'/order', token, {limitPrice: Number(limitDraft)}, 'PATCH')
         : await planRequest<Receipt>(path+'/order', token, undefined, 'DELETE');
-      setReceipt(value);
-      setNewLimit(null);
+      if(value.order?.id===selectedOrderId){setReceipt(value);setNewLimit(null);}
+      else setManageError('COPILOT_PLAN_OUTCOME_UNKNOWN');
     } catch (failure) {
       setManageError(failure instanceof CopilotApiError ? failure.code : 'COPILOT_PLAN_OUTCOME_UNKNOWN');
     } finally {
@@ -148,18 +165,15 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
   });
   return <>
     {plan.trigger==='immediate'
-      ?<ImmediatePlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}
-        historyExpanded={expanded} onExecutionSettled={()=>{setExpanded(true);if(visible.current)void readRef.current();}}
-        readHistory={()=>{setExpanded(!expanded);setNewLimit(null);setManageError(null);}}/>
-      :<ConditionalPlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized}
-        historyExpanded={expanded} readHistory={()=>{setExpanded(!expanded);setNewLimit(null);setManageError(null);}}/>}
-    {expanded && <tr>
-      <td colSpan={5}>
+      ?<ImmediatePlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized} onOrderDetails={openOrderDetails}/>
+      :<ConditionalPlanRow plan={plan} turnId={turnId} ownerKey={ownerKey} token={token} authorized={authorized} onOrderDetails={openOrderDetails}/>}
+    <Modal open={observing} title={t('copilot.plans.details')} subtitle={plan.symbol+' · '+plan.timeframe}
+      dialogClassName={ticket.dialog} onClose={()=>{if(!managing.current)setSelectedOrderId(undefined);}}>
         <section className={ticket.receipt} aria-label={t('copilot.plans.details')} aria-busy={reading}>
           <div className={ticket.receiptHeader}>
             <strong>{entryOrder ? t('copilot.plans.'+(isLimit?'limitOrder':'marketOrder'))
               : stored && ['submitted','armed','rejected'].includes(stored.status) ? t('copilot.plans.state_'+stored.status)
-              : t('copilot.conditional.historyEmpty')}</strong>
+              : reading ? t('common.loading') : ''}</strong>
             {limitPrice != null && <span>{t('copilot.plans.currentLimit', {price: limitPrice})}</span>}
             <button type="button" className={styles.textButton} disabled={reading} onClick={()=>void read()}>{t('copilot.plans.read')}</button>
           </div>
@@ -203,7 +217,6 @@ function HistoricalPlan({plan,turnId,ownerKey,token,authorized,brokerAccountId}:
           </form>}
           {(manageError || error) && <p className={ticket.error} role="alert">{alertText((manageError || error)!)}</p>}
         </section>
-      </td>
-    </tr>}
+    </Modal>
   </>;
 }

@@ -43,6 +43,7 @@ export interface ConditionalReceipt {
   dispatchMode: ConditionalDispatchMode;
   status: ConditionalStatus;
   brokerSubmitted: boolean;
+  observedOrderId?: number;
   operationId?: string;
   conditionalPlan?: ConditionalPlan;
   barsWaited?: number;
@@ -155,10 +156,11 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
   const orderState=raw.status==='submitted'||raw.status==='rejected';
   const dispatchState=orderState||raw.status==='outcome_unknown';
   const hasBrokerAcknowledgement=raw.brokerSubmitted===true;
+  const observedOrderId=orderState&&record(raw.order)&&integer(raw.order.id)&&raw.order.id>0?raw.order.id:undefined;
   if ((raw.dispatchMode==='shadow'&&(dispatchState||hasBrokerAcknowledgement)) ||
       (raw.status==='qualified_shadow'&&raw.dispatchMode!=='shadow') ||
       ((raw.order!=null||raw.orders!=null||raw.orderOutcome!=null)&&!orderState) ||
-      (hasBrokerAcknowledgement&&(raw.status!=='submitted'||!record(raw.order)||!integer(raw.order.id)||raw.order.id<=0))) {
+      (hasBrokerAcknowledgement&&(raw.status!=='submitted'||!observedOrderId))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
   const observed=raw.observedClosePrice!==undefined||raw.releasePriceSource!==undefined;
@@ -175,7 +177,7 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
   return {
-    executionMode: 'conditional', dispatchMode: raw.dispatchMode, brokerSubmitted: raw.brokerSubmitted,
+    executionMode: 'conditional', dispatchMode: raw.dispatchMode, brokerSubmitted: raw.brokerSubmitted, observedOrderId,
     status: raw.status as ConditionalStatus, operationId: label(raw.operationId) ? raw.operationId : undefined,
     conditionalPlan: plan, barsWaited: integer(raw.barsWaited) ? raw.barsWaited : undefined,
     revision: raw.revision,

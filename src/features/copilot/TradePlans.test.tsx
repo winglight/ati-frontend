@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import {act,cleanup,fireEvent,render,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,waitFor,within} from '@testing-library/react';
 import {setLanguage} from '@i18n';
 import {clearSessionCaches} from '@services/sessionCache';
-import TradePlans,{planRequest,planTransport,type TradePlan} from './TradePlans';
+import TradePlans,{planRequest,planTransport,tradePlanPresentation,type TradePlan} from './TradePlans';
 import {decodeConditionalReceipt, type ConditionalPlan} from './conditionalPlanApi';
 import {conditionalTransport} from './ConditionalPlanRow';
+import CopilotMarkdown from './CopilotMarkdown';
 
 const originalFetch=globalThis.fetch;
 const originalHistorySocket=planTransport.subscribe,originalConditionalSocket=conditionalTransport.subscribe;
@@ -27,10 +28,28 @@ const fixture=(pendingConfirmation=false, list=[plan])=>
 const send=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
 const disabled=(node:HTMLElement)=>Boolean((node as HTMLButtonElement).disabled);
 let previewPost:(body:Record<string,unknown>)=>Response;
+let history=()=>send({status:'not_started'});
 let get:(query:string)=>Response, post:()=>Response|Promise<Response>, remove:()=>Response;
+
+const immediate={...plan,trigger:'immediate',id:'immediate'} as const;
+const oldBoth={tradePlans:[plan,immediate],contingencyPlans:[plan]};
+assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,recommendation:'HOLD'}).plans,[]);
+assert.deepEqual(tradePlanPresentation('chat',oldBoth).plans,[]);
+assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,tradePlans:[],recommendation:'CONDITIONAL'}).plans,[]);
+assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,recommendation:'CONDITIONAL'}).plans,[plan]);
+assert.deepEqual(tradePlanPresentation('chat',{...oldBoth,recommendation:'IMMEDIATE'}).plans,[immediate]);
+assert.deepEqual(tradePlanPresentation('plan.prepare',{...oldBoth,recommendation:'IMMEDIATE'}).plans,[]);
+assert.equal(tradePlanPresentation('chat',{...oldBoth,recommendation:'HOLD'}).allowImmediate,false);
 
 try{
   setLanguage('en');
+  const commentary='Hold this session.\n\n| Side | Price |\n|---|---|\n| Short | 25805.5 |';
+  const prose=render(<CopilotMarkdown suppressTables>{commentary}</CopilotMarkdown>);
+  assert(prose.getByText('Hold this session.'));
+  assert.equal(prose.queryByRole('table'),null);
+  prose.rerender(<CopilotMarkdown>{commentary}</CopilotMarkdown>);
+  assert(prose.getByRole('table'),'Unrelated active/non-HOLD prose tables retain their ordinary presentation');
+  cleanup();
   const socket={send:()=>true,dispose:()=>{},isOpen:()=>true};
   planTransport.subscribe=()=>socket as ReturnType<typeof planTransport.subscribe>;
   conditionalTransport.subscribe=()=>socket as ReturnType<typeof conditionalTransport.subscribe>;
@@ -43,14 +62,18 @@ try{
       return previewPost(JSON.parse(String(init?.body)));
     }
     if(path.endsWith('/conditional'))return method==='POST'?post():method==='DELETE'?remove():get(url.search);
-    return send({status:'not_started'});
+    return history();
   };
 
   get=()=>send(base);post=()=>send(armed);remove=()=>send({...armed,status:'cancelled',revision:3});
   const view=fixture(true);
-  assert(view.getByRole('table',{name:'Trading plans awaiting confirmation'}));
+  const table=view.getByRole('table',{name:'Trading plans awaiting confirmation'});
+  assert.deepEqual(within(table).getAllByRole('button').map(b=>b.textContent),['Long']);
+  assert.equal(within(table).queryByText('Previous broker execution'),null);
+  assert.equal(within(table).queryByText('Not enabled'),null);
+  assert.equal(view.queryByRole('button',{name:'Execution details'}),null);
   assert(view.getByRole('cell',{name:'25859.75'}));
-  const trigger=view.getByRole('button',{name:'Enable long conditional order'});
+  const trigger=view.getByRole('button',{name:'Long'});
   assert.equal(calls.length,0);
   trigger.focus();fireEvent.click(trigger);
   await waitFor(()=>assert(view.getByText(/A completed 5-minute candle must close above/)));
@@ -93,10 +116,11 @@ try{
   let observed={...armed, revision:2, status:'outcome_unknown'};
   get=()=>send(observed);
   const actual=fixture();
-  fireEvent.click(actual.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(actual.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(actual.getByRole('alert').textContent?.includes('do not submit another entry')));
   assert.equal(actual.queryByRole('button',{name:'Confirm conditional entry'}),null);
   assert.equal(actual.queryByRole('button',{name:'Cancel conditional plan'}),null,'Unknown release must not cancel a possible order');
+  assert.equal(actual.queryByRole('button',{name:'Execution details'}),null,'Unknown release has no verified current order');
   observed={...armed,revision:3,status:'submitted',order:{id:321,status:'Submitted'},observedClosePrice:'25889.75',releasePriceSource:'finalized_trade_bar_close'} as typeof observed;
   fireEvent.click(actual.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(actual.getByText(/order service accepted the request/)));
@@ -105,14 +129,24 @@ try{
   observed={...armed,revision:4,status:'submitted',brokerSubmitted:true,order:{id:321,status:'Submitted'}} as typeof observed;
   fireEvent.click(actual.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(actual.getByText(/order acknowledgement was received/)));
+  assert.equal(within(actual.getByRole('table')).queryByText('Previous broker execution'),null);
+  history=()=>send({status:'submitted',order:{id:999,status:'Submitted'}});
+  fireEvent.click(actual.getByRole('button',{name:'Execution details'}));
+  const detail=await actual.findByRole('dialog',{name:'Execution details'});
+  await waitFor(()=>assert(within(detail).getByRole('alert')));
+  assert.equal(within(detail).queryByText(/Order #999/),null,'A different order must not appear in the current-plan details');
+  history=()=>send({status:'submitted',order:{id:321,status:'Submitted',order_type:'LMT'}});
+  fireEvent.click(within(detail).getByRole('button',{name:'Refresh status'}));
+  await waitFor(()=>assert(within(detail).getByText(/Order #321/)));
   assert(calls.every(c=>c.method==='GET'));
+  history=()=>send({status:'not_started'});
   assert.throws(()=>decodeConditionalReceipt({...armed,status:'submitted',brokerSubmitted:true},plan),/COPILOT_CONDITIONAL/);
   assert.throws(()=>decodeConditionalReceipt({...armed,status:'rejected',brokerSubmitted:true,order:{id:321}},plan),/COPILOT_CONDITIONAL/);
 
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send({...base,dispatchMode:'shadow',conditionalPlan:{...planContract,priceEvidence:'unavailable',entryPriceBoundary:null}});
   const oldShadow=fixture();
-  fireEvent.click(oldShadow.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(oldShadow.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(oldShadow.getByText(/earlier plan only monitors/)));
   assert.equal(oldShadow.queryByRole('button',{name:'Confirm conditional entry'}),null,'Historical shadow never activates a new watcher');
   assert(calls.every(c=>c.method==='GET'));
@@ -120,8 +154,8 @@ try{
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send({detail:{code:'COPILOT_CONDITIONAL_UNAVAILABLE'}},404);
   const unavailable=fixture(true,[plan,{...plan,id:'wrong-timeframe',trigger:'close_break',timeframe:'1m'}]);
-  assert(disabled(unavailable.getAllByRole('button',{name:'Enable long conditional order'})[1]!));
-  fireEvent.click(unavailable.getAllByRole('button',{name:'Enable long conditional order'})[0]!);
+  assert(disabled(unavailable.getAllByRole('button',{name:'Long'})[1]!));
+  fireEvent.click(unavailable.getAllByRole('button',{name:'Long'})[0]!);
   await waitFor(()=>assert(unavailable.getByRole('alert').textContent?.includes('COPILOT_CONDITIONAL_UNAVAILABLE')));
   assert(unavailable.getByText(/Verified preview is unavailable/));
   assert.equal(unavailable.queryByRole('button',{name:'Confirm conditional entry'}),null);
@@ -136,7 +170,7 @@ try{
     previewBinding:query==='?targetIndex=1'&&!refreshWrongTarget?secondBinding:firstBinding});
   post=()=>send({...armed,conditionalPlan:secondChoice,previewBinding:secondBinding});
   const multi=fixture(false,[{...plan,takeProfitPrices:choices}]);
-  fireEvent.click(multi.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(multi.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(multi.getByRole('combobox',{name:'Take-profit target'})));
   const multiConfirm=()=>multi.getByRole('button',{name:'Confirm conditional entry'});
   const multiCheck=()=>multi.getByRole('checkbox',{name:/I confirm this entry may be submitted/});
@@ -175,7 +209,7 @@ try{
   };
   post=()=>send({...armed,conditionalPlan:protectedPlan,previewBinding:protectedBinding});
   const custom=fixture(false,[{...plan,takeProfitPrices:choices}]);
-  fireEvent.click(custom.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(custom.getByRole('button',{name:'Long'}));
   const customSubmit=()=>custom.getByRole('button',{name:'Confirm conditional entry'});
   const customReview=()=>custom.getByRole('button',{name:'Review protection settings'});
   await waitFor(()=>assert(custom.getByRole('checkbox',{name:/Customize SL\/TP/})));
@@ -220,7 +254,7 @@ try{
   previewPost=body=>{assert.deepEqual(body,trailDraft);return send({...base,conditionalPlan:trailPlan,previewBinding:protectedBinding});};
   post=()=>send({...armed,conditionalPlan:trailPlan,previewBinding:protectedBinding});
   const trailer=fixture();
-  fireEvent.click(trailer.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(trailer.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(trailer.getByRole('checkbox',{name:/Customize SL\/TP/})));
   fireEvent.click(trailer.getByRole('checkbox',{name:/Customize SL\/TP/}));
   assert(disabled(trailer.getByRole('checkbox',{name:'Split take profit'})));
@@ -236,38 +270,92 @@ try{
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send({...base,canArm:false,conditionalPlan:{...planContract,entryPriceBoundary:planContract.breakoutPrice},
     reason:'COPILOT_CONDITIONAL_ENTRY_CAP_REQUIRES_REVIEW'});
-  const capOwnerDraft={quantity:1,targetIndex:0,entryPrice:25890,stopLossPrice:25859.75,takeProfitPrices:[25953.25]};
+  const capOwnerDraft={quantity:1,targetIndex:0,entryPrice:25890};
   const capPlan={...trailPlan,protection:{...trailPlan.protection,eeMode:'fixed'}};
   previewPost=body=>{assert.deepEqual(body,capOwnerDraft);return send({...base,conditionalPlan:capPlan,previewBinding:protectedBinding});};
   post=()=>send({...armed,conditionalPlan:capPlan,previewBinding:protectedBinding});
   const cap=fixture();
-  fireEvent.click(cap.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(cap.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(cap.getByText(/maximum buy price above the breakout threshold/)));
-  assert(disabled(cap.getByRole('button',{name:'Confirm conditional entry'})));
+  const capButton=()=>cap.getByRole('button',{name:'Confirm conditional entry'});
+  const capConsent=()=>cap.getByRole('checkbox',{name:/I confirm this entry may be submitted/});
+  const capField=cap.getByRole('textbox',{name:'Maximum buy price'}) as HTMLInputElement;
+  assert.equal(capField.value,'25886.75','Never invent a cap');
+  assert(disabled(capButton()));
+  assert(disabled(capConsent()));
   assert.equal(cap.queryByText(/monitoring service is not ready/),null,'A reviewable cap is not a service failure');
-  fireEvent.click(cap.getByRole('checkbox',{name:/Customize SL\/TP/}));
-  fireEvent.change(cap.getByLabelText('Entry price limit'),{target:{value:'25890'}});
-  fireEvent.click(cap.getByRole('button',{name:'Review protection settings'}));
+  assert.equal((cap.getByRole('checkbox',{name:/Customize SL/}) as HTMLInputElement).checked,false);
+  assert.equal(cap.queryByLabelText('Stop-loss price (SL)'),null);
+  fireEvent.change(capField,{target:{value:'25890'}});
+  assert.equal(calls.filter(c=>c.method==='POST').length,0);
+  fireEvent.click(cap.getByRole('button',{name:'Review entry limit'}));
   await waitFor(()=>assert(cap.getByText('25890.0')));
   assert(cap.getByText(/^A completed 5-minute candle must close above 25886.75/));
-  assert(disabled(cap.getByRole('button',{name:'Confirm conditional entry'})));
-  fireEvent.click(cap.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
-  fireEvent.click(cap.getByRole('button',{name:'Confirm conditional entry'}));
+  assert(!disabled(capConsent()));
+  assert(disabled(capButton()),'Reviewed entry never auto-arms');
+  fireEvent.click(capConsent());
+  fireEvent.click(capButton());
   await waitFor(()=>assert(cap.getAllByText(/Waiting for a breakout close/).length));
   assert.deepEqual(calls.filter(c=>c.path===path&&c.method==='POST').map(c=>c.body?.entryPrice),[25890]);
-  assert(!calls.some(c=>c.body&&'dispatchMode' in c.body),'Watcher request never sends an account lane/mode');
+  assert(!calls.some(c=>c.body&&('dispatchMode' in c.body||'account' in c.body||'stopLossPrice' in c.body||
+    'takeProfitPrices' in c.body||'eeMode' in c.body)),'Cap-only review does not change protection or account scope');
 
   cleanup();clearSessionCaches();calls.length=0;
-  const short:TradePlan={...plan,id:'short',side:'sell',entryPrice:'25886.75',stopLossPrice:'25906.75',takeProfitPrices:['25844.75']};
-  const shortContract={...planContract,side:'sell',stopLossPrice:short.stopLossPrice,
-    takeProfitPrice:short.takeProfitPrices[0],takeProfitChoices:short.takeProfitPrices,entryPriceBoundary:short.entryPrice};
-  get=()=>send({...base,canArm:false,conditionalPlan:shortContract,reason:'COPILOT_CONDITIONAL_ENTRY_CAP_REQUIRES_REVIEW'});
+  // User screenshot: MNQZ6, both breakout and minimum sell price 25805.5.
+  const short:TradePlan={...plan,id:'short',side:'sell',entryPrice:'25805.5',stopLossPrice:'25818.75',takeProfitPrices:['25778.5']};
+  const shortPath=path.replace('/long/','/short/');
+  const shortContract={...planContract,side:'sell',breakoutPrice:short.entryPrice,stopLossPrice:short.stopLossPrice,
+    takeProfitPrice:short.takeProfitPrices[0],takeProfitChoices:short.takeProfitPrices,entryPriceBoundary:short.entryPrice,
+    contract:{id:815824267,localSymbol:'MNQZ6'}};
+  const floorProtected={...shortContract,entryPriceBoundary:'25805.25',
+    protection:{entryPrice:'25805.25',stopLossPrice:'25818.75',takeProfitPrices:['25778.5'],firstTakeProfitQuantity:null,
+      quantity:1,eeMode:'fixed',entryLimitEdited:true}};
+  const floorDraft={quantity:1,targetIndex:0,entryPrice:25805.25};
+  const floorFixture={...base,canArm:false,conditionalPlan:shortContract,reason:'COPILOT_CONDITIONAL_ENTRY_CAP_REQUIRES_REVIEW'};
+  get=()=>send(floorFixture);
+  previewPost=body=>{assert.deepEqual(body,floorDraft);return send({...base,conditionalPlan:floorProtected,previewBinding:protectedBinding});};
+  post=()=>send({...armed,conditionalPlan:floorProtected,previewBinding:protectedBinding});
   const floor=fixture(false,[short]);
-  fireEvent.click(floor.getByRole('button',{name:'Enable short conditional order'}));
+  fireEvent.click(floor.getByRole('button',{name:'Short'}));
   await waitFor(()=>assert(floor.getByText(/minimum sell price below the breakout threshold/)));
+  const directionTable=floor.getByRole('table');
+  assert.deepEqual(within(directionTable).getAllByRole('button').map(b=>b.textContent),['Short']);
+  assert.equal(within(directionTable).queryByText('Previous broker execution'),null);
+  assert.equal(within(directionTable).queryByText('Not enabled'),null);
+  const floorInput=floor.getByRole('textbox',{name:'Minimum sell price'}) as HTMLInputElement;
+  const floorConsent=()=>floor.getByRole('checkbox',{name:/I confirm this entry may be submitted/});
+  const floorConfirm=()=>floor.getByRole('button',{name:'Confirm conditional entry'});
+  const floorReview=()=>floor.getByRole('button',{name:'Review entry limit'});
+  assert.equal(floorInput.value,'25805.5');
   assert(floor.getByText('Reviewed minimum sell price'));
-  assert(disabled(floor.getByRole('button',{name:'Confirm conditional entry'})));
+  assert(disabled(floorConfirm()));assert(disabled(floorConsent()));
+  assert.equal((floor.getByRole('checkbox',{name:/Customize SL/}) as HTMLInputElement).checked,false);
   assert.deepEqual(calls.map(c=>c.method),['GET']);
+  fireEvent.change(floorInput,{target:{value:'25805.25'}});
+  fireEvent.click(floor.getByRole('button',{name:'Refresh verified status'}));
+  await waitFor(()=>assert(!disabled(floorReview())));
+  assert.deepEqual(calls.map(c=>c.method),['GET','GET'],'Refresh never substitutes for the explicit price review');
+  assert(disabled(floorConsent()));
+  fireEvent.click(floorReview());
+  await waitFor(()=>assert(!disabled(floorConsent())));
+  assert(floor.getByText(/^A completed 5-minute candle must close below 25805.5/));
+  assert(floor.getByText('SL 25818.75 · TP 25778.5'));
+  assert(disabled(floorConfirm()));
+  fireEvent.click(floorConsent());
+  assert(!disabled(floorConfirm()));
+  fireEvent.change(floorInput,{target:{value:'25805.00'}});
+  assert(disabled(floorConsent()));assert(disabled(floorConfirm()),'An edited limit invalidates confirmation');
+  fireEvent.change(floorInput,{target:{value:'25805.25'}});
+  assert(disabled(floorConsent()),'Returning to the previous value still requires fresh review');
+  fireEvent.click(floorReview());
+  await waitFor(()=>assert(!disabled(floorConsent())));
+  fireEvent.click(floorConsent());fireEvent.click(floorConfirm());
+  await waitFor(()=>assert(floor.getAllByText(/Waiting for a breakout close/).length));
+  const floorArms=calls.filter(c=>c.path===shortPath&&c.method==='POST');
+  assert.equal(floorArms.length,1);
+  const {expiresAt:floorExpiry,previewBinding:floorBinding,...exactFloor}=floorArms[0]?.body??{};
+  assert.equal(typeof floorExpiry,'number');assert.equal(floorBinding,protectedBinding);
+  assert.deepEqual(exactFloor,floorDraft);
 
   cleanup();clearSessionCaches();calls.length=0;
   const closeOnly={...plan,id:'close-only',trigger:'close_break' as const};
@@ -275,7 +363,7 @@ try{
   get=()=>send({...base,conditionalPlan:closeContract});
   post=()=>send({...armed,conditionalPlan:closeContract});
   const single=fixture(false,[closeOnly]);
-  fireEvent.click(single.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(single.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(single.getByText(/A completed 5-minute candle must close above/)));
   assert(single.getByText(/requires time for one completed candle/));
   assert.equal(single.queryByText(/a different candle/),null);
@@ -289,7 +377,7 @@ try{
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send({...base,canArm:false,reason:'COPILOT_CONDITIONAL_FINAL_BAR_SOURCE_UNAVAILABLE'});
   const notReady=fixture();
-  fireEvent.click(notReady.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(notReady.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(notReady.getByText(/final-candle feed is unavailable/)));
   assert(disabled(notReady.getByRole('checkbox',{name:/I confirm this entry may be submitted/})));
   assert(disabled(notReady.getByRole('button',{name:'Confirm conditional entry'})));
@@ -299,7 +387,7 @@ try{
   get=()=>send({...base,canArm:false,conditionalRolloutEnabled:false,paperAvailable:false,
     reason:'COPILOT_CONDITIONAL_ROLLOUT_DISABLED',conditionalPlan:undefined,previewBinding:undefined});
   const rollout=fixture();
-  fireEvent.click(rollout.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(rollout.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(rollout.getByText(/Conditional monitoring is disabled on this deployment/)));
   assert(disabled(rollout.getByRole('button',{name:'Confirm conditional entry'})));
   assert.deepEqual(calls.map(c=>c.method),['GET'],'Disabled rollout never falls back to immediate order');
@@ -308,7 +396,7 @@ try{
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send(base);post=()=>send({detail:{code:'COPILOT_CONDITIONAL_OUTCOME_UNKNOWN'}},503);
   const uncertain=fixture();
-  fireEvent.click(uncertain.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(uncertain.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(uncertain.getByRole('checkbox',{name:/I confirm this entry may be submitted/})));
   fireEvent.click(uncertain.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
   await act(async()=>{fireEvent.click(uncertain.getByRole('button',{name:'Confirm conditional entry'}));});
@@ -319,7 +407,7 @@ try{
   assert.equal(calls.filter(c=>c.method==='POST').length,1,'Unknown outcome cannot cause resend');
   cleanup();
   const reconnect=fixture();
-  fireEvent.click(reconnect.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(reconnect.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(reconnect.getByRole('dialog').textContent?.includes('outcome is unknown')));
   assert(disabled(reconnect.getByRole('button',{name:'Confirm conditional entry'})));
   assert.equal(calls.filter(c=>c.method==='POST').length,1,'Remount preserves uncertainty');
@@ -327,7 +415,7 @@ try{
   cleanup();clearSessionCaches();calls.length=0;
   get=()=>send(base);post=()=>send({detail:{code:'COPILOT_CONDITIONAL_EXPIRY_TOO_SOON'}},409);
   const rejected=fixture();
-  fireEvent.click(rejected.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(rejected.getByRole('button',{name:'Long'}));
   await waitFor(()=>assert(rejected.getByRole('checkbox',{name:/I confirm this entry may be submitted/})));
   fireEvent.click(rejected.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
   fireEvent.click(rejected.getByRole('button',{name:'Confirm conditional entry'}));
@@ -346,7 +434,7 @@ try{
     return send({detail:{code:'COPILOT_CONDITIONAL_PREVIEW_CHANGED'}},409);
   };
   const rolled=fixture();
-  fireEvent.click(rolled.getByRole('button',{name:'Enable long conditional order'}));
+  fireEvent.click(rolled.getByRole('button',{name:'Long'}));
   const armButton=()=>rolled.getByRole('button',{name:'Confirm conditional entry'});
   const confirmationBox=()=>rolled.getByRole('checkbox',{name:/I confirm this entry may be submitted/});
   await waitFor(()=>assert(!disabled(confirmationBox())));
