@@ -5,7 +5,9 @@ import styles from './PositionDetailModal.module.css';
 
 export type SavePositionProtection = (row:StrategyPositionExitSummary,field:PositionExitField,price:number)=>Promise<void>;
 
-export default function PositionProtectionEditor({row,onSave}:{row:StrategyPositionExitSummary;onSave:SavePositionProtection}) {
+export type SaveManualNetProtection = (field:PositionExitField,price:number)=>Promise<void>;
+
+export default function PositionProtectionEditor({row,onSave}:{row?:StrategyPositionExitSummary;onSave:SaveManualNetProtection}) {
   const {t}=useTranslation();
   const id=useId();
   const [editing,setEditing]=useState<PositionExitField|null>(null);
@@ -19,7 +21,7 @@ export default function PositionProtectionEditor({row,onSave}:{row:StrategyPosit
 
   function begin(field:PositionExitField) {
     if(saving.current)return;
-    const value=field==='sl' ? row.confirmed_protection?.saved_unconfirmed_stop_loss_price??row.stop_loss_price : row.take_profit_price;
+    const value=field==='sl' ? row?.confirmed_protection?.saved_unconfirmed_stop_loss_price??row?.stop_loss_price : row?.take_profit_price;
     setEditing(field);setDraft(value==null?'':String(value));setError(null);setResult(false);
   }
 
@@ -32,7 +34,7 @@ export default function PositionProtectionEditor({row,onSave}:{row:StrategyPosit
     }
     saving.current=true;setBusy(true);setError(null);setResult(false);
     try {
-      await onSave(row,editing,price);
+      await onSave(editing,price);
       setEditing(null);setResult(true);
     }catch(failure){
       setError(failure instanceof Error&&failure.message ? failure.message : tr('protection_edit_failed'));

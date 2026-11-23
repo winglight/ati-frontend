@@ -776,10 +776,15 @@ export interface GlobalRiskSettingsResponse {
 
 export type PositionExitField = 'sl' | 'tp';
 
+export type PositionExitLevelInput = { symbol: string; contract_id: number; field: PositionExitField; price: number } & (
+  { position_id: string; position_scope?: never; expected_position_quantity?: never } |
+  { position_id?: never; position_scope: 'manual_net'; expected_position_quantity: number }
+);
+
 export const updatePositionExitLevel = (
   token: string, brokerAccountId: string,
-  input: { symbol: string; contract_id: number; position_id: string; field: PositionExitField; price: number }
-) => fetchJson<{ position_id: string; field: PositionExitField; desired_price: number; confirmed_stop_price: number | null }>(
+  input: PositionExitLevelInput
+) => fetchJson<{ position_id: string; position_scope?: 'manual_net'; field: PositionExitField; desired_price: number; confirmed_stop_price: number | null }>(
   `/risk/exit/position-level?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
   token, { method: 'PUT', body: JSON.stringify(input) }
 );

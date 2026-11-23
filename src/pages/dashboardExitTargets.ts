@@ -75,6 +75,28 @@ const timestamp = (value: string | null | undefined) => Date.parse(normalizeServ
 const amount = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
+// A broker account position is a selector for Risk to validate, not an Orders lot.
+export function selectManualNetProtection(
+  position: PositionItem,
+  positions: readonly PositionItem[],
+  scope: PositionExitScope | null,
+  target: ExitOverlayTarget | null | undefined,
+): { position_scope: 'manual_net'; expected_position_quantity: number; contract_id: number } | null {
+  const { accountId, contractId, quantity, secType } = position;
+  if (!scope?.brokerAccountId || !scope.brokerProfileId || !scope.nativeAccountId ||
+      !['LIVE', 'PAPER'].includes(scope.environment) || accountId !== scope.nativeAccountId ||
+      !(secType === 'FUT' || secType === 'STK') || !position.symbol.trim() ||
+      typeof contractId !== 'number' || !Number.isSafeInteger(contractId) || contractId <= 0 ||
+      !Number.isFinite(quantity) || quantity === 0 || position.direction !== (quantity < 0 ? 'short' : 'long') ||
+      target?.strategyPositions?.length) return null;
+  const candidates = positions.filter(row=>row.accountId===accountId && row.contractId===contractId && row.quantity!==0);
+  if (candidates.length!==1) return null;
+  const [current] = candidates;
+  if (current.id!==position.id || current.quantity!==quantity || current.direction!==position.direction ||
+      current.symbol!==position.symbol || current.localSymbol!==position.localSymbol || current.secType!==secType) return null;
+  return {position_scope:'manual_net',expected_position_quantity:quantity,contract_id:contractId};
+}
+
 export function resolveVerifiedPositionExitTarget(
   position: PositionItem,
   targets: Record<string, ExitOverlayTarget>,

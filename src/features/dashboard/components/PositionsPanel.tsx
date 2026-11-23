@@ -2,7 +2,7 @@ import { positionPriceStyle } from '@utils/positionPriceColors';
 import { displayedPositionStop } from '@pages/dashboardExitTargets';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
-import type { SavePositionProtection } from '@components/modals/PositionProtectionEditor';
+import type { SaveManualNetProtection, SavePositionProtection } from '@components/modals/PositionProtectionEditor';
 import {
   memo,
   useCallback,
@@ -188,6 +188,8 @@ const watchlistQuoteChanged = (
 interface PositionsPanelProps {
   exactExitTargets?: boolean;
   onSavePositionProtection?: (position:PositionItem,...args:Parameters<SavePositionProtection>)=>Promise<void>;
+  canSaveManualNetProtection?: (position:PositionItem)=>boolean;
+  onSaveManualNetProtection?: (position:PositionItem,...args:Parameters<SaveManualNetProtection>)=>Promise<void>;
   watchlistOnly?: boolean;
   deploymentId?: number | null;
   compact?: boolean;
@@ -536,6 +538,8 @@ function PositionsPanel({
   exitTargets = {},
   exactExitTargets = false,
   onSavePositionProtection,
+  canSaveManualNetProtection,
+  onSaveManualNetProtection,
   exitAtrValues = {},
   onSelectSymbol,
   onConfigureRiskRule,
@@ -1115,7 +1119,10 @@ function PositionsPanel({
         })}
       </tbody></table>
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={detailTarget} atr={detailAtr}
-        onSaveProtection={onSavePositionProtection ? (...args)=>onSavePositionProtection(detailPosition,...args) : undefined} onRefreshProtection={onRefresh} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition),detailTarget)}/> : null}
+        onSaveProtection={onSavePositionProtection ? (...args)=>onSavePositionProtection(detailPosition,...args) : undefined}
+        onSaveManualNetProtection={deploymentId == null && canSaveManualNetProtection?.(detailPosition) && onSaveManualNetProtection
+          ? (...args)=>onSaveManualNetProtection(detailPosition,...args) : undefined}
+        onRefreshProtection={onRefresh} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition),detailTarget)}/> : null}
     </> : <div className={styles.cardsList}>{sortedPositions.map((position,index)=>renderCard(position,index))}</div>;
   };
 
