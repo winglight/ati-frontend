@@ -648,6 +648,8 @@
         "refresh": "刷新"
       },
       "empty": "暂无持仓记录",
+      "sl_last_recorded": "订单记录中的止损 · 当前有效状态未核实",
+      "sl_last_recorded_short": "订单记录止损",
       "sl_broker_confirmed": "券商已确认止损",
       "sl_saved_pending": "止损已保存，券商状态未核实",
       "sl_pending_short": "未核实",

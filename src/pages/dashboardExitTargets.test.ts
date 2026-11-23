@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {PositionItem} from '@features/dashboard/types';
 import type {StrategyPositionExitSummary} from '@services/riskApi';
-import {mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget} from './dashboardExitTargets';
+import {displayedPositionStop, mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget} from './dashboardExitTargets';
 
 const position:PositionItem={id:'test-position',symbol:'MNQ',localSymbol:'MNQZ6',contractId:42,accountId:'native-fixture',
   direction:'short',quantity:-1,avgPrice:26016,markPrice:26014.75,pnl:2.5,positionOpenedAt:'2026-11-23T14:30:00Z'};
@@ -84,4 +84,24 @@ test('ledger lifecycle is independent of a broker snapshot opening hint',()=>{
   const projected=resolveVerifiedPositionExitTarget(snapshots,fromRisk([reopened]),scope);
   assert.equal(projected?.strategyPositions?.[0].position_id,'reopened-native-lot');
   assert.deepEqual([projected?.sl,projected?.tp],[null,null]);
+});
+
+test('an exact last recorded broker stop is displayed without promotion to live confirmation',()=>{
+  const last = {...owned,confirmed_protection:{
+    stop_loss_price:null,take_profit_price:25949.75,stop_loss_source:null,take_profit_source:'risk_trigger' as const,
+    last_recorded_stop_loss_price:26076.75,saved_unconfirmed_stop_loss_price:26080.50,
+  }};
+  const verified=resolveVerifiedPositionExitTarget(position,fromRisk([last]),scope);
+  assert.equal(verified?.sl,null);
+  assert.equal(verified?.strategyPositions?.[0].confirmed_stop_price,null,'A recorded working stop never becomes confirmed');
+  assert.deepEqual(displayedPositionStop(verified?.sl,verified?.strategyPositions?.[0]),
+    {price:26076.75,source:'recorded',pending:26080.50});
+  const fresh=resolveVerifiedPositionExitTarget(position,fromRisk([{...last,confirmed_protection:{
+    ...last.confirmed_protection,stop_loss_price:26078.25,stop_loss_source:'broker_stp'}}]),scope);
+  assert.deepEqual(displayedPositionStop(fresh?.sl,fresh?.strategyPositions?.[0]),
+    {price:26078.25,source:'current',pending:26080.50});
+  const duplicate={...last,confirmed_protection:{...last.confirmed_protection,saved_unconfirmed_stop_loss_price:26076.75}};
+  const duplicateVerified=resolveVerifiedPositionExitTarget(position,fromRisk([duplicate]),scope);
+  assert.equal(displayedPositionStop(duplicateVerified?.sl,duplicateVerified?.strategyPositions?.[0]).pending,null);
+  assert.equal(resolveVerifiedPositionExitTarget(position,fromRisk([last]),{...scope,environment:'LIVE'}),null);
 });

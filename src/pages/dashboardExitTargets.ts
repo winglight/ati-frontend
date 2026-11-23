@@ -102,10 +102,11 @@ export function resolveVerifiedPositionExitTarget(
       ? amount(proof.stop_loss_price) : null;
     const tp = proof?.take_profit_source==='risk_trigger' ? amount(proof.take_profit_price) : null;
     const desired = amount(proof?.saved_unconfirmed_stop_loss_price);
+    const last = amount(proof?.last_recorded_stop_loss_price);
     // Do not promote legacy effective/preview prices or detached stop receipts.
     return {...row, stop_loss_price: sl, take_profit_price: tp,
       confirmed_stop_price: proof?.stop_loss_source==='broker_stp' ? sl : null,
-      confirmed_protection: proof ? {...proof,saved_unconfirmed_stop_loss_price: desired!==sl ? desired : null} : undefined};
+      confirmed_protection: proof ? {...proof,last_recorded_stop_loss_price:last,saved_unconfirmed_stop_loss_price: desired!==sl ? desired : null} : undefined};
   });
   return {
     sl: owned.length === 1 ? owned[0].stop_loss_price : null,
@@ -130,4 +131,14 @@ export function resolveNativePositionAccount(
   const candidates=new Set(positions.filter(row=>row.quantity!==0&&!!row.accountId).map(row=>row.accountId!));
   if (selectedAccountId) return candidates.has(selectedAccountId) ? selectedAccountId : null;
   return candidates.size===1 ? [...candidates][0] : null;
+}
+
+// The recorded linked stop price is still useful, but never upgrades a stale
+// working receipt into the currently confirmed stop.
+export function displayedPositionStop(current: number | null | undefined, row?: StrategyPositionExitSummary | null) {
+  const live=amount(current);
+  const last=live==null ? amount(row?.confirmed_protection?.last_recorded_stop_loss_price) : null;
+  const saved=amount(row?.confirmed_protection?.saved_unconfirmed_stop_loss_price);
+  return {price:live??last,source:last!=null?'recorded':live!=null?'current':null,
+    pending:saved!=null&&saved!==(live??last) ? saved : null} as const;
 }

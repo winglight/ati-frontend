@@ -648,6 +648,8 @@
         "refresh": "Refresh"
       },
       "empty": "No positions",
+      "sl_last_recorded": "Recorded stop loss · current broker status unverified",
+      "sl_last_recorded_short": "Last recorded stop",
       "sl_broker_confirmed": "Broker-confirmed stop loss",
       "sl_saved_pending": "Saved stop; broker status unverified",
       "sl_pending_short": "unverified",

@@ -1,4 +1,5 @@
 import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
+import { displayedPositionStop } from '@pages/dashboardExitTargets';
 import { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 export { buildOrderTradeMarkers } from '@features/market/tradeMarkers';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -580,20 +581,25 @@ export const resolveRiskPrice = (
       }) : null;
       const owner = scoped.length > 1 ? ` · ${row.strategy_name}` : '';
       const proof = row.confirmed_protection;
-      const savedUnconfirmed = proof?.saved_unconfirmed_stop_loss_price;
+      const stop = displayedPositionStop(row.stop_loss_price,row);
+      const savedUnconfirmed = stop.pending;
       const confirmed = row.confirmed_stop_price;
       const pending = savedUnconfirmed != null || (row.stop_loss_execution === 'broker_stp' && row.stop_loss_price != null
         && (confirmed == null || Math.abs(confirmed - row.stop_loss_price) > 1e-8));
-      if (pending && confirmed != null) next.push({
-        id: `${row.position_id}:confirmed`, price: confirmed,
-        label: `SL ${l('confirmed', '已确认')}${owner}`, color: POSITION_PRICE_COLORS.stopLoss
+      if (pending && stop.price!=null && (confirmed!=null||stop.source==='recorded')) next.push({
+        id: `${row.position_id}:broker-stop`, price: stop.source==='recorded'?stop.price:confirmed!,
+        label: `SL ${stop.source==='recorded'?t('dashboard.positions.sl_last_recorded_short'):l('confirmed', '已确认')}${owner}`,
+        dashed:stop.source==='recorded',
+        color: POSITION_PRICE_COLORS.stopLoss
       });
       for (const field of ['sl', 'tp'] as const) {
-        const saved = field === 'sl' ? savedUnconfirmed ?? row.stop_loss_price : row.take_profit_price;
+        const saved = field === 'sl' ? savedUnconfirmed ?? stop.price : row.take_profit_price;
         const price = saved ?? (field === 'sl' ? suggested?.stopLossPrice : suggested?.takeProfitPrice);
         if (price == null || !Number.isFinite(price)) continue;
         const label = field.toUpperCase();
-        const source = saved == null ? '' : field === 'sl' && proof?.stop_loss_source === 'broker_stp'
+        const source = saved == null ? '' : field === 'sl' && stop.source==='recorded'
+          ? ' ' + t('dashboard.positions.sl_last_recorded_short')
+          : field === 'sl' && proof?.stop_loss_source === 'broker_stp'
           ? ' ' + l('confirmed', '已确认')
           : (field === 'sl' && proof?.stop_loss_source === 'risk_market') ||
             (field === 'tp' && proof?.take_profit_source === 'risk_trigger') ? ' ' + l('Risk trigger', 'Risk 触发价') : '';
