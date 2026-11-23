@@ -65,3 +65,14 @@
 .feeCatalog table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 .feeCatalog th, .feeCatalog td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--color-border-subtle); }
 .feeCatalog caption { text-align: left; font-weight: 600; padding: 8px 0; }
+
+
+.executionDisclosure { border-top: 1px solid var(--color-border-subtle); margin-top: 16px; padding-top: 12px; }
+.executionDisclosure > summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }
+.executionForm { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.executionForm > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .executionForm { grid-template-columns: 1fr; }
+}
+
+.bindingHint { color: var(--color-text-secondary); }

@@ -774,6 +774,88 @@ export interface GlobalRiskSettingsResponse {
   defaultsVersion: string;
 }
 
+export interface AccountRiskExecutionSettings {
+  trailing_cooldown_seconds: number;
+  exit_cooldown_seconds: number;
+  default_reduce_fraction: number;
+}
+
+export interface AccountRiskExecutionSettingsResponse {
+  broker_account_id: string;
+  schema_version: 'account-risk-execution.v1';
+  resource_version: number;
+  source: 'LEGACY_ENV' | 'ACCOUNT';
+  baseline_revision: string;
+  binding_status: 'VERIFIED' | 'UNAVAILABLE';
+  settings: AccountRiskExecutionSettings;
+}
+
+export const ACCOUNT_RISK_MAX_COOLDOWN_SECONDS = 86_400;
+
+const validRiskExecutionSettings = (value: unknown): value is AccountRiskExecutionSettings => {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Partial<AccountRiskExecutionSettings>;
+  const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+  return finite(v.trailing_cooldown_seconds) && finite(v.exit_cooldown_seconds) && finite(v.default_reduce_fraction);
+};
+
+const editableRiskExecutionSettings = (settings: AccountRiskExecutionSettings) =>
+  settings.trailing_cooldown_seconds>=0 && settings.trailing_cooldown_seconds<=ACCOUNT_RISK_MAX_COOLDOWN_SECONDS
+  && settings.exit_cooldown_seconds>=0 && settings.exit_cooldown_seconds<=ACCOUNT_RISK_MAX_COOLDOWN_SECONDS
+  && settings.default_reduce_fraction>0 && settings.default_reduce_fraction<=1;
+
+const isBaselineRevision = (v: unknown): v is string => typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+
+const accountRiskExecutionPath = (brokerAccountId: string) =>
+  `/risk/account-execution-settings?broker_account_id=${encodeURIComponent(brokerAccountId)}`;
+
+const verifyRiskExecutionSettings = (
+  value: unknown, accountId: string, expectedVersion?: number, baselineRevision?: string
+): AccountRiskExecutionSettingsResponse => {
+  const result = value as Partial<AccountRiskExecutionSettingsResponse> | null;
+  if (!result || result.broker_account_id !== accountId || result.schema_version !== 'account-risk-execution.v1'
+      || !isBaselineRevision(result.baseline_revision)
+      || (result.binding_status!=='VERIFIED'&&result.binding_status!=='UNAVAILABLE')
+      || (expectedVersion===0&&result.baseline_revision!==baselineRevision)
+      || typeof result.resource_version !== 'number' || !Number.isSafeInteger(result.resource_version)
+      || (result.resource_version === 0 ? result.source !== 'LEGACY_ENV'
+        : result.resource_version < 1 || result.source !== 'ACCOUNT')
+      || (expectedVersion !== undefined && result.resource_version !== expectedVersion + 1)
+      || !validRiskExecutionSettings(result.settings)) {
+    throw new RiskApiError('ACCOUNT_RISK_EXECUTION_SETTINGS_UNVERIFIED');
+  }
+  if (result.source==='ACCOUNT' && !editableRiskExecutionSettings(result.settings)) {
+    throw new RiskApiError('ACCOUNT_RISK_EXECUTION_SETTINGS_UNVERIFIED');
+  }
+  return result as AccountRiskExecutionSettingsResponse;
+};
+
+export async function fetchAccountRiskExecutionSettings(token: string, accountId: string, signal?: AbortSignal) {
+  const result = await fetchJson<unknown>(accountRiskExecutionPath(accountId), token, {method:'GET', cache:'no-store', signal});
+  return verifyRiskExecutionSettings(result, accountId);
+}
+
+export async function saveAccountRiskExecutionSettings(
+  token: string, accountId: string, expectedVersion: number, settings: AccountRiskExecutionSettings, expectedBaselineRevision?: string
+) {
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion>=Number.MAX_SAFE_INTEGER
+      || (expectedVersion===0&&!isBaselineRevision(expectedBaselineRevision))
+      || !validRiskExecutionSettings(settings) || !editableRiskExecutionSettings(settings)) {
+    throw new RiskApiError('ACCOUNT_RISK_EXECUTION_SETTINGS_INVALID', 422);
+  }
+  const result = await fetchJson<unknown>(accountRiskExecutionPath(accountId), token, {
+    method: 'PUT', cache: 'no-store',
+    body: JSON.stringify({expected_version:expectedVersion, settings,
+      ...(expectedVersion===0?{expected_baseline_revision:expectedBaselineRevision}:{}),
+    }),
+  });
+  const confirmed=verifyRiskExecutionSettings(result, accountId, expectedVersion, expectedBaselineRevision);
+  if ((Object.keys(settings) as Array<keyof AccountRiskExecutionSettings>).some(key=>settings[key]!==confirmed.settings[key])) {
+    throw new RiskApiError('ACCOUNT_RISK_EXECUTION_SETTINGS_UNVERIFIED');
+  }
+  return confirmed;
+}
+
 export type PositionExitField = 'sl' | 'tp';
 
 export const updatePositionExitLevel = (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAccountRiskSettings, saveGlobalRiskSettings, RiskApiError, type GlobalRiskSettingsPayload } from '@services/riskApi';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
+import AccountRiskExecutionSettings from './AccountRiskExecutionSettings';
 import styles from './BrokerAccountsModal.module.css';
 
 interface Props {
@@ -25,6 +26,12 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
   const { i18n } = useTranslation();
   const english = (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en');
   const l = (en: string, zh: string) => english ? en : zh;
+  const [executionOpened,setExecutionOpened]=useState(false);
+  const dirty=useRef({policy:false,execution:false});
+  const setDirty=(section:'policy'|'execution',value:boolean)=>{
+    dirty.current[section]=value;
+    onDirtyChange(dirty.current.policy||dirty.current.execution);
+  };
   const [values, setValues] = useState<Partial<Record<NumericField, string>>>({});
   const [weekend, setWeekend] = useState(false);
   const [stopExecution, setStopExecution] = useState<'broker_stp' | 'risk_market'>('broker_stp');
@@ -100,7 +107,7 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
       if (generation.current !== scope) return;
       restore(saved);
       setConfigurationRequired(false);
-      onDirtyChange(false);
+      setDirty('policy',false);
       setResult({ success: true, message: l('Account risk settings saved. Existing trading halts are unchanged.', '账户风控设置已保存，已有交易暂停状态保持不变。') });
     } catch (reason) {
       if (generation.current === scope) {
@@ -120,15 +127,20 @@ export default function BrokerAccountRiskSettings({ accountId, token, readOnly, 
     {configurationRequired ? <p role="status">{l('Account risk settings are missing; checks requiring these settings cannot be evaluated. Any legacy configuration shown is reference only, not effective for this account. Enter and save a complete account policy; no fallback values have been copied. This does not add an entry block or clear an existing halt.', '缺少账户级风控配置，依赖这些配置的检查无法评估。若显示旧配置，其仅供参考，未生效到账户。请完整填写并明确保存；此表单未复制任何回退值。此状态不新增开仓阻断，也不会解除已有风控暂停。')}</p> : null}
     {loaded ? <>
       <label>{l('Stop-loss execution', '止损执行方式')}<select value={stopExecution} disabled={readOnly || saving}
-        onChange={event => { setStopExecution(event.target.value === 'risk_market' ? 'risk_market' : 'broker_stp'); onDirtyChange(true); }}>
+        onChange={event => { setStopExecution(event.target.value === 'risk_market' ? 'risk_market' : 'broker_stp'); setDirty('policy',true); }}>
         <option value="broker_stp">{l('Broker stop order (STP)', '券商止损单（STP）')}</option>
         <option value="risk_market">{l('Risk market exit on price crossing', '风控订阅触价后市价平仓')}</option>
       </select></label>
-      {fields.map(field => <label key={field.key}>{l(field.en, field.zh)}<input type="number" required={!field.optional} min={field.min} max={field.max} step={field.step} value={values[field.key] ?? ''} placeholder={field.optional ? l('Not enabled', '未启用') : undefined} disabled={readOnly || saving} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); onDirtyChange(true); }} /></label>)}
-      <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
-      {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={!defaults || saving} onClick={() => { if (defaults) { restore(defaults); onDirtyChange(true); } }}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save account risk', '保存账户风控')}</button></div> : null}
+      {fields.map(field => <label key={field.key}>{l(field.en, field.zh)}<input type="number" required={!field.optional} min={field.min} max={field.max} step={field.step} value={values[field.key] ?? ''} placeholder={field.optional ? l('Not enabled', '未启用') : undefined} disabled={readOnly || saving} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); setDirty('policy',true); }} /></label>)}
+      <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); setDirty('policy',true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
+      {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={!defaults || saving} onClick={() => { if (defaults) { restore(defaults); setDirty('policy',true); } }}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save account risk', '保存账户风控')}</button></div> : null}
     </> : null}
   </form>
+    <details className={styles.executionDisclosure} onToggle={event=>{if(event.currentTarget.open)setExecutionOpened(true);}}>
+      <summary>{l('Risk execution settings', '风控执行参数')}</summary>
+      {executionOpened&&<AccountRiskExecutionSettings key={accountId} accountId={accountId} token={token} readOnly={readOnly}
+        onDirtyChange={value=>setDirty('execution',value)}/>}
+    </details>
     <Modal open={result !== null} title={result?.success ? l('Saved', '保存成功') : l('Save failed', '保存失败')}
       onClose={() => setResult(null)} actions={[{ label: l('OK', '确定') }]}>
       <p role={result?.success ? 'status' : 'alert'}>{result?.message}</p>
