@@ -196,7 +196,7 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
 
 async function requestConditional(
   turnId: string, planId: string, token: string, expected: ExpectedPlan,
-  phase: 'GET' | 'POST' | 'DELETE' | 'PREVIEW', body?: ConditionalPreview | ConditionalArm,
+  phase: 'GET' | 'POST' | 'DELETE' | 'PREVIEW' | 'ACTIVE', body?: ConditionalPreview | ConditionalArm,
   signal?: AbortSignal, targetIndex = 0,
 ): Promise<ConditionalReceipt> {
   const post=phase==='POST'||phase==='PREVIEW';
@@ -205,9 +205,9 @@ async function requestConditional(
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
   const path = '/spec/copilot/plans/'+encodeURIComponent(turnId)+'/'+encodeURIComponent(planId)+'/conditional';
-  const suffix=phase==='PREVIEW'?'/preview':phase==='GET'&&targetIndex>0?'?targetIndex='+targetIndex:'';
+  const suffix=phase==='PREVIEW'?'/preview':phase==='ACTIVE'?'?activeOnly=true':phase==='GET'&&targetIndex>0?'?targetIndex='+targetIndex:'';
   const response = await fetch(resolveRequestUrl(path+suffix), {
-    method:post?'POST':phase, credentials: 'include', signal,
+    method:post?'POST':phase==='ACTIVE'?'GET':phase, credentials: 'include', signal,
     headers: {Accept: 'application/json', Authorization: 'Bearer '+token, 'X-ATI-CSRF': '1',
       ...(post ? {'Content-Type': 'application/json'} : {})},
     ...(post ? {body: JSON.stringify(body)} : {}),
@@ -242,4 +242,34 @@ export function previewConditionalProtection(
   turnId: string, planId: string, token: string, expected: ExpectedPlan, body: ConditionalPreview, signal?: AbortSignal,
 ) {
   return requestConditional(turnId,planId,token,expected,'PREVIEW',body,signal);
+}
+
+function isWaiting(receipt:ConditionalReceipt):boolean {
+  return receipt.status==='waiting_breakout'||receipt.status==='waiting_retest';
+}
+
+export async function readActiveConditionalWatch(
+  turnId:string,planId:string,token:string,expected:ExpectedPlan,signal?:AbortSignal,
+):Promise<ConditionalReceipt|undefined> {
+  try {
+    const receipt=await requestConditional(turnId,planId,token,expected,'ACTIVE',undefined,signal);
+    if(!isWaiting(receipt)||receipt.brokerSubmitted||!receipt.conditionalPlan||!receipt.expiresAt)
+      throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN',0);
+    return receipt;
+  } catch(failure) {
+    if(failure instanceof CopilotApiError&&failure.status===404&&failure.code==='COPILOT_CONDITIONAL_NO_ACTIVE_WATCH')
+      return undefined;
+    throw failure;
+  }
+}
+
+export async function cancelActiveConditionalWatch(
+  turnId:string,planId:string,token:string,expected:ExpectedPlan,prior:ConditionalReceipt,signal?:AbortSignal,
+):Promise<ConditionalReceipt> {
+  if(!isWaiting(prior)||!prior.operationId)throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN',0);
+  const next=await conditionalPlanRequest(turnId,planId,token,expected,'DELETE',undefined,signal);
+  if(next.operationId!==prior.operationId||next.revision<=prior.revision||next.status==='not_started'||isWaiting(next)
+      ||next.status==='outcome_unknown')
+    throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN',0);
+  return next;
 }

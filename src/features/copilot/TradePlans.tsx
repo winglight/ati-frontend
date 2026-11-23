@@ -60,8 +60,18 @@ export function tradePlanPresentation(feature:string,result?:{recommendation?:un
   const allowImmediate=feature==='chat'&&recommendation==='IMMEDIATE';
   const plans=allowImmediate
     ?renderedTradePlans(result?.tradePlans,true).filter(plan=>plan.trigger==='immediate')
-    :recommendation==='CONDITIONAL'?renderedTradePlans(result?.tradePlans):[];
+    :feature==='chat'&&recommendation==='CONDITIONAL'?renderedTradePlans(result?.tradePlans):[];
   return {recommendation,plans,allowImmediate};
+}
+
+export function historicalConditionalWatches(feature:string,result:Record<string,unknown>|null,visiblePlans:TradePlan[]):ConditionalTradePlan[] {
+  if (!result || (feature!=='chat'&&feature!=='plan.prepare')) return [];
+  const ids = new Set(visiblePlans.map(plan=>plan.id));
+  // Only the current owned turn's old structured lanes, which were bounded to four per lane.
+  const trade = Array.isArray(result.tradePlans)?result.tradePlans.slice(0,4):[];
+  const contingency = feature==='chat'&&Array.isArray(result.contingencyPlans)?result.contingencyPlans.slice(0,4):[];
+  return renderedTradePlans([...trade,...contingency]).filter(
+    (plan):plan is ConditionalTradePlan=>plan.trigger!=='immediate'&&!ids.has(plan.id));
 }
 
 export default function TradePlans({plans,pendingConfirmation=false,allowImmediate=false,...access}:PlanAccess&{plans:TradePlan[];pendingConfirmation?:boolean;allowImmediate?:boolean}){

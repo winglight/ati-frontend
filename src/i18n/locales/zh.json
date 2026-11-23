@@ -2347,6 +2347,10 @@
       "historicalSetup": "旧监测计划的条件已满足。",
       "standardRetestConfirmed": "已确认突破和随后回踩。",
       "standardBreakConfirmed": "已确认突破收盘。",
+      "manageActiveWatch": "管理等待中的条件单",
+      "cancelWatchExplanation": "仅取消这一条尚未触发的条件。若条件已经生成订单，此操作不会取消该订单。",
+      "watchNoLongerWaiting": "此条件已不在等待中。此处未取消任何已生成的订单。",
+      "cancelWatchOutcomeUnknown": "目前无法确认状态。请先核对当前状态，不要重复提交取消。",
       "cancelStandardExplanation": "撤销尚未释放的条件。若已生成订单，请到执行详情管理。",
       "recheckStandard": "条件和现有检查通过后，才会沿正常订单流程释放入场。",
       "status": {

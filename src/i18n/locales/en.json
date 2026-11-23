@@ -2347,6 +2347,10 @@
       "historicalSetup": "The conditions were met in this earlier monitoring-only plan.",
       "standardRetestConfirmed": "Breakout and later retest were confirmed.",
       "standardBreakConfirmed": "The breakout close was confirmed.",
+      "manageActiveWatch": "Manage waiting conditional order",
+      "cancelWatchExplanation": "Cancel only this waiting condition. If it has already released an order, this will not cancel that order.",
+      "watchNoLongerWaiting": "This condition is no longer waiting. No existing order was cancelled here.",
+      "cancelWatchOutcomeUnknown": "The status could not be confirmed. Do not submit cancellation again without checking the current status.",
       "cancelStandardExplanation": "Cancel the waiting condition before release. To manage an existing order, use execution details.",
       "recheckStandard": "If the conditions and existing checks pass, release the entry through the normal order flow.",
       "status": {

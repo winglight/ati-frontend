@@ -19,7 +19,8 @@ import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
 import MessageTime,{ChatTime} from './MessageTime';
 import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
-import TradePlans,{tradePlanPresentation} from './TradePlans';
+import TradePlans,{historicalConditionalWatches,tradePlanPresentation} from './TradePlans';
+import ActiveConditionalWatch from './ActiveConditionalWatch';
 
 type RecentChats = { scope: string; items: CopilotChat[]; status: 'loading' | 'ready' | 'error' };
 
@@ -252,6 +253,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         {token&&plans.length>0&&<TradePlans allowImmediate={allowImmediate} plans={plans} turnId={row.id} ownerKey={ownerKey}
           token={token} brokerAccountId={brokerAccountId} authorized={permissions?.authorized===true}
           pendingConfirmation={recommendation==='CONDITIONAL'}/>}
+        {active&&session&&token&&recentChatScope&&permissions?.authorized===true&&row.state==='completed'&&
+          historicalConditionalWatches(row.feature,row.result,plans).map(plan=><ActiveConditionalWatch
+            key={JSON.stringify([recentChatScope,session,row.id,plan.id])} turnId={row.id} token={token} plan={plan}/>)}
         {row.result&&<div className={styles.evidenceLinks}>
           {Array.isArray(row.result.facts)&&row.result.facts.length>0&&<details><summary>{t('copilot.numericFacts')}</summary><ul className={styles.issues}>{row.result.facts.map((fact:unknown,index:number)=>{const value=fact as {label?:unknown;display?:unknown};return <li key={index}>{String(value.label||'')}: {String(value.display??'')}</li>;})}</ul></details>}
           {row.contextId&&<button type="button" className={styles.textButton} onClick={event=>{event.currentTarget.focus();setContextId(row.contextId!);}}>{t('copilot.reference')}</button>}
