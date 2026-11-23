@@ -779,7 +779,7 @@ export type PositionExitField = 'sl' | 'tp';
 export const updatePositionExitLevel = (
   token: string, brokerAccountId: string,
   input: { symbol: string; contract_id: number; position_id: string; field: PositionExitField; price: number }
-) => fetchJson<{ desired_price: number; confirmed_stop_price: number | null }>(
+) => fetchJson<{ position_id: string; field: PositionExitField; desired_price: number; confirmed_stop_price: number | null }>(
   `/risk/exit/position-level?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
   token, { method: 'PUT', body: JSON.stringify(input) }
 );
@@ -906,6 +906,16 @@ export interface ExitIntentItem {
 export interface StrategyPositionExitSummary {
   position_id: string;
   owner_id: string;
+  broker_account_id?: string;
+  broker_profile_id?: string;
+  broker_environment?: string;
+  confirmed_protection?: {
+    stop_loss_price: number | null;
+    take_profit_price: number | null;
+    stop_loss_source: 'broker_stp' | 'risk_market' | null;
+    saved_unconfirmed_stop_loss_price?: number | null;
+    take_profit_source: 'risk_trigger' | null;
+  };
   deployment_id: number | null;
   strategy_name: string;
   position_qty: number;
@@ -1204,7 +1214,7 @@ export interface ExitSettingsInput {
 
 export const fetchExitEngineSummary = async (
   token: string,
-  { symbol, limit = 100, includeDetails = false }: { symbol?: string; limit?: number; includeDetails?: boolean } = {}
+  { symbol, limit = 100, includeDetails = false, signal }: { symbol?: string; limit?: number; includeDetails?: boolean; signal?: AbortSignal } = {}
 ): Promise<ExitEngineSummaryResponse> => {
   const searchParams = new URLSearchParams();
   if (symbol) {
@@ -1218,7 +1228,7 @@ export const fetchExitEngineSummary = async (
   }
   const query = searchParams.toString();
   const endpoint = query ? `/risk/exit/summary?${query}` : '/risk/exit/summary';
-  const payload = await fetchJson<unknown>(endpoint, token, { method: 'GET' });
+  const payload = await fetchJson<unknown>(endpoint, token, { method: 'GET', ...(signal ? {signal, cache: 'no-store'} : {}) });
   return normalizeExitEngineSummary(payload);
 };
 
