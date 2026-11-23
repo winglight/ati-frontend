@@ -4,12 +4,14 @@ import { registerSessionCache } from './sessionCache';
 // Values are session-only and cleared on logout/account credential reset.
 const commands = new Map<string, {id: string; pending?: Promise<unknown>}>();
 registerSessionCache(() => commands.clear());
-export async function recoverableOrderCommand<T>(token: string, payload: Record<string, unknown>, send: (commandId: string) => Promise<T>): Promise<T> {
-  const fingerprint = JSON.stringify([token, payload]);
+export async function recoverableOrderCommand<T>(token: string, payload: Record<string, unknown>, send: (commandId: string) => Promise<T>, reviewedCommandId?: string): Promise<T> {
+  // A paired review can remain open during credential refresh. Its own UUID
+  // is stable through that interaction; session end still clears in-memory recovery.
+  const fingerprint = JSON.stringify(reviewedCommandId ? ['review', reviewedCommandId, payload] : [token, payload]);
   let command = commands.get(fingerprint);
   if (command?.pending) return command.pending as Promise<T>;
   if (!command) {
-    command = {id: crypto.randomUUID()};
+    command = {id: reviewedCommandId ?? crypto.randomUUID()};
     commands.set(fingerprint, command);
   }
   const current = command;

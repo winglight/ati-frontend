@@ -1538,6 +1538,21 @@
         "title": "Basic Information",
         "subtitle": "Select side, type, and pricing fields"
       },
+      "protection": {
+        "title": "Position stop loss and take profit (optional)",
+        "description": "Enter both prices or leave both blank. After this entry fills, protection follows your current Risk Settings. This does not select an execution method.",
+        "stop_loss": "Position stop-loss price",
+        "take_profit": "Position take-profit price",
+        "pair_summary": "Stop loss: {{stop}} · Take profit: {{target}}",
+        "paired": "Enter both the stop-loss and take-profit prices, or leave both blank.",
+        "positive_price": "Enter two exact positive prices.",
+        "unsupported": "This optional pair is only available for stock and futures entries.",
+        "tick": "Both prices must be multiples of {{tick}}. Nothing is rounded automatically.",
+        "side": "The protective prices must bracket the limit or entry trigger in the correct direction.",
+        "market_fill": "A market fill may differ from the preview price. Risk validates these prices against the actual fill before applying protection.",
+        "confirm": "I confirm both protection prices for this entry.",
+        "confirm_required": "Review and confirm both protection prices."
+      },
       "fields": {
         "symbol": {
           "label": "Instrument"
@@ -1555,7 +1570,7 @@
           "label": "Limit Price"
         },
         "stop_price": {
-          "label": "Stop Price"
+          "label": "Entry stop trigger"
         },
         "tag": {
           "label": "Tags",

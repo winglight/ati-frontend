@@ -205,8 +205,49 @@ try {
     'createOrder should preserve the price field for limit orders'
   );
   assert(createdOrder.limitPrice === 4221.75, 'createOrder should return normalized limit price');
+  assert(!('manualProtection' in requestBody), 'Unprotected entry keeps the exact prior wire shape');
+  await createOrder('test-token', {
+    symbol: 'MNQ', secType:'FUT', side:'sell', type:'stop', quantity:1, stopPrice:26014.75,
+    manualProtection:{stopLossPrice:26076.75,takeProfitPrice:25948.25},
+  });
+  assert(issuedRequests.length === 2, 'A paired entry sends exactly one new order request');
+  assertDeepEqual(issuedRequests[1].body.manualProtection,{stopLossPrice:26076.75,takeProfitPrice:25948.25},
+    'Both exact confirmed protective prices are passed together on the existing /orders request');
+  assertDeepEqual(issuedRequests[1].body.stop_price,26014.75,'The distinct STP entry trigger remains unmodified');
+  assert(!('stop_loss_execution' in issuedRequests[1].body),'The ticket never selects a risk execution mode');
+  let rejected=false;
+  try {
+    await createOrder('test-token', {symbol:'MNQ', side:'sell', type:'market',quantity:1,
+      manualProtection:{stopLossPrice:26076.75,takeProfitPrice:NaN}});
+  } catch (error) {
+    rejected=error instanceof OrdersApiError;
+  }
+  assert(rejected && issuedRequests.length===2,'A partial/invalid link must be rejected before any order request');
+
 } finally {
   globalThis.fetch = originalFetch;
+}
+
+const retries: Array<Record<string,unknown>> = [];
+const paired = {symbol:'MNQ',secType:'FUT',side:'sell',type:'market',quantity:1,
+  manualProtection:{stopLossPrice:26078.25,takeProfitPrice:25947.75},manualProtectionConfirmationId:'d7d9bc27-4dca-4029-bcb8-b85a00a9b5ab'} as const;
+try {
+  globalThis.fetch = async (_input,init) => {
+    const body=JSON.parse(String(init?.body)) as Record<string,unknown>;
+    retries.push(body);
+    const headers=new Headers(init?.headers);
+    assert(headers.get('X-Request-ID')===body.command_id,'The transport keeps the original idempotency ID');
+    if (retries.length===1) throw new TypeError('offline unknown response');
+    return new Response(JSON.stringify({order:{id:203,symbol:'MNQ',side:'SELL',status:'PendingSubmit',quantity:1,order_type:'MKT'}}),{status:200});
+  };
+  try { await createOrder('test-token',paired); } catch { /* explicitly retry the exact prior reviewed intent */ }
+  assert(retries.length===1,'An unknown response does not cause an automatic duplicate');
+  await createOrder('refreshed-test-token',paired);
+  assertDeepEqual(retries[1],retries[0],'An explicit retry, even across credential refresh, sends the same pair with the same command ID');
+  assert(retries[1].command_id===paired.manualProtectionConfirmationId,'The review UUID is the only ID transmitted for this protected entry');
+  assert(!('manualProtectionConfirmationId' in retries[1]),'The review ID is not a new order payload field');
+} finally {
+  globalThis.fetch=originalFetch;
 }
 
 console.log('ordersApi mapping helpers tests passed');

@@ -8,7 +8,8 @@ import SymbolCombobox from '@features/dashboard/components/SymbolCombobox';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import type { SymbolInfo } from '@features/dashboard/types';
 import useOrderPreviewMarketData from './hooks/useOrderPreviewMarketData';
-import { normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
+import { normalizePriceByTick, resolveTickSize } from '@features/dashboard/utils/priceFormatting';
+import {reviewManualEntryProtection} from './manualEntryProtection';
 import {
   instrumentDisplayLabel,
   resolveCryptoAssetClass
@@ -32,6 +33,8 @@ interface OrderFormState {
   quantity: string;
   price: string;
   stopPrice: string;
+  protectionStopLoss: string;
+  protectionTakeProfit: string;
   timeInForce: string;
   destination: string;
   tag: string;
@@ -47,6 +50,8 @@ const defaultState: OrderFormState = {
   quantity: '1',
   price: '',
   stopPrice: '',
+  protectionStopLoss: '',
+  protectionTakeProfit: '',
   timeInForce: 'DAY',
   destination: 'SMART',
   tag: '',
@@ -291,6 +296,8 @@ function OrderEntryModal({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [priceInitialized, setPriceInitialized] = useState(false);
   const [priceTouched, setPriceTouched] = useState(false);
+  const [acknowledgedProtection, setAcknowledgedProtection] = useState<{key:string;commandId:string}|null>(null);
+  const protectionReview = useRef<{key:string;commandId:string}|null>(null);
 
   const {
     bars,
@@ -542,8 +549,37 @@ function OrderEntryModal({
     setPriceInitialized(true);
   }, [autoPrice, formValues.symbol, formValues.type, open, priceInitialized, priceTouched]);
 
+  const symbolTick = symbolMap.get(formValues.symbol)?.tickSize;
+  const protectionTick = resolveTickSize(formValues.symbol,symbolTick ?? (formValues.secType==='STK'?.01:null));
+  const protection = reviewManualEntryProtection({
+    stopLoss:formValues.protectionStopLoss,takeProfit:formValues.protectionTakeProfit,side:formValues.side,
+    secType:formValues.secType,tickSize:protectionTick,
+    entryPrice:formValues.type==='market'?null:parseNumber(formValues.type==='stop'?formValues.stopPrice:formValues.price),
+  });
+  const protectionReviewKey = open&&protection.kind==='ready' ? JSON.stringify(formValues) : null;
+  useEffect(()=>{
+    if (protectionReview.current?.key!==protectionReviewKey) protectionReview.current=null;
+    setAcknowledgedProtection(null);
+  },[protectionReviewKey]);
+  const protectionAccepted = protection.kind==='empty'||(protectionReviewKey!==null&&acknowledgedProtection?.key===protectionReviewKey);
+  const acknowledgeProtection = (checked:boolean) => {
+    if (!checked || protectionReviewKey===null) { setAcknowledgedProtection(null); return; }
+    if (protectionReview.current?.key!==protectionReviewKey)
+      protectionReview.current={key:protectionReviewKey,commandId:crypto.randomUUID()};
+    setAcknowledgedProtection(protectionReview.current);
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
+    if (protection.kind==='invalid') {
+      setValidationError(t('modals.order_entry.protection.'+protection.reason,{tick:protectionTick}));
+      return;
+    }
+    if (!protectionAccepted) {
+      setValidationError(t('modals.order_entry.protection.confirm_required'));
+      return;
+    }
     const quantity = parseNumber(formValues.quantity);
     if (!formValues.symbol.trim()) {
       setValidationError(t('modals.order_entry.validation.symbol_required', 'Select a contract.'));
@@ -580,6 +616,7 @@ function OrderEntryModal({
       quantity,
       price: price ?? undefined,
       stopPrice: stopPrice ?? undefined,
+      ...(protection.kind==='ready'?{manualProtection:protection.prices,manualProtectionConfirmationId:acknowledgedProtection?.commandId}:{}),
       timeInForce: formValues.timeInForce || undefined,
       destination: formValues.destination || undefined,
       transmit: formValues.transmit,
@@ -632,7 +669,7 @@ function OrderEntryModal({
             <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={submitting}>
               {t('modals.common.cancel')}
             </button>
-            <button type="submit" form={formId} className={styles.primaryButton} disabled={!formValid || submitting}>
+            <button type="submit" form={formId} className={styles.primaryButton} disabled={!formValid || !protectionAccepted || submitting}>
               {submitting ? t('modals.order_entry.actions.submitting') : t('modals.order_entry.actions.submit')}
             </button>
           </div>
@@ -709,6 +746,34 @@ function OrderEntryModal({
                 </label>
               ) : null}
             </div>
+            <fieldset className={styles.entryProtection} disabled={submitting}>
+              <legend className={styles.sectionTitle}>{t('modals.order_entry.protection.title')}</legend>
+              <p className={styles.sectionSubtitle}>{t('modals.order_entry.protection.description')}</p>
+              <div className={styles.protectionInputs}>
+                <label className={styles.field}>
+                  <span className={styles.label}>{t('modals.order_entry.protection.stop_loss')}</span>
+                  <input className={styles.input} type="text" inputMode="decimal" autoComplete="off"
+                    value={formValues.protectionStopLoss} onChange={handleChange('protectionStopLoss')}/>
+                </label>
+                <label className={styles.field}>
+                  <span className={styles.label}>{t('modals.order_entry.protection.take_profit')}</span>
+                  <input className={styles.input} type="text" inputMode="decimal" autoComplete="off"
+                    value={formValues.protectionTakeProfit} onChange={handleChange('protectionTakeProfit')}/>
+                </label>
+              </div>
+              {protection.kind==='invalid'&&<p role="alert" className={styles.validationError}>
+                {t('modals.order_entry.protection.'+protection.reason,{tick:protectionTick})}
+              </p>}
+              {protection.kind==='ready'&&<div className={styles.protectionReview}>
+                <p>{t('modals.order_entry.protection.pair_summary',{stop:protection.prices.stopLossPrice,target:protection.prices.takeProfitPrice})}</p>
+                {formValues.type==='market'&&<p className={styles.sectionSubtitle}>{t('modals.order_entry.protection.market_fill')}</p>}
+                <label className={styles.checkboxRow}>
+                  <input type="checkbox" checked={protectionAccepted}
+                    onChange={event=>acknowledgeProtection(event.target.checked)}/>
+                  <span>{t('modals.order_entry.protection.confirm')}</span>
+                </label>
+              </div>}
+            </fieldset>
             <div className={styles.optionalRow}>
               <label className={clsx(styles.field, styles.optionalField)}>
                 <span className={styles.optionalLabel}>{t('modals.order_entry.fields.tag.label')}</span>

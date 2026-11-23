@@ -152,6 +152,8 @@ export interface CreateOrderRequest {
   transmit?: boolean;
   tag?: string | null;
   comment?: string | null;
+  manualProtection?: {stopLossPrice:number;takeProfitPrice:number};
+  manualProtectionConfirmationId?: string;
 }
 
 export interface CancelAllOrdersResponse {
@@ -1134,13 +1136,21 @@ export const createOrder = async (
     body.comment = payload.comment;
   }
 
+  if (payload.manualProtection) {
+    const { stopLossPrice, takeProfitPrice } = payload.manualProtection;
+    if (![stopLossPrice,takeProfitPrice].every(value=>typeof value==='number'&&Number.isFinite(value)&&value>0)) {
+      throw new OrdersApiError(i18n.t('modals.order_entry.protection.positive_price'));
+    }
+    body.manualProtection = { stopLossPrice, takeProfitPrice };
+  }
+
   return recoverableOrderCommand(token, body, async (commandId) => {
     const response = await requestJson<OrderResponsePayload>('/orders', token, {
       method: 'POST', headers: {'X-Request-ID': commandId}, body: JSON.stringify({...body, command_id: commandId})
     }, {errorMessage: '下单失败'});
     if (!response || typeof response !== 'object' || !response.order) throw new OrdersApiError('订单服务返回的结构异常');
     return mapOrderRecord(response.order);
-  });
+  }, payload.manualProtection ? payload.manualProtectionConfirmationId : undefined);
 };
 
 const ensureOrderResponse = (response: OrderResponsePayload | null | undefined): OrderItem => {

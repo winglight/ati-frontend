@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {fireEvent,render,waitFor} from '@testing-library/react';
+import {setLanguage} from '@i18n';
+import type {CreateOrderRequest} from '@services/ordersApi';
+import OrderEntryModal from './OrderEntryModal';
+setLanguage('en');
+const requests:CreateOrderRequest[]=[];
+const view=render(<OrderEntryModal open symbols={[{symbol:'MNQ',description:'Micro Nasdaq',exchange:'CME',tickSize:.25}]}
+  defaultSymbol="MNQ" submitting={false} onSubmit={value=>requests.push(value)} onClose={()=>{}} />);
+try {
+  const type=await view.findByRole('combobox',{name:'Order Type'});
+  const side=view.getByRole('combobox',{name:'Order Side'});
+  fireEvent.change(type,{target:{value:'market'}});
+  fireEvent.change(side,{target:{value:'sell'}});
+  const submit=()=>view.getByRole('button',{name:'Submit'}) as HTMLButtonElement;
+  const sl=view.getByRole('textbox',{name:'Position stop-loss price'}) as HTMLInputElement;
+  const tp=view.getByRole('textbox',{name:'Position take-profit price'}) as HTMLInputElement;
+  assert.equal(sl.value,'');assert.equal(tp.value,'');
+  fireEvent.change(sl,{target:{value:'26076.75'}});
+  assert.equal(submit().disabled,true);
+  assert(view.getByText('Enter both the stop-loss and take-profit prices, or leave both blank.'));
+  fireEvent.change(tp,{target:{value:'25948.25'}});
+  assert(view.getByText('Stop loss: 26076.75 · Take profit: 25948.25'));
+  const acknowledge=()=>view.getByRole('checkbox',{name:'I confirm both protection prices for this entry.'}) as HTMLInputElement;
+  assert.equal(acknowledge().checked,false);
+  assert.equal(submit().disabled,true);
+  assert.equal(requests.length,0);
+  fireEvent.click(acknowledge());
+  assert.equal(submit().disabled,false);
+  const quantity=view.getByRole('spinbutton',{name:'Quantity'});
+  fireEvent.change(quantity,{target:{value:'2'}});
+  fireEvent.change(quantity,{target:{value:'1'}});
+  assert.equal(acknowledge().checked,false,'A material edit invalidates an earlier confirmation even if reverted');
+  assert.equal(submit().disabled,true);
+  fireEvent.click(acknowledge());
+  fireEvent.click(submit());
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].manualProtection,{stopLossPrice:26076.75,takeProfitPrice:25948.25});
+  assert.match(requests[0].manualProtectionConfirmationId??'',/^[0-9a-f-]{36}$/);
+  assert.equal(requests[0].stopPrice,undefined,'At the modal boundary the protective stop is separate from the stop-entry trigger');
+  fireEvent.change(sl,{target:{value:''}});
+  fireEvent.change(tp,{target:{value:''}});
+  await waitFor(()=>assert.equal(submit().disabled,false));
+  fireEvent.click(submit());
+  assert.equal(requests.length,2);
+  assert(!Object.prototype.hasOwnProperty.call(requests[1],'manualProtection'));
+  console.log('Manual order modal confirms exact SL/TP or leaves the original order shape untouched.');
+} finally {
+  view.unmount();
+}
