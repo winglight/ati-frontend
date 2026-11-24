@@ -40,6 +40,30 @@ try {
 
   requests.length = 0;
   globalThis.fetch = async (input, options) => {
+    const body = options?.body ? JSON.parse(String(options.body)) : undefined;
+    requests.push({ url: String(input), method: options?.method ?? 'GET', body });
+    return response(body ?? { ...defaults, position_quantity_limits: { MNQ: 2, QQQ: 40 } });
+  };
+  const limits = render(<BrokerAccountRiskSettings accountId="paper-B" adapterId="ibkr_paper" environment="PAPER"
+    token="test" readOnly={false} onDirtyChange={() => {}} />);
+  const mnq = await limits.findByLabelText('MNQ futures (contracts)') as HTMLInputElement;
+  const qqq = limits.getByLabelText('QQQ ETF (shares)') as HTMLInputElement;
+  assert.equal(mnq.value, '2');
+  assert.equal(qqq.value, '40');
+  fireEvent.change(mnq, { target: { value: '1.5' } });
+  fireEvent.submit(limits.container.querySelector('form')!);
+  assert.equal(requests.length, 1);
+  fireEvent.click(limits.getByText('OK'));
+  fireEvent.change(mnq, { target: { value: '3' } });
+  fireEvent.change(qqq, { target: { value: '' } });
+  fireEvent.submit(limits.container.querySelector('form')!);
+  await limits.findByRole('dialog', { name: 'Saved' });
+  assert.deepEqual(requests[1].body, { ...defaults, stop_loss_execution: 'broker_stp', position_quantity_limits: { MNQ: 3 } });
+  assert(requests[1].url.includes('broker_account_id=paper-B'));
+  cleanup();
+
+  requests.length = 0;
+  globalThis.fetch = async (input, options) => {
     requests.push({ url: String(input), method: options?.method ?? 'GET', body: options?.body ? JSON.parse(String(options.body)) : undefined });
     return options?.method === 'POST' ? response({ ...defaults, max_drawdown_ratio: .04 }) : new Response(JSON.stringify({ detail: 'ACCOUNT_RISK_SETTINGS_REQUIRED: old adapter reference only, not effective: {"max_drawdown_ratio":0.03}' }), { status: 409 });
   };

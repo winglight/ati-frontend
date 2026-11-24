@@ -757,6 +757,8 @@ export const fetchRiskRuleEvents = async (
   return fetchJson<RiskRuleEventsResponse>(endpoint, token, { method: 'GET' });
 };
 
+export type PositionLimitSymbol = 'MNQ' | 'QQQ';
+
 export interface GlobalRiskSettingsPayload {
   stop_loss_execution?: 'broker_stp' | 'risk_market';
   max_drawdown_ratio: number;
@@ -766,6 +768,7 @@ export interface GlobalRiskSettingsPayload {
   single_trade_max_loss?: number | null;
   daily_max_loss?: number | null;
   weekend_force_close?: boolean;
+  position_quantity_limits?: Partial<Record<PositionLimitSymbol, number>>;
 }
 
 export interface GlobalRiskSettingsResponse {

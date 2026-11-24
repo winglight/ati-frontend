@@ -187,6 +187,8 @@ function BrokerAccountsModal({ open, onClose }: Props) {
   }, [selected, viewedAccount?.profileId]);
   const viewingAccount = viewedAccount?.profileId === selectedId ? viewedAccount.account : selected?.broker_account;
   const selectedBrokerAccountId = viewingAccount?.id?.trim() || null;
+  const riskAccountEnvironment = viewingAccount?.environment === 'UNKNOWN'
+    ? selected?.environment : viewingAccount?.environment ?? selected?.environment;
   const viewingExecutionAccount = selectedBrokerAccountId === selected?.broker_account?.id &&
     (selected?.adapter_type !== 'ibkr_paper' || (observedExecutionTarget?.profileId === selectedId && observedExecutionTarget.accountId === selectedBrokerAccountId));
   const selectedFunds = viewingExecutionAccount ? selected?.fund_state : null;
@@ -401,7 +403,9 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               {/* Load the selected account policy alongside basic details, and retain it
                   while switching tabs. No timers, account mutation or default fallback. */}
               {open && selectedBrokerAccountId ? <div hidden={settingsTab !== 'risk'}>
-                <BrokerAccountRiskSettings key={`${selected.profile_id}:${selectedBrokerAccountId}:${riskDraftVersion}`} accountId={selectedBrokerAccountId} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} />
+                <BrokerAccountRiskSettings key={`${selected.profile_id}:${selectedBrokerAccountId}:${riskDraftVersion}`}
+                  accountId={selectedBrokerAccountId} adapterId={selected.adapter_type} environment={riskAccountEnvironment}
+                  token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} />
               </div> : null}
               {settingsTab === 'orders' ? selectedBrokerAccountId && !viewingExecutionAccount ? <p>{l('This is not the execution target. Viewing an account does not change execution settings for the active target.', '此账户不是执行目标。查看账户不会修改当前执行目标的订单设置。')}</p> : selectedBrokerAccountId ? (
                 open ? <ExecutionSettingsEditor key={selected.profile_id} profileId={selected.profile_id} token={token} readOnly={!isAdmin || demoMode} onDirtyChange={setDirty} /> : null

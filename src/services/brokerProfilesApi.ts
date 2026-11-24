@@ -32,6 +32,7 @@ export interface BrokerAccountProfile {
   credentials: { configured: boolean };
   broker_account?: {
     id: string;
+    environment?: 'PAPER' | 'LIVE' | 'UNKNOWN';
     masked?: string | null;
     currency?: string | null;
     status?: string | null;
