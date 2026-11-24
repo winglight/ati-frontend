@@ -1,53 +1,187 @@
-import {useCallback,useEffect,useId,useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
 import {resolveRequestUrl} from '@services/config';
 import {registerSessionCache} from '@services/sessionCache';
+import {CopilotApiError, copilotRequest} from './api';
 import {CopilotSessionMap} from './sessionMap';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
+import styles from './AssessmentSettings.module.css';
 
-type Policy={mode:'OFF'|'ADVISORY'|'REQUIRED';assets:string[];timeoutSeconds:number;ttlSeconds:number;revision:number};
-type Write=Omit<Policy,'revision'>&{expectedRevision:number};
-const pending=new CopilotSessionMap<Write>('ati.copilot.policy-pending.v1',(value):value is Write=>Boolean(value)&&typeof value==='object'&&['OFF','ADVISORY','REQUIRED'].includes((value as Write).mode)&&Number.isSafeInteger((value as Write).expectedRevision));
-registerSessionCache(()=>pending.clear());
+type Policy = {mode: 'OFF' | 'ADVISORY' | 'REQUIRED'; assets: string[]; timeoutSeconds: number; ttlSeconds: number; revision: number};
+type PolicyWrite = Omit<Policy, 'revision'> & {expectedRevision: number};
+type Recommendation = {minimumRewardRisk: string; revision: number};
+type RecommendationWrite = Omit<Recommendation, 'revision'> & {expectedRevision: number};
 
-export default function AssessmentSettings({open,onClose,token,ownerKey}:{open:boolean;onClose:()=>void;token:string;ownerKey:string}){
- const {t}=useTranslation(),id=useId();
- const [policy,setPolicy]=useState<Policy|null>(null),[enabled,setEnabled]=useState(false),[before,setBefore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[uncertain,setUncertain]=useState(false);
- const request=useCallback(async(method='GET',body?:Write,signal?:AbortSignal)=>{
-  const response=await fetch(resolveRequestUrl('/ai/assessment-policy'),{method,signal,credentials:'include',headers:{Accept:'application/json',Authorization:'Bearer '+token,'X-ATI-CSRF':'1',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
-  const value=await response.json();if(!response.ok)throw Object.assign(new Error(value.detail?.code||'COPILOT_UNAVAILABLE'),{status:response.status});return value as Policy;
- },[token]);
- const load=useCallback(async(signal?:AbortSignal)=>{
-  setBusy(true);setError(null);
-  try{
-   const value=await request('GET',undefined,signal);if(signal?.aborted)return;
-   const saved=pending.get(ownerKey);
-   if(saved&&(value.revision>saved.expectedRevision))pending.delete(ownerKey);
-   setUncertain(pending.has(ownerKey));setPolicy(value);setEnabled(value.mode!=='OFF');setBefore(value.mode==='REQUIRED');
-  }catch(error){if(!signal?.aborted)setError(error instanceof Error?error.message:'COPILOT_UNAVAILABLE');}
-  finally{if(!signal?.aborted)setBusy(false);}
- },[ownerKey,request]);
- useEffect(()=>{if(!open)return;const controller=new AbortController();setPolicy(null);void load(controller.signal);return()=>controller.abort();},[open,load]); // Read only on opening or explicit recovery.
- const save=async(retry=false)=>{
-  if(!policy||busy||(!retry&&pending.has(ownerKey)))return;
-  const write:Write=(retry?pending.get(ownerKey):undefined)||{mode:enabled?(before?'REQUIRED':'ADVISORY'):'OFF',assets:policy.assets,timeoutSeconds:policy.timeoutSeconds,ttlSeconds:policy.ttlSeconds,expectedRevision:policy.revision};
-  pending.set(ownerKey,write);setBusy(true);setError(null);
-  try{await request('PUT',write);pending.delete(ownerKey);setUncertain(false);onClose();}
-  catch(error){if((error as {status?:number}).status&&((error as {status:number}).status<500))pending.delete(ownerKey);setUncertain(pending.has(ownerKey));setError(error instanceof Error?error.message:'COPILOT_UNAVAILABLE');}
-  finally{setBusy(false);}
- };
- return <Modal open={open} onClose={onClose} title={t('copilot.assistance.settings')} size="lg">
-  {error&&<p role="alert">{t('copilot.assistance.error',{code:error})}</p>}
-  {uncertain&&<p role="status">{t('copilot.assistance.pending')}</p>}
-  {!policy&&<p role="status">{t('common.loading')}</p>}
-  <form onSubmit={event=>{event.preventDefault();void save();}}>
-   <div className={buttons.formGrid}>
-    <label className={buttons.field}><span>{t('copilot.assistance.enabled')}</span><input type="checkbox" checked={enabled} disabled={!policy||busy||uncertain} onChange={event=>setEnabled(event.target.checked)} aria-describedby={id+'-enabled'}/><small id={id+'-enabled'}>{t('copilot.assistance.enabledHelp')}</small></label>
-    <label className={buttons.field}>{t('copilot.assistance.risk')}<select value={before?'PRE':'POST'} disabled={!policy||!enabled||busy||uncertain} onChange={event=>setBefore(event.target.value==='PRE')} aria-describedby={id+'-risk'}><option value="POST">{t('copilot.assistance.post')}</option><option value="PRE">{t('copilot.assistance.pre')}</option></select><small id={id+'-risk'}>{t('copilot.assistance.riskHelp')}</small></label>
-   </div>
-   <p>{t('copilot.assistance.nativeRisk')}</p>
-   <div className={buttons.actions}>{uncertain&&<button type="button" className={buttons.secondaryButton} disabled={busy} onClick={()=>void save(true)}>{t('copilot.retrySame')}</button>}<button type="button" className={buttons.secondaryButton} disabled={busy} onClick={()=>void load()}>{t('copilot.assistance.readStatus')}</button><button type="submit" className={buttons.primaryButton} disabled={!policy||busy||uncertain}>{t('modals.common.save')}</button></div>
-  </form>
- </Modal>;
+const pendingPolicy = new CopilotSessionMap<PolicyWrite>('ati.copilot.policy-pending.v1',
+  (value): value is PolicyWrite => Boolean(value) && typeof value === 'object' &&
+    ['OFF', 'ADVISORY', 'REQUIRED'].includes((value as PolicyWrite).mode) &&
+    Number.isSafeInteger((value as PolicyWrite).expectedRevision));
+const pendingRecommendation = new CopilotSessionMap<RecommendationWrite>('ati.copilot.recommendation-pending.v1',
+  (value): value is RecommendationWrite => Boolean(value) && typeof value === 'object' &&
+    typeof (value as RecommendationWrite).minimumRewardRisk === 'string' &&
+    Number.isSafeInteger((value as RecommendationWrite).expectedRevision));
+registerSessionCache(() => { pendingPolicy.clear(); pendingRecommendation.clear(); });
+
+function errorCode(error: unknown) {
+  return error instanceof CopilotApiError ? error.code : 'COPILOT_UNAVAILABLE';
+}
+
+async function saveSetting<T extends {expectedRevision: number}, R>(
+  pending: CopilotSessionMap<T>, owner: string, write: T, request: (value: T) => Promise<R>
+) {
+  pending.set(owner, write);
+  try {
+    const saved = await request(write);
+    pending.delete(owner);
+    return saved;
+  } catch (error) {
+    if (error instanceof CopilotApiError && error.status < 500) pending.delete(owner);
+    throw error;
+  }
+}
+
+export default function AssessmentSettings({open, onClose, token, ownerKey}: {
+  open: boolean; onClose: () => void; token: string; ownerKey: string
+}) {
+  const {t} = useTranslation();
+  const [policy, setPolicy] = useState<Policy | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [before, setBefore] = useState(false);
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
+  const [minimumRewardRisk, setMinimumRewardRisk] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+
+  const readPolicy = useCallback(async (body?: PolicyWrite, signal?: AbortSignal) => {
+    const response = await fetch(resolveRequestUrl('/ai/assessment-policy'), {
+      method: body ? 'PUT' : 'GET', signal, credentials: 'include',
+      headers: {Accept: 'application/json', Authorization: 'Bearer ' + token, 'X-ATI-CSRF': '1',
+        ...(body ? {'Content-Type': 'application/json'} : {})},
+      ...(body ? {body: JSON.stringify(body)} : {}),
+    });
+    const value = await response.json().catch(() => null);
+    if (!response.ok) throw new CopilotApiError(value?.detail?.code || 'COPILOT_UNAVAILABLE', response.status);
+    return value as Policy;
+  }, [token]);
+  const readRecommendation = useCallback((body?: RecommendationWrite, signal?: AbortSignal) =>
+    copilotRequest<Recommendation>('recommendation-settings', token, body
+      ? {method: 'POST', body: JSON.stringify(body)}
+      : {signal}), [token]);
+
+  const applyPolicy = useCallback((value: Policy) => {
+    setPolicy(value);
+    setEnabled(value.mode !== 'OFF');
+    setBefore(value.mode === 'REQUIRED');
+  }, []);
+  const applyRecommendation = useCallback((value: Recommendation) => {
+    setRecommendation(value);
+    setMinimumRewardRisk(value.minimumRewardRisk);
+  }, []);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setBusy(true);
+    setError(null);
+    const [assessment, settings] = await Promise.allSettled([
+      readPolicy(undefined, signal), readRecommendation(undefined, signal),
+    ]);
+    if (signal?.aborted) return;
+    if (assessment.status === 'fulfilled') {
+      const saved = pendingPolicy.get(ownerKey);
+      if (saved && assessment.value.revision > saved.expectedRevision) pendingPolicy.delete(ownerKey);
+      applyPolicy(assessment.value);
+    } else {
+      setPolicy(null);
+      if (!(assessment.reason instanceof CopilotApiError && assessment.reason.status === 403)) {
+        setError(errorCode(assessment.reason));
+      }
+    }
+    if (settings.status === 'fulfilled') {
+      const saved = pendingRecommendation.get(ownerKey);
+      if (saved && settings.value.revision > saved.expectedRevision) pendingRecommendation.delete(ownerKey);
+      applyRecommendation(settings.value);
+    } else {
+      setRecommendation(null);
+      setError(errorCode(settings.reason));
+    }
+    setUncertain(pendingPolicy.has(ownerKey) || pendingRecommendation.has(ownerKey));
+    setBusy(false);
+  }, [ownerKey, readPolicy, readRecommendation, applyPolicy, applyRecommendation]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setPolicy(null);
+    setRecommendation(null);
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [open, load]);
+
+  const mode = enabled ? (before ? 'REQUIRED' : 'ADVISORY') : 'OFF';
+  const ratio = Number(minimumRewardRisk);
+  const validRatio = ratio >= 0.01 && ratio <= 9999.99;
+  const policyChanged = policy !== null && mode !== policy.mode;
+  const ratioChanged = recommendation !== null && ratio !== Number(recommendation.minimumRewardRisk);
+  const canSave = !busy && !uncertain && (!recommendation || validRatio) && (policyChanged || ratioChanged);
+
+  const save = async (retry = false) => {
+    if (busy || (!retry && !canSave)) return;
+    const assessmentWrite: PolicyWrite | undefined = retry ? pendingPolicy.get(ownerKey) : policy && policyChanged ? {
+      mode, assets: policy.assets, timeoutSeconds: policy.timeoutSeconds, ttlSeconds: policy.ttlSeconds, expectedRevision: policy.revision,
+    } : undefined;
+    const recommendationWrite = retry ? pendingRecommendation.get(ownerKey) : recommendation && ratioChanged ? {
+      minimumRewardRisk, expectedRevision: recommendation.revision,
+    } : undefined;
+    setBusy(true);
+    setError(null);
+    const writes = [];
+    if (assessmentWrite) writes.push(saveSetting(pendingPolicy, ownerKey, assessmentWrite, readPolicy).then(applyPolicy));
+    if (recommendationWrite) {
+      writes.push(saveSetting(pendingRecommendation, ownerKey, recommendationWrite, readRecommendation).then(applyRecommendation));
+    }
+    const results = await Promise.allSettled(writes);
+    const failed = results.find(result => result.status === 'rejected');
+    setUncertain(pendingPolicy.has(ownerKey) || pendingRecommendation.has(ownerKey));
+    setBusy(false);
+    if (failed) setError(errorCode(failed.reason));
+    else if (!retry) onClose();
+  };
+
+  return <Modal open={open} onClose={onClose} title={t('copilot.assistance.settings')}>
+    {error && <p role="alert">{t('copilot.assistance.error', {code: error})}</p>}
+    {uncertain && <p role="status">{t('copilot.assistance.pending')}</p>}
+    {busy && !policy && !recommendation && <p role="status">{t('common.loading')}</p>}
+    <form onSubmit={event => { event.preventDefault(); void save(); }}>
+      <div className={styles.fields}>
+        <label className={styles.field}>
+          <input type="checkbox" checked={enabled} disabled={!policy || busy || uncertain}
+            onChange={event => setEnabled(event.target.checked)}/>
+          <span>{t('copilot.assistance.enabled')}</span>
+        </label>
+        <label className={styles.field}>
+          <span>{t('copilot.assistance.risk')}</span>
+          <select value={before ? 'PRE' : 'POST'} disabled={!policy || !enabled || busy || uncertain}
+            onChange={event => setBefore(event.target.value === 'PRE')}>
+            <option value="POST">{t('copilot.assistance.post')}</option>
+            <option value="PRE">{t('copilot.assistance.pre')}</option>
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>{t('copilot.assistance.minimumRewardRisk')}</span>
+          <input type="number" inputMode="decimal" min="0.01" max="9999.99" step="0.01" required
+            value={minimumRewardRisk} disabled={!recommendation || busy || uncertain}
+            onChange={event => setMinimumRewardRisk(event.target.value)}/>
+          <span aria-hidden="true">:1</span>
+        </label>
+      </div>
+      <div className={`${buttons.actions} ${styles.actions}`}>
+        {uncertain && <button type="button" className={buttons.secondaryButton} disabled={busy}
+          onClick={() => void save(true)}>{t('copilot.retrySame')}</button>}
+        {(error || uncertain) && <button type="button" className={buttons.secondaryButton} disabled={busy}
+          onClick={() => void load()}>{t('copilot.assistance.readStatus')}</button>}
+        <button type="submit" className={buttons.primaryButton} disabled={!canSave}>{t('modals.common.save')}</button>
+      </div>
+    </form>
+  </Modal>;
 }

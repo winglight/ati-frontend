@@ -1,0 +1,67 @@
+.fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.field input[type='checkbox'] {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.field select,
+.field input[type='number'] {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.field input[type='number'] {
+  width: 76px;
+}
+
+.field select {
+  width: auto;
+}
+
+.field :disabled {
+  opacity: 0.6;
+}
+
+.actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .fields {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .field select,
+  .field input[type='number'] {
+    height: 40px;
+    font-size: 16px;
+  }
+}
