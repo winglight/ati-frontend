@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {PositionItem} from '@features/dashboard/types';
 import type {StrategyPositionExitSummary} from '@services/riskApi';
-import {displayedPositionStop, mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget, selectManualNetProtection} from './dashboardExitTargets';
+import {displayedPositionStop, mergeExitOverlayItems, positionExitTargetKey, resolveChartPosition, resolveNativePositionAccount, resolveVerifiedPositionExitTarget} from './dashboardExitTargets';
 
 const position:PositionItem={id:'test-position',symbol:'MNQ',localSymbol:'MNQZ6',contractId:42,accountId:'native-fixture',
   direction:'short',quantity:-1,avgPrice:26016,markPrice:26014.75,pnl:2.5,positionOpenedAt:'2026-11-23T14:30:00Z'};
@@ -104,19 +104,4 @@ test('an exact last recorded broker stop is displayed without promotion to live 
   const duplicateVerified=resolveVerifiedPositionExitTarget(position,fromRisk([duplicate]),scope);
   assert.equal(displayedPositionStop(duplicateVerified?.sl,duplicateVerified?.strategyPositions?.[0]).pending,null);
   assert.equal(resolveVerifiedPositionExitTarget(position,fromRisk([last]),{...scope,environment:'LIVE'}),null);
-});
-
-test('manual net is an explicit signed broker selector, never a fabricated lifecycle',()=>{
-  const current={...position,secType:'FUT'};
-  assert.deepEqual(selectManualNetProtection(current,[current],scope,null),
-    {position_scope:'manual_net',expected_position_quantity:-1,contract_id:42});
-  assert.equal(selectManualNetProtection(current,[current],scope,resolveVerifiedPositionExitTarget(current,fromRisk([owned]),scope)),null);
-  assert.equal(selectManualNetProtection(current,[current],scope,resolveVerifiedPositionExitTarget(current,fromRisk([{...owned,price_editable:false}]),scope)),null);
-  assert.equal(selectManualNetProtection(current,[current],{...scope,nativeAccountId:'other'},null),null);
-  assert.equal(selectManualNetProtection(current,[current,{...current,id:'duplicate'}],scope,null),null);
-  assert.equal(selectManualNetProtection(current,[{...current,quantity:-2}],scope,null),null);
-  assert.equal(selectManualNetProtection(current,[{...current,quantity:1,direction:'long'}],scope,null),null);
-  assert.equal(selectManualNetProtection(current,[{...current,contractId:99}],scope,null),null);
-  assert.equal(selectManualNetProtection({...current,secType:'OPT'},[current],scope,null),null);
-  assert.equal(selectManualNetProtection({...current,direction:'long'},[current],scope,null),null);
 });

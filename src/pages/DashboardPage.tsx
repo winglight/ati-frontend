@@ -61,7 +61,6 @@ import {
   updateDepthSnapshot
 } from '@store/slices/marketSlice';
 import { resolveInitialBarLoadPlan } from '@features/market/history/initialBarLoadPolicy';
-import { refreshAccountPositions } from '@store/thunks/account';
 import { selectAccount } from '@store/slices/accountSlice';
 import {
   assetClassLabel,
@@ -104,7 +103,6 @@ import {
   positionExitTargetKey,
   resolveChartPosition,
   resolveNativePositionAccount,
-  selectManualNetProtection,
   resolveVerifiedPositionExitTarget,
   type ExitOverlayItem,
   type PositionExitScope,
@@ -1070,10 +1068,6 @@ function DashboardPage() {
     void client.connect({ force: true });
   }, []);
 
-  const handleRefreshPositions = useCallback(() => {
-    void dispatch(refreshAccountPositions());
-    setPositionRefreshRevision(revision=>revision+1);
-  }, [dispatch]);
   const handleOpenPositionDetail = useCallback(() => {
     setPositionRefreshRevision(revision=>revision+1);
   }, []);
@@ -1081,49 +1075,36 @@ function DashboardPage() {
   const latestProtectionTargets = useRef(exitOverlayTargets);
   latestProtectionTargets.current = exitOverlayTargets;
   const savingProtection = useRef(new Set<string>());
-  const currentProtectionPositions = useRef(verifiedScopePositions);
-  currentProtectionPositions.current = verifiedScopePositions;
-  const currentProtectionScope = useRef(positionExitScope);
-  currentProtectionScope.current = positionExitScope;
-  const currentBlotterScope = useRef(blotterScope);
-  currentBlotterScope.current = blotterScope;
-
-  const getManualNetProtection = useCallback((position: PositionItem) => currentBlotterScope.current==='account'
-    ? selectManualNetProtection(position, currentProtectionPositions.current, currentProtectionScope.current,
-        latestProtectionTargets.current[positionExitTargetKey(position)]) : null, []);
-
   const savePositionProtection = useCallback(async (
-    position: PositionItem, row: StrategyPositionExitSummary | null, field: PositionExitField, price: number
+    position: PositionItem, row: StrategyPositionExitSummary, field: PositionExitField, price: number
   ) => {
     const account = positionExitScope?.brokerAccountId;
     const accessToken = getToken();
-    const manualNet = row===null ? getManualNetProtection(position) : null;
     const sameScope = () => currentPositionScope.current === positionScopeKey;
-    const exact = () => row && sameScope() &&
+    const exact = () => sameScope() &&
       latestProtectionTargets.current[positionExitTargetKey(position)]?.strategyPositions?.find(candidate =>
         candidate.position_id === row.position_id && candidate.owner_id === row.owner_id &&
         candidate.position_opened_at === row.position_opened_at && candidate.contract_id === row.contract_id &&
         candidate.price_editable === true);
     const contractId = position.contractId;
-    if (!positionScopeKey || !sameScope() || !account || !accessToken || contractId == null ||
-        (row ? row.contract_id!==contractId || !exact() : !manualNet))
+    if (!positionScopeKey || !account || !accessToken || contractId == null ||
+        row.contract_id!==contractId || !exact())
       throw new Error(t('dashboard.positions.protection_unavailable'));
     if (!Number.isFinite(price) || price <= 0) throw new Error(t('dashboard.positions.protection_positive_price'));
     const instrument = symbols.find(item=>item.symbol===position.localSymbol) ?? symbols.find(item=>item.symbol===position.symbol);
     const tick = resolveTickSize(position.symbol, instrument?.tickSize ?? (position.secType === 'STK' ? .01 : null));
     if (tick && Number.isFinite(tick) && Math.abs(price-Math.round(price/tick)*tick)>1e-8)
       throw new Error(t('dashboard.positions.protection_invalid_tick',{tick}));
-    const key = JSON.stringify([positionScopeKey,row?.position_id??`manual-net:${contractId}`,field]);
+    const key = JSON.stringify([positionScopeKey,row.position_id,field]);
     if (savingProtection.current.has(key)) throw new Error(t('dashboard.positions.protection_in_flight'));
     savingProtection.current.add(key);
     try {
-      const levels = {symbol: position.symbol, contract_id: contractId, field, price};
-      const receipt = await updatePositionExitLevel(accessToken, account, row
-        ? {...levels,position_id:row.position_id}
-        : {...levels,position_scope:'manual_net',expected_position_quantity:position.quantity});
-      // Do not promote a save receipt to protection readback or route an exact failure to manual net.
-      if (!sameScope() || (row && !exact())) throw new Error(t('dashboard.positions.protection_unavailable'));
-      if (!receipt.position_id?.trim() || (row ? receipt.position_id !== row.position_id : receipt.position_scope !== 'manual_net') ||
+      const receipt = await updatePositionExitLevel(accessToken, account, {
+        symbol: position.symbol, contract_id: contractId, position_id: row.position_id, field, price
+      });
+      // A save receipt is separate from confirmed protection readback.
+      if (!exact()) throw new Error(t('dashboard.positions.protection_unavailable'));
+      if (receipt.position_id !== row.position_id ||
           receipt.field !== field || !Number.isFinite(receipt.desired_price))
         throw new Error(t('dashboard.positions.protection_verification_required'));
       // Existing Risk rules may tighten a trailing stop. Don't silently mark a
@@ -1150,7 +1131,7 @@ function DashboardPage() {
       savingProtection.current.delete(key);
       if (currentPositionScope.current===positionScopeKey) setPositionRefreshRevision(revision=>revision+1);
     }
-  }, [getManualNetProtection, getToken, positionExitScope?.brokerAccountId, positionScopeKey, symbols, t]);
+  }, [getToken, positionExitScope?.brokerAccountId, positionScopeKey, symbols, t]);
 
   const pendingExitLevelEdits = useRef(new Map<string, { price: number }>());
   const handleChangeExitLevel = useCallback(async (
@@ -1400,6 +1381,7 @@ function DashboardPage() {
       }
       void dispatch(closePosition({
         symbol,
+        accountId: target.accountId,
         contractId: target.contractId ?? null,
         localSymbol: target.localSymbol ?? null
       }));
@@ -1529,10 +1511,8 @@ function DashboardPage() {
           ordersLoading={ordersState.status==='loading'} ordersError={ordersState.error}
           onCreateOrder={handleOpenOrderEntry}
           positions={
-              <PositionsPanel compact exactExitTargets onSavePositionProtection={savePositionProtection}
+              <PositionsPanel compact exactExitTargets
                 onOpenPositionDetail={handleOpenPositionDetail}
-                canSaveManualNetProtection={position=>Boolean(getManualNetProtection(position))}
-                onSaveManualNetProtection={(position,field,price)=>savePositionProtection(position,null,field,price)}
                 positions={displayedPositions.filter(position=>position.quantity!==0)}
                 deploymentId={blotterScope==='strategy'?currentStrategy?.deployment.deploymentId:null}
                 positionAccounts={positionAccountOptions}
@@ -1543,9 +1523,8 @@ function DashboardPage() {
                 exitAtrValues={exitAtrValues}
                 onSelectSymbol={handleSelectSymbol}
                 onConfigureRiskRule={handleConfigureRiskRule}
-                onQuickClosePosition={handleQuickClosePosition}
+                onQuickClosePosition={blotterScope==='account' ? handleQuickClosePosition : undefined}
                 onQuickReversePosition={handleQuickReversePosition}
-                onRefresh={handleRefreshPositions}
                 quickCloseStatus={positionCloseStatus}
                 quickCloseError={positionCloseError}
                 quickReverseStatus={positionReverseStatus}

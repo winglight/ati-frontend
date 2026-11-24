@@ -1184,14 +1184,18 @@ const buildPositionOrderPayload = (selector: PositionOrderSelector): Record<stri
 
 export const closePosition = async (
   token: string,
-  selector: PositionOrderSelector
+  selector: PositionOrderSelector & { accountId?: string | null }
 ): Promise<OrderItem> => {
+  const body = buildPositionOrderPayload(selector);
+  if (selector.accountId) {
+    body.account_id = selector.accountId;
+  }
   const response = await requestJson<OrderResponsePayload>(
     '/orders/close_position',
     token,
     {
       method: 'POST',
-      body: JSON.stringify(buildPositionOrderPayload(selector))
+      body: JSON.stringify(body)
     },
     { errorMessage: '平仓失败' }
   );

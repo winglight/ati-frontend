@@ -50,6 +50,7 @@ export interface CreateOrderArgs extends CreateOrderRequest {}
 
 export interface ClosePositionArgs {
   symbol: string;
+  accountId?: string | null;
   contractId?: number | null;
   localSymbol?: string | null;
 }
@@ -200,12 +201,12 @@ export const submitOrder = createAsyncThunk<OrderItem, CreateOrderArgs, { state:
 
 export const closePosition = createAsyncThunk<OrderItem, ClosePositionArgs, { state: RootState }>(
   'orders/closePosition',
-  async ({ symbol, contractId, localSymbol }: ClosePositionArgs, thunkAPI) => {
+  async ({ symbol, accountId, contractId, localSymbol }: ClosePositionArgs, thunkAPI) => {
     const state = thunkAPI.getState();
     const token = requireToken(state);
 
     try {
-      const result = await closePositionRequest(token, { symbol, contractId, localSymbol });
+      const result = await closePositionRequest(token, { symbol, accountId, contractId, localSymbol });
       thunkAPI.dispatch(addToast({ message: `paper/sim 账户平仓请求已提交 (${symbol})`, variant: 'success' }));
       return result;
     } catch (error) {

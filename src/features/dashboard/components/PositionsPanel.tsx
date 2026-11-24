@@ -2,7 +2,6 @@ import { positionPriceStyle } from '@utils/positionPriceColors';
 import { displayedPositionStop } from '@pages/dashboardExitTargets';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import PositionDetailModal from '@components/modals/PositionDetailModal';
-import type { SaveManualNetProtection, SavePositionProtection } from '@components/modals/PositionProtectionEditor';
 import {
   memo,
   useCallback,
@@ -187,9 +186,6 @@ const watchlistQuoteChanged = (
 
 interface PositionsPanelProps {
   exactExitTargets?: boolean;
-  onSavePositionProtection?: (position:PositionItem,...args:Parameters<SavePositionProtection>)=>ReturnType<SavePositionProtection>;
-  canSaveManualNetProtection?: (position:PositionItem)=>boolean;
-  onSaveManualNetProtection?: (position:PositionItem,...args:Parameters<SaveManualNetProtection>)=>ReturnType<SaveManualNetProtection>;
   onOpenPositionDetail?: () => void;
   watchlistOnly?: boolean;
   deploymentId?: number | null;
@@ -205,7 +201,6 @@ interface PositionsPanelProps {
   onConfigureRiskRule: (position: PositionItem) => void;
   onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
   onQuickReversePosition?: (symbol: string, position: PositionItem) => void;
-  onRefresh?: () => void;
   quickCloseStatus?: RequestStatus;
   quickCloseError?: string | null;
   quickReverseStatus?: RequestStatus;
@@ -538,16 +533,12 @@ function PositionsPanel({
   symbols,
   exitTargets = {},
   exactExitTargets = false,
-  onSavePositionProtection,
-  canSaveManualNetProtection,
-  onSaveManualNetProtection,
   onOpenPositionDetail,
   exitAtrValues = {},
   onSelectSymbol,
   onConfigureRiskRule,
   onQuickClosePosition,
   onQuickReversePosition,
-  onRefresh,
   quickCloseStatus = 'idle',
   quickCloseError,
   quickReverseStatus = 'idle',
@@ -1059,7 +1050,7 @@ function PositionsPanel({
               atrValue={resolvePositionAtr(position)}
               onSelectSymbol={onSelectSymbol}
               onConfigureRiskRule={onConfigureRiskRule}
-              onQuickClosePosition={onQuickClosePosition}
+              onQuickClosePosition={deploymentId == null ? onQuickClosePosition : undefined}
               onQuickReversePosition={onQuickReversePosition}
               isClosingPosition={isClosingPosition}
               isReversingPosition={isReversingPosition}
@@ -1116,15 +1107,24 @@ function PositionsPanel({
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
               title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
-            <td><button type="button" onClick={()=>{setDetailPositionId(position.id);onOpenPositionDetail?.();}}>{wt("详情")}</button><button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button></td>
+            <td>
+              <button type="button" onClick={()=>{setDetailPositionId(position.id);onOpenPositionDetail?.();}}>{wt("详情")}</button>
+              <button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button>
+              {deploymentId == null && row.qty !== 0 && onQuickClosePosition && (
+                <button type="button" onClick={() => onQuickClosePosition(position.symbol, position)}
+                  disabled={isClosingPosition || isReversingPosition}>
+                  {isClosingPosition ? quickClosingLabel : quickCloseLabel}
+                </button>
+              )}
+            </td>
           </tr>;});
         })}
       </tbody></table>
+      {onQuickClosePosition && quickCloseStatus === 'failed' && quickCloseError && (
+        <div className={styles.quickError} role="alert">{quickCloseError}</div>
+      )}
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={detailTarget} atr={detailAtr}
-        onSaveProtection={onSavePositionProtection ? (...args)=>onSavePositionProtection(detailPosition,...args) : undefined}
-        onSaveManualNetProtection={deploymentId == null && canSaveManualNetProtection?.(detailPosition) && onSaveManualNetProtection
-          ? (...args)=>onSaveManualNetProtection(detailPosition,...args) : undefined}
-        onRefreshProtection={onRefresh} onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition),detailTarget)}/> : null}
+        onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition),detailTarget)}/> : null}
     </> : <div className={styles.cardsList}>{sortedPositions.map((position,index)=>renderCard(position,index))}</div>;
   };
 

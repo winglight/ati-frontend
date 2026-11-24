@@ -220,6 +220,14 @@ const unavailable=mapOrderEventToChanges({id:416,pnl:null,realized_pnl:null,pnl_
 assert(unavailable?.changes.pnl===null && unavailable.changes.brokerReportedPnl===813.06,'unavailable canonical event never falls back to broker');
 
 try {
+  globalThis.fetch = async (_input, init) => {
+    assertDeepEqual(JSON.parse(String(init?.body)), {
+      symbol: 'MNQ', contract_id: 42, local_symbol: 'MNQZ6', account_id: 'fixture-account'
+    }, 'Close should include the selected account and contract');
+    return new Response(JSON.stringify({order: {id: 101, symbol: 'MNQ', status: 'Submitted'}}));
+  };
+  await closePosition('test-token', {symbol: 'MNQ', contractId: 42, localSymbol: 'MNQZ6', accountId: 'fixture-account'});
+
   for (const command of [closePosition, reversePosition]) {
     for (const status of ['Rejected', 'Inactive', 'ApiCancelled']) {
       let sends = 0;
