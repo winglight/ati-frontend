@@ -496,20 +496,22 @@ const renderPanel = (
     direction: 'long', quantity: 1, markPrice: null, pnl: 0, multiplier: 2 };
   const saved = mapRiskRule({ id: '1', symbol: 'MNQ', rule_type: 'fixed', enabled: false,
     stop_loss_offset: -30, take_profit_offset: 60, stop_loss_price: null, take_profit_price: null }, undefined);
-  const references = buildFixedRiskRuleOverlays(saved, position);
+  assert(buildFixedRiskRuleOverlays(saved, position).length === 0, 'disabled rules hide both reference lines');
+  const enabled = { ...saved, enabled: true };
+  const references = buildFixedRiskRuleOverlays(enabled, position);
   assert(references[0]?.price === 26775.25 && references[1]?.price === 26865.25,
     'saved offsets should produce the same reference prices as the editor');
-  assert(references.every(line => line.dashed && !line.draggable && /Risk disabled|Risk 未启用/.test(line.label)),
-    'disabled rules draw reference lines with a disabled label');
+  assert(references.every(line => line.dashed && !line.draggable && /Risk reference|Risk 参考/.test(line.label)),
+    'enabled rules draw non-editable reference lines');
   const short = { ...position, direction: 'short' as const, quantity: -1 };
-  const virtual = buildFixedRiskRuleOverlays({ ...saved, enabled: true }, short);
+  const virtual = buildFixedRiskRuleOverlays(enabled, short);
   assert(virtual[0]?.price === 26835.25 && virtual[1]?.price === 26745.25,
     'short reference prices should invert the signed offsets');
   const absolute = mapRiskRule({ symbol: 'MNQ', enabled: true, stop_loss_price: 26780, take_profit_price: 26900 }, undefined);
   const explicit = buildFixedRiskRuleOverlays(absolute, position);
   assert(explicit[0]?.price === 26780 && explicit[1]?.price === 26900, 'absolute prices from the API should render directly');
-  assert(buildFixedRiskRuleOverlays(saved, { ...position, symbol: 'MES' }).length === 0, 'another symbol cannot inherit these levels');
-  assert(buildFixedRiskRuleOverlays(saved, { ...position, quantity: 0 }).length === 0, 'a flat position has no fixed reference levels');
+  assert(buildFixedRiskRuleOverlays(enabled, { ...position, symbol: 'MES' }).length === 0, 'another symbol cannot inherit these levels');
+  assert(buildFixedRiskRuleOverlays(enabled, { ...position, quantity: 0 }).length === 0, 'a flat position has no fixed reference levels');
 })();
 
 console.log('MarketMonitorPanel connection state, risk references and trailing logic tests passed');

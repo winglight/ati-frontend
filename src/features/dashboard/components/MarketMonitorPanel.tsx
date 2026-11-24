@@ -357,11 +357,11 @@ export const resolveRiskPrice = (
 };
 
 export function buildFixedRiskRuleOverlays(rule: RiskRuleItem | null, position: PositionItem | null): PriceOverlay[] {
-  if (rule?.type !== 'fixed' || !position || !rule.symbol ||
+  if (rule?.type !== 'fixed' || !rule.enabled || !position || !rule.symbol ||
       rule.symbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ||
       !Number.isFinite(position.quantity) || position.quantity === 0) return [];
 
-  const description = rule.enabled ? l('Risk reference', 'Risk 参考') : l('Risk disabled', 'Risk 未启用');
+  const description = l('Risk reference', 'Risk 参考');
   const levels = [
     { id: 'sl', offset: rule.stopLossOffset, absolute: rule.stopLossPrice, color: POSITION_PRICE_COLORS.stopLoss },
     { id: 'tp', offset: rule.takeProfitOffset, absolute: rule.takeProfitPrice, color: POSITION_PRICE_COLORS.takeProfit },
