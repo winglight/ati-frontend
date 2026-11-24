@@ -311,7 +311,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       onClose={()=>setContextEditor(null)} onSave={value=>{
         analysisContexts.set(key,value);setSavedAnalysis({key,value});setContextEditor(null);
       }}/>}
-    {token&&<AssessmentSettings key={ownerKey} open={settingsOpen} onClose={()=>setSettingsOpen(false)} token={token} ownerKey={ownerKey}/>}
+    {recentChatScope&&<AssessmentSettings key={'assessment-settings:'+recentChatScope} open={settingsOpen}
+      onClose={()=>setSettingsOpen(false)} getToken={getToken} ownerKey={ownerKey}/>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={permissions?.authorized===true} canAdopt={permissions?.canAdopt===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">

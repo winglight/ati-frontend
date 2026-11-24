@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
 import {resolveRequestUrl} from '@services/config';
@@ -41,8 +41,8 @@ async function saveSetting<T extends {expectedRevision: number}, R>(
   }
 }
 
-export default function AssessmentSettings({open, onClose, token, ownerKey}: {
-  open: boolean; onClose: () => void; token: string; ownerKey: string
+export default function AssessmentSettings({open, onClose, getToken, ownerKey}: {
+  open: boolean; onClose: () => void; getToken: () => string | null; ownerKey: string
 }) {
   const {t} = useTranslation();
   const [policy, setPolicy] = useState<Policy | null>(null);
@@ -53,8 +53,11 @@ export default function AssessmentSettings({open, onClose, token, ownerKey}: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
+  const activeRead = useRef<AbortController | null>(null);
 
   const readPolicy = useCallback(async (body?: PolicyWrite, signal?: AbortSignal) => {
+    const token = getToken();
+    if (!token) throw new CopilotApiError('COPILOT_AUTHORIZATION_CHANGED', 401);
     const response = await fetch(resolveRequestUrl('/ai/assessment-policy'), {
       method: body ? 'PUT' : 'GET', signal, credentials: 'include',
       headers: {Accept: 'application/json', Authorization: 'Bearer ' + token, 'X-ATI-CSRF': '1',
@@ -64,11 +67,14 @@ export default function AssessmentSettings({open, onClose, token, ownerKey}: {
     const value = await response.json().catch(() => null);
     if (!response.ok) throw new CopilotApiError(value?.detail?.code || 'COPILOT_UNAVAILABLE', response.status);
     return value as Policy;
-  }, [token]);
-  const readRecommendation = useCallback((body?: RecommendationWrite, signal?: AbortSignal) =>
-    copilotRequest<Recommendation>('recommendation-settings', token, body
+  }, [getToken]);
+  const readRecommendation = useCallback(async (body?: RecommendationWrite, signal?: AbortSignal) => {
+    const token = getToken();
+    if (!token) throw new CopilotApiError('COPILOT_AUTHORIZATION_CHANGED', 401);
+    return copilotRequest<Recommendation>('recommendation-settings', token, body
       ? {method: 'POST', body: JSON.stringify(body)}
-      : {signal}), [token]);
+      : {signal});
+  }, [getToken]);
 
   const applyPolicy = useCallback((value: Policy) => {
     setPolicy(value);
@@ -80,13 +86,18 @@ export default function AssessmentSettings({open, onClose, token, ownerKey}: {
     setMinimumRewardRisk(value.minimumRewardRisk);
   }, []);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async () => {
+    activeRead.current?.abort();
+    const controller = new AbortController();
+    activeRead.current = controller;
+    const {signal} = controller;
     setBusy(true);
     setError(null);
     const [assessment, settings] = await Promise.allSettled([
       readPolicy(undefined, signal), readRecommendation(undefined, signal),
     ]);
-    if (signal?.aborted) return;
+    if (signal.aborted) return;
+    activeRead.current = null;
     if (assessment.status === 'fulfilled') {
       const saved = pendingPolicy.get(ownerKey);
       if (saved && assessment.value.revision > saved.expectedRevision) pendingPolicy.delete(ownerKey);
@@ -111,11 +122,13 @@ export default function AssessmentSettings({open, onClose, token, ownerKey}: {
 
   useEffect(() => {
     if (!open) return;
-    const controller = new AbortController();
     setPolicy(null);
     setRecommendation(null);
-    void load(controller.signal);
-    return () => controller.abort();
+    void load();
+    return () => {
+      activeRead.current?.abort();
+      activeRead.current = null;
+    };
   }, [open, load]);
 
   const mode = enabled ? (before ? 'REQUIRED' : 'ADVISORY') : 'OFF';
