@@ -667,6 +667,7 @@
       "protection_saved_refreshing": "已保存，正在刷新当前持仓。",
       "protection_price_saved": "已保存{{field}} {{price}}。",
       "protection_unavailable": "当前账户或策略视图无法设置这笔持仓的止损止盈。",
+      "trailUnavailable": "启用跟踪止损需要一笔已核实的持仓，以及生效的止损和止盈价格。",
       "protection_position_changed": "持仓已变化，请刷新后再保存。",
       "protection_ownership_unavailable": "Risk 无法确认这是一笔独立的手动持仓，未更改止损止盈。",
       "protection_invalid_tick": "价格须为 {{tick}} 的整数倍，未更改价格。",

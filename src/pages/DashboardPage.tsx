@@ -114,6 +114,7 @@ import {
 const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
 const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
 const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
+const PositionTrailControl = lazy(() => import('@components/modals/PositionTrailControl'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
@@ -1278,7 +1279,7 @@ function DashboardPage() {
       let loadedRules: RiskRuleItem[];
       try {
         const response = await fetchRiskRules(accessToken);
-        if (request !== riskEditorRequest.current || !getToken()) return;
+        if (request !== riskEditorRequest.current || !getToken() || currentPositionScope.current !== positionScopeKey) return;
         loadedRules = mapRiskRules(response.items ?? [], undefined);
         dispatch(setRiskRules(loadedRules));
       } catch (reason) {
@@ -1295,6 +1296,8 @@ function DashboardPage() {
 
       setRiskRuleContext({
         symbol: latestPosition.symbol,
+        positionKey: positionExitTargetKey(latestPosition),
+        positionScopeKey,
         basePrice: latestPosition.avgPrice,
         quantity: latestPosition.quantity,
         direction: latestPosition.direction,
@@ -1330,8 +1333,9 @@ function DashboardPage() {
         );
       }
       setRiskRuleEditorOpen(true);
+      setPositionRefreshRevision(revision => revision + 1);
     },
-    [dispatch, getToken, positions]
+    [dispatch, getToken, positionScopeKey, positions]
   );
 
   const handleCloseRiskRuleEditor = useCallback(() => {
@@ -1342,6 +1346,10 @@ function DashboardPage() {
     setRiskRuleContext(null);
     dispatch(resetRiskRuleSave());
   }, [dispatch]);
+
+  const riskEditorPositions = riskRuleContext?.positionKey && riskRuleContext.positionScopeKey === positionScopeKey
+    ? exitOverlayTargets[riskRuleContext.positionKey]?.strategyPositions : undefined;
+  const riskEditorPosition = riskEditorPositions?.length === 1 ? riskEditorPositions[0] : undefined;
 
   const handleSubmitRiskRule = useCallback(
     (payload: SaveRiskRuleArgs) => {
@@ -1608,6 +1616,13 @@ function DashboardPage() {
             rule={editingRiskRule}
             defaults={riskRuleDraft}
             context={riskRuleContext}
+            fixedTrailControl={riskRuleContext?.symbol ? (
+              <PositionTrailControl key={`${positionScopeKey}/${riskEditorPosition?.position_id}`}
+                symbol={riskRuleContext.symbol} position={riskEditorPosition}
+                account={positionExitScope?.brokerAccountId}
+                getToken={() => currentPositionScope.current === riskRuleContext.positionScopeKey ? getToken() : null}
+                refresh={handleOpenPositionDetail} />
+            ) : null}
             submitting={riskRuleSaveStatus === 'loading'}
             error={riskRuleSaveError}
             onSubmit={handleSubmitRiskRule}

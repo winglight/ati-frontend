@@ -667,6 +667,7 @@
       "protection_saved_refreshing": "Saved. Refreshing the current position.",
       "protection_price_saved": "Saved {{field}} at {{price}}.",
       "protection_unavailable": "This position cannot be edited from the current account or strategy view.",
+      "trailUnavailable": "Trail Stop needs one verified position with active stop-loss and take-profit levels.",
       "protection_position_changed": "This position changed. Refresh it before saving.",
       "protection_ownership_unavailable": "Risk could not verify a single manual position. Nothing was changed.",
       "protection_invalid_tick": "Enter a price that is a multiple of {{tick}}. The price was not changed.",

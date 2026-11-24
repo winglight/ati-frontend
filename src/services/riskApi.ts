@@ -946,22 +946,33 @@ export interface StrategyPositionExitSummary {
   stop_loss_execution?: 'broker_stp' | 'risk_market';
   confirmed_stop_price?: number | null;
   copilot_trail?: { enabled: boolean; revision: number };
+  manual_trail?: { enabled: boolean; revision: number };
 }
+
+type PositionTrailInput = {
+  symbol: string; contract_id: number; position_id: string;
+  enabled: boolean; expected_revision: number;
+};
+
+type PositionTrailReceipt = {
+  position_id: string; enabled: boolean; revision: number;
+  stop_loss_price: number; take_profit_price: number;
+};
 
 export const updateCopilotTrail = (
   token: string,
   brokerAccountId: string,
-  input: {
-    symbol: string; contract_id: number; position_id: string;
-    operation_id: string; enabled: boolean; expected_revision: number;
-  }
-) => fetchJson<{
-  position_id: string; enabled: boolean; revision: number;
-  stop_loss_price: number; take_profit_price: number;
-}>(
+  input: PositionTrailInput & { operation_id: string },
+) => fetchJson<PositionTrailReceipt>(
   `/risk/exit/copilot-trail?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
   token, { method: 'PUT', body: JSON.stringify(input) },
 );
+
+export const updateManualPositionTrail = (token: string, brokerAccountId: string, input: PositionTrailInput) =>
+  fetchJson<PositionTrailReceipt>(
+    `/risk/exit/manual-trail?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+    token, { method: 'PUT', body: JSON.stringify(input) },
+  );
 
 export interface ExitSymbolSummaryItem {
   symbol: string;

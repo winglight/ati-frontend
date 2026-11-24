@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import Modal from './Modal';
 import styles from './RiskRuleEditorModal.module.css';
@@ -22,6 +22,8 @@ export interface RiskRuleRecommendations {
 
 export interface RiskRuleEditorContext {
   symbol?: string | null;
+  positionKey?: string;
+  positionScopeKey?: string | null;
   basePrice?: number | null;
   quantity?: number | null;
   direction?: 'long' | 'short' | null;
@@ -37,6 +39,7 @@ interface RiskRuleEditorModalProps {
   error?: string | null;
   defaults?: Partial<UpsertRiskRuleInput> | null;
   context?: RiskRuleEditorContext | null;
+  fixedTrailControl?: ReactNode;
   onSubmit: (values: UpsertRiskRuleInput) => void;
   onClose: () => void;
 }
@@ -323,6 +326,7 @@ function RiskRuleEditorModal({
   error,
   defaults,
   context,
+  fixedTrailControl,
   onSubmit,
   onClose
 }: RiskRuleEditorModalProps) {
@@ -804,7 +808,7 @@ function RiskRuleEditorModal({
       open={open}
       onClose={onClose}
       title={modalTitle}
-      subtitle={l('Configure risk stop-loss, take-profit, position, and ATR rules.', '配置风控止损、止盈、仓位及 ATR 规则。')}
+      subtitle={l('Configure stop-loss, take-profit, and ATR rules.', '配置止损、止盈及 ATR 规则。')}
       size="lg"
     >
       <form className={styles.form} onSubmit={handleSubmit}>
@@ -959,6 +963,7 @@ function RiskRuleEditorModal({
                 </label>
               </div>
 
+              {fixedTrailControl}
               <div className={styles.previewRow}>
                 <div className={clsx(styles.previewCard, styles.previewLoss)}>
                   <span className={styles.previewLabel}>{l('Expected Stop-loss PnL', '预期止损 PnL')}</span>
@@ -1135,11 +1140,7 @@ function RiskRuleEditorModal({
           )}
         </section>
 
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <h3 className={styles.sectionTitle}>{l('Position and Loss Limits', '仓位与亏损限制')}</h3>
-          </div>
-          {form.type === 'trailing' ? (
+        {form.type === 'trailing' && <section className={styles.section}>
             <div className={styles.protectiveNotice}>
               <div className={styles.protectiveHeader}>
                 <span className={styles.protectiveBadge}>{l('Protective Stop Loss', '保护性止损')}</span>
@@ -1197,54 +1198,6 @@ function RiskRuleEditorModal({
                 <p className={styles.protectiveHint}>{l('Enter an amount or percentage before confirming.', '填写金额或比例后方可确认。')}</p>
               ) : null}
             </div>
-          ) : null}
-          <div className={styles.gridThreeCols}>
-            <label className={styles.field}>
-              <span className={styles.label}>{l('Net Position Limit', '净头寸上限')}</span>
-              <input
-                className={styles.input}
-                type="number"
-                step="1"
-                value={form.positionLimit.maxNet}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    positionLimit: { ...previous.positionLimit, maxNet: event.target.value }
-                  }))
-                }
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.label}>{l('Long Position Limit', '多头上限')}</span>
-              <input
-                className={styles.input}
-                type="number"
-                step="1"
-                value={form.positionLimit.maxLong}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    positionLimit: { ...previous.positionLimit, maxLong: event.target.value }
-                  }))
-                }
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.label}>{l('Short Position Limit', '空头上限')}</span>
-              <input
-                className={styles.input}
-                type="number"
-                step="1"
-                value={form.positionLimit.maxShort}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    positionLimit: { ...previous.positionLimit, maxShort: event.target.value }
-                  }))
-                }
-              />
-            </label>
-          </div>
           <div className={styles.lossLimitGroup}>
             <div className={styles.lossLimitHeader}>
               <span className={styles.label}>{l('Unrealized Loss Threshold', '未实现亏损阈值')}</span>
@@ -1296,7 +1249,7 @@ function RiskRuleEditorModal({
                 : null}
             </span>
           </div>
-        </section>
+        </section>}
 
         <section className={styles.section}>
           <label className={clsx(styles.field, styles.notesField)}>
