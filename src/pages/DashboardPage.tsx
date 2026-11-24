@@ -426,12 +426,9 @@ function DashboardPage() {
   const selectedExitTarget = selectedPosition?.contractId != null && selectedPosition.accountId===positionExitScope?.nativeAccountId
     ? exitOverlayTargets[positionExitTargetKey(selectedPosition)] ?? null : null;
   const inlineRiskRule = useMemo(() => {
-    const matched = riskRules.find((rule) => rule.symbol === effectiveSymbol);
-    if (matched) {
-      return matched;
-    }
-    return riskRules.find((rule) => !rule.symbol) ?? null;
-  }, [riskRules, effectiveSymbol]);
+    const symbol = selectedPosition?.symbol.trim().toUpperCase();
+    return symbol ? riskRules.find(rule => rule.symbol?.trim().toUpperCase() === symbol) ?? null : null;
+  }, [riskRules, selectedPosition]);
 
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
   useOrdersRealtime({ enabled: ordersReady });
@@ -1256,9 +1253,24 @@ function DashboardPage() {
   }, []);
 
   const riskEditorRequest = useRef(0);
+  useEffect(() => {
+    const accessToken = getToken();
+    if (!scopeKey || !accessToken) return;
+    let current = true;
+    const request = riskEditorRequest.current;
+    void fetchRiskRules(accessToken).then(response => {
+      if (current && request === riskEditorRequest.current) {
+        dispatch(setRiskRules(mapRiskRules(response.items ?? [], undefined)));
+      }
+    }).catch(() => {
+      // Opening the editor retries the read and reports any error there.
+    });
+    return () => { current = false; };
+  }, [dispatch, getToken, scopeKey]);
+
   const handleConfigureRiskRule = useCallback(
     async (position: typeof positions[number]) => {
-      const latestPosition = positions.find((item) => item.symbol === position.symbol) ?? position;
+      const latestPosition = positions.find(item => item.id === position.id && item.accountId === position.accountId) ?? position;
       dispatch(resetRiskRuleSave());
       const request = ++riskEditorRequest.current;
       const accessToken = getToken();
@@ -1273,7 +1285,8 @@ function DashboardPage() {
         dispatch(addToast({message: reason instanceof Error ? reason.message : wt("无法读取当前风控配置"), variant:'error'}));
         return;
       }
-      const existingRule = loadedRules.find((rule) => rule.symbol === latestPosition.symbol) ?? null;
+      const symbol = latestPosition.symbol.trim().toUpperCase();
+      const existingRule = loadedRules.find(rule => rule.symbol?.trim().toUpperCase() === symbol) ?? null;
       const computed = computeRiskTargets({
         symbol: latestPosition.symbol,
         avgPrice: latestPosition.avgPrice,

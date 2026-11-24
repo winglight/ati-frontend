@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { fetchAccountRiskSettings, saveGlobalRiskSettings, RiskApiError, type GlobalRiskSettingsPayload, type PositionLimitSymbol } from '@services/riskApi';
 import { useTranslation } from '@i18n';
 import Modal from '@components/modals/Modal';
@@ -31,6 +31,7 @@ export default function BrokerAccountRiskSettings({ accountId, adapterId, enviro
   const [weekend, setWeekend] = useState(false);
   const [stopExecution, setStopExecution] = useState<'broker_stp' | 'risk_market'>('broker_stp');
   const [quantityLimits, setQuantityLimits] = useState<Record<PositionLimitSymbol, string>>({ MNQ: '', QQQ: '' });
+  const quantityLimitHelpId = useId();
   const quantitySymbols: PositionLimitSymbol[] = [];
   if (adapterId === 'ibkr_paper' && (environment === 'PAPER' || environment === 'LIVE')) quantitySymbols.push('MNQ');
   if ((adapterId === 'ibkr_paper' || adapterId === 'alpaca_paper') && environment === 'PAPER') quantitySymbols.push('QQQ');
@@ -140,8 +141,7 @@ export default function BrokerAccountRiskSettings({ accountId, adapterId, enviro
     }
   };
 
-  return <><form noValidate className={styles.form} onSubmit={event => { event.preventDefault(); if (!readOnly && loaded && !saving) void save(); }}>
-    <p>{l('Settings apply only to this account. Saving does not clear an existing trading halt.', '设置仅作用于当前查看的账户；保存不会解除已有交易暂停。')}</p>
+  return <><form noValidate className={`${styles.form} ${styles.riskForm}`} onSubmit={event => { event.preventDefault(); if (!readOnly && loaded && !saving) void save(); }}>
     {error ? <div role="alert" className={styles.error}>{error}{!loaded ? <button type="button" className={styles.secondaryButton} onClick={() => setRetry(value => value + 1)}>{l('Retry', '重试')}</button> : null}</div> : null}
     {!loaded && !error ? <p>{l('Loading account settings…', '正在加载账户设置…')}</p> : null}
     {configurationRequired ? <p role="status">{l('Account risk settings are missing; checks requiring these settings cannot be evaluated. Any legacy configuration shown is reference only, not effective for this account. Enter and save a complete account policy; no fallback values have been copied. This does not add an entry block or clear an existing halt.', '缺少账户级风控配置，依赖这些配置的检查无法评估。若显示旧配置，其仅供参考，未生效到账户。请完整填写并明确保存；此表单未复制任何回退值。此状态不新增开仓阻断，也不会解除已有风控暂停。')}</p> : null}
@@ -152,20 +152,19 @@ export default function BrokerAccountRiskSettings({ accountId, adapterId, enviro
         <option value="risk_market">{l('Risk market exit on price crossing', '风控订阅触价后市价平仓')}</option>
       </select></label>
       {fields.map(field => <label key={field.key}>{l(field.en, field.zh)}<input type="number" required={!field.optional} min={field.min} max={field.max} step={field.step} value={values[field.key] ?? ''} placeholder={field.optional ? l('Not enabled', '未启用') : undefined} disabled={readOnly || saving} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); onDirtyChange(true); }} /></label>)}
-      {quantitySymbols.length ? <fieldset className={styles.form}>
-        <legend>{l('Position quantity limits', '持仓数量上限')}</legend>
-        <p>{l('Each limit caps both the size of an opening order and the total position after it fills.', '每项上限同时约束单笔开仓数量及成交后的合计持仓。')}</p>
-        {quantitySymbols.map(symbol => <label key={symbol}>
-          {symbol === 'MNQ' ? l('MNQ futures (contracts)', 'MNQ 期货（手）') : l('QQQ ETF (shares)', 'QQQ ETF（股）')}
-          <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={quantityLimits[symbol]}
-            placeholder={environment === 'LIVE' ? l('Required for live futures', '实盘期货必填') : l('No limit', '无上限')}
-            disabled={readOnly || saving} onChange={event => {
-              setQuantityLimits(previous => ({ ...previous, [symbol]: event.target.value }));
-              onDirtyChange(true);
-            }} />
-        </label>)}
-      </fieldset> : null}
-      <label><input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />{l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}</label>
+      {quantitySymbols.map((symbol, index) => <label key={symbol} className={index === 0 ? styles.firstQuantityLimit : undefined}>
+        {symbol === 'MNQ' ? l('MNQ futures position limit (contracts)', 'MNQ 期货持仓上限（手）') : l('QQQ ETF position limit (shares)', 'QQQ ETF 持仓上限（股）')}
+        <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={quantityLimits[symbol]} aria-describedby={quantityLimitHelpId}
+          placeholder={l('No limit', '无上限')} disabled={readOnly || saving} onChange={event => {
+            setQuantityLimits(previous => ({ ...previous, [symbol]: event.target.value }));
+            onDirtyChange(true);
+          }} />
+      </label>)}
+      {quantitySymbols.length ? <p id={quantityLimitHelpId} className={styles.riskFieldHelp}>{l('Each limit caps both the size of an opening order and the total position after it fills.', '每项上限同时约束单笔开仓数量及成交后的合计持仓。')}</p> : null}
+      <label className={styles.weekendControl}>
+        <input type="checkbox" disabled={readOnly || saving} checked={weekend} onChange={event => { setWeekend(event.target.checked); onDirtyChange(true); }} />
+        {l('Close before weekend / scheduled halt', '周末／例行停盘前强制平仓')}
+      </label>
       {!readOnly ? <div className={styles.actions}><button type="button" className={styles.secondaryButton} disabled={!defaults || saving} onClick={() => { if (defaults) { restore(defaults); onDirtyChange(true); } }}>{l('Restore defaults', '恢复默认')}</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? l('Saving…', '保存中…') : l('Save account risk', '保存账户风控')}</button></div> : null}
     </> : null}
   </form>

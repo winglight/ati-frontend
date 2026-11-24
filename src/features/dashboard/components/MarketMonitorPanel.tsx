@@ -38,7 +38,7 @@ import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
 import { useLatestBarRecovery } from '@features/market/history/useLatestBarRecovery';
 import type { PositionExitField, StrategyPositionExitSummary } from '@services/riskApi';
-import { computeRiskTargets } from '@utils/riskDefaults';
+import { computeRiskTargets, priceFromDirectionalOffset } from '@utils/riskDefaults';
 import styles from './MarketMonitorPanel.module.css';
 import { extractRootSymbol, normalizePriceByTick } from '../utils/priceFormatting';
 
@@ -356,7 +356,27 @@ export const resolveRiskPrice = (
   return direction === 'long' ? base + distance : base - distance;
 };
 
-  function MarketMonitorPanel({
+export function buildFixedRiskRuleOverlays(rule: RiskRuleItem | null, position: PositionItem | null): PriceOverlay[] {
+  if (rule?.type !== 'fixed' || !position || !rule.symbol ||
+      rule.symbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ||
+      !Number.isFinite(position.quantity) || position.quantity === 0) return [];
+
+  const description = rule.enabled ? l('Risk reference', 'Risk 参考') : l('Risk disabled', 'Risk 未启用');
+  const levels = [
+    { id: 'sl', offset: rule.stopLossOffset, absolute: rule.stopLossPrice, color: POSITION_PRICE_COLORS.stopLoss },
+    { id: 'tp', offset: rule.takeProfitOffset, absolute: rule.takeProfitPrice, color: POSITION_PRICE_COLORS.takeProfit },
+  ];
+  const overlays: PriceOverlay[] = [];
+  for (const { id, offset, absolute, color } of levels) {
+    const price = absolute ?? (offset == null || offset === 0 ? null
+      : priceFromDirectionalOffset(position.avgPrice, offset, position.direction));
+    if (price == null || !Number.isFinite(price) || price <= 0) continue;
+    overlays.push({ id: `risk-rule:${id}`, price, label: `${id.toUpperCase()} · ${description}`, color, dashed: true });
+  }
+  return overlays;
+}
+
+function MarketMonitorPanel({
   viewportHeight,
   symbols,
   workspaceControls,
@@ -375,6 +395,7 @@ export const resolveRiskPrice = (
 
   builtinIndicatorsError = null,
   position,
+  riskRule,
   onSymbolChange,
   onTimeframeChange,
     onLoadEarlier,
@@ -545,7 +566,6 @@ export const resolveRiskPrice = (
     exitTarget?.sl != null && Number.isFinite(exitTarget.sl) ? exitTarget.sl : null;
   const exitTakeProfitPrice =
     exitTarget?.tp != null && Number.isFinite(exitTarget.tp) ? exitTarget.tp : null;
-  // Keep chart overlays consistent with the position card by using Exit Engine targets only.
   const overlayStopLossPrice =
     hasPosition && exitStopLossPrice != null ? exitStopLossPrice : null;
   const overlayTakeProfitPrice =
@@ -633,6 +653,11 @@ export const resolveRiskPrice = (
         dashed: true
       });
     }
+    for (const reference of buildFixedRiskRuleOverlays(riskRule, position)) {
+      if (!next.some(overlay => overlay.color === reference.color && overlay.price === reference.price)) {
+        next.push(reference);
+      }
+    }
     return next;
   }, [
     effectiveLastPrice,
@@ -642,6 +667,7 @@ export const resolveRiskPrice = (
     overlayStopLossPrice,
     overlayTakeProfitPrice,
     position,
+    riskRule,
     selectedInstrument?.tickSize,
     selectedInstrument?.secType,
     selectedSymbol,

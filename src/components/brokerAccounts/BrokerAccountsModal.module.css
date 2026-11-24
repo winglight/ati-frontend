@@ -67,6 +67,13 @@
 
 .feeForm > p, .feeForm > [role="alert"] { grid-column: 1 / -1; }
 
+.riskForm > p, .riskForm > [role="alert"], .riskForm > .weekendControl { grid-column: 1 / -1; }
+.riskForm > label { grid-template-rows: 1fr auto; }
+.firstQuantityLimit { grid-column-start: 1; }
+.riskFieldHelp { margin: 0; color: var(--color-text-secondary); }
+.riskForm .weekendControl { display: flex; align-items: center; gap: .5rem; justify-self: start; }
+.riskForm .weekendControl input { flex: none; width: 1rem; height: 1rem; min-height: 0; padding: 0; margin: 0; }
+
 .feeCatalog { grid-column: 1 / -1; font-size: 12px; }
 .feeCatalog table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 .feeCatalog th, .feeCatalog td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--color-border-subtle); }

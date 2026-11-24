@@ -46,8 +46,8 @@ try {
   };
   const limits = render(<BrokerAccountRiskSettings accountId="paper-B" adapterId="ibkr_paper" environment="PAPER"
     token="test" readOnly={false} onDirtyChange={() => {}} />);
-  const mnq = await limits.findByLabelText('MNQ futures (contracts)') as HTMLInputElement;
-  const qqq = limits.getByLabelText('QQQ ETF (shares)') as HTMLInputElement;
+  const mnq = await limits.findByLabelText('MNQ futures position limit (contracts)') as HTMLInputElement;
+  const qqq = limits.getByLabelText('QQQ ETF position limit (shares)') as HTMLInputElement;
   assert.equal(mnq.value, '2');
   assert.equal(qqq.value, '40');
   fireEvent.change(mnq, { target: { value: '1.5' } });
@@ -60,6 +60,21 @@ try {
   await limits.findByRole('dialog', { name: 'Saved' });
   assert.deepEqual(requests[1].body, { ...defaults, stop_loss_execution: 'broker_stp', position_quantity_limits: { MNQ: 3 } });
   assert(requests[1].url.includes('broker_account_id=paper-B'));
+  cleanup();
+
+  requests.length = 0;
+  const live = render(<BrokerAccountRiskSettings accountId="live-B" adapterId="ibkr_paper" environment="LIVE"
+    token="test" readOnly={false} onDirtyChange={() => {}} />);
+  const liveMnq = await live.findByLabelText('MNQ futures position limit (contracts)') as HTMLInputElement;
+  assert.equal(liveMnq.placeholder, 'No limit');
+  assert.equal(liveMnq.required, false);
+  assert.equal(live.queryByText('Settings apply only to this account. Saving does not clear an existing trading halt.'), null);
+  fireEvent.change(liveMnq, { target: { value: '' } });
+  fireEvent.click(live.getByRole('checkbox', { name: 'Close before weekend / scheduled halt' }));
+  fireEvent.submit(live.container.querySelector('form')!);
+  await live.findByRole('dialog', { name: 'Saved' });
+  assert.deepEqual(requests[1].body, { ...defaults, weekend_force_close: true, stop_loss_execution: 'broker_stp', position_quantity_limits: {} });
+  assert(requests[1].url.includes('broker_account_id=live-B'));
   cleanup();
 
   requests.length = 0;

@@ -46,6 +46,8 @@ export interface RiskRulePayload {
   } | null;
   stop_loss_offset?: number | null;
   take_profit_offset?: number | null;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
   trailing_stop?: RiskRuleTrailingPayload | null;
   atr_params?: RiskRuleAtrConfigPayload | null;
   notes?: string | null;
@@ -364,6 +366,8 @@ export const mapRiskRule = (
     enabled: payload.enabled,
     stopLossOffset: normalizeDirectionalOffset(payload.stop_loss_offset),
     takeProfitOffset: normalizeDirectionalOffset(payload.take_profit_offset),
+    stopLossPrice: normalizeDirectionalOffset(payload.stop_loss_price),
+    takeProfitPrice: normalizeDirectionalOffset(payload.take_profit_price),
     trailingDistance: trailing?.price_distance ?? null,
     trailingPercent: trailing?.percent ?? null,
     atrMultiplier,
