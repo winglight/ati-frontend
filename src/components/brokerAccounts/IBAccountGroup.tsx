@@ -209,7 +209,7 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
       {!group.accounts.length ? <p>{l('No registered accounts yet. Unknown environment is not assumed to be Paper.', '尚无已登记账户；未知环境不会默认视为 Paper。')}</p> : null}
       <div className={styles.actions}>
         <button type="button" className={styles.secondaryButton} onClick={() => reload.current(true)} disabled={busy}>{l('Refresh observation', '刷新观察')}</button>
-        {Array.from(uncertainResets).map(accountId => <button key={accountId} type="button" disabled={busy} onClick={() => void verifyReset(accountId, contextGeneration.current)}>{l('Verify reset outcome', '核对重置结果')} · {group.accounts.find(account => account.id === accountId)?.masked || l('Selected account', '所选账户')}</button>)}
+        {Array.from(uncertainResets).map(accountId => <button key={accountId} type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void verifyReset(accountId, contextGeneration.current)}>{l('Verify reset outcome', '核对重置结果')} · {group.accounts.find(account => account.id === accountId)?.masked || l('Selected account', '所选账户')}</button>)}
         {!readOnly && selected ? <button type="button" className={styles.secondaryButton} disabled={busy || uncertainResets.has(selected.id)} onClick={() => {
           setResetTarget(selected);
           setError(null);
@@ -223,19 +223,25 @@ export default function IBAccountGroup({ profileId, token, selectedAccountId, re
         {!readOnly && group.observed.status !== 'UNAVAILABLE' && group.observed.identity_hash && group.observed.environment_source !== 'USER_CONFIRMED' ? <button type="button" className={styles.secondaryButton} disabled={busy || uncertainLabel} onClick={() => { setRegistration(group); setEnvironment(''); setError(null); }}>{l('Confirm account environment label', '确认账户环境标签')}</button> : null}
       </div>
     </> : <p>{l('Loading registered accounts…', '正在加载已登记账户…')}</p>}
-    <Modal open={Boolean(resetTarget)} title={l('Reset this account only', '仅重置此账户')} onClose={() => { if (!busy) setResetTarget(null); }}>
+    <Modal open={Boolean(resetTarget)} title={l('Reset this account only', '仅重置此账户')} onClose={() => { if (!busy) setResetTarget(null); }}
+      footer={<>
+        <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => setResetTarget(null)}>{l('Cancel', '取消')}</button>
+        <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => void reset()}>{l('Confirm reset', '确认重置')}</button>
+      </>}>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       <p>{resetTarget ? label(resetTarget) : ''}</p>
       <p>{l('Release this account’s automatic global halt for 24 hours, including across midnight and service restarts. On expiry, the existing policy is evaluated again. Order, position and protective exit limits continue to apply.', '解除该账户自动全局暂停24小时，跨午夜和服务重启仍有效。到期后按原规则重新评估；单笔、仓位和保护性退出限额继续生效。')}</p>
-      <div className={styles.actions}><button type="button" disabled={busy} onClick={() => setResetTarget(null)}>{l('Cancel', '取消')}</button><button type="button" disabled={busy} onClick={() => void reset()}>{l('Confirm reset', '确认重置')}</button></div>
     </Modal>
-    <Modal open={Boolean(registration)} title={l('Confirm account environment label', '确认账户环境标签')} onClose={() => { if (!busy) setRegistration(null); }}>
+    <Modal open={Boolean(registration)} title={l('Confirm account environment label', '确认账户环境标签')} onClose={() => { if (!busy) setRegistration(null); }}
+      footer={<>
+        <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => setRegistration(null)}>{l('Cancel', '取消')}</button>
+        <button type="button" className={styles.primaryButton} disabled={busy || !environment} onClick={() => void register()}>{l('Save label only', '仅保存标签')}</button>
+      </>}>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       <p>{registration?.observed.masked}</p>
       <p>{l('Confirm the environment label for the account observed by Gateway. This optional label does not gate trading or risk reset, and does not switch Gateway. Account name and port are not proof.', '确认 Gateway 已观察账户的环境标签。此辅助标签不阻塞交易或风控重置，也不会切换 Gateway；账户名称和端口不是环境证明。')}</p>
       <label>{l('Confirmed environment', '确认的环境')}<select value={environment} disabled={busy} onChange={event => setEnvironment(event.target.value as 'PAPER' | 'LIVE' | '')}><option value="">{l('Select…', '请选择…')}</option><option value="PAPER">PAPER</option><option value="LIVE">LIVE</option></select></label>
       {environment === 'LIVE' ? <p className={styles.error}>{l('LIVE represents a real-money account. Account ledgers and risk remain isolated.', 'LIVE 表示真实资金账户。各账户账本与风控仍独立隔离。')}</p> : null}
-      <div className={styles.actions}><button type="button" disabled={busy} onClick={() => setRegistration(null)}>{l('Cancel', '取消')}</button><button type="button" disabled={busy || !environment} onClick={() => void register()}>{l('Save label only', '仅保存标签')}</button></div>
     </Modal>
   </section>;
 }

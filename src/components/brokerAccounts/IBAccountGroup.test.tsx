@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import IBAccountGroup from './IBAccountGroup';
+import styles from './BrokerAccountsModal.module.css';
 import i18n from '@i18n';
 import { accountSnapshotIdentity, type BrokerAccountGroup } from '@services/brokerAccountGroupsApi';
 
@@ -61,7 +62,11 @@ try {
   assert(ui.getByText(/Gateway observed.*UNKNOWN/));
   // Unknown/disconnected observation is never a prerequisite for resetting a known target.
   fireEvent.click(ui.getByRole('button',{name:'Reset selected account halt'}));
-  fireEvent.click(ui.getByRole('button',{name:'Cancel'}));
+  const resetDialog = within(ui.getByRole('dialog', { name: 'Reset this account only' }));
+  const resetCancel = resetDialog.getByRole('button', { name: 'Cancel' });
+  assert(resetCancel.classList.contains(styles.secondaryButton));
+  assert(resetDialog.getByRole('button', { name: 'Confirm reset' }).classList.contains(styles.primaryButton));
+  fireEvent.click(resetCancel);
   assert.equal(writes.length,0);
   fireEvent.click(ui.getByRole('button',{name:'Reset selected account halt'}));
   fireEvent.keyDown(window,{key:'Escape'});
@@ -87,7 +92,11 @@ try {
   await ui.findByText(/not confirmed clear/);
   // Explicit native observation mapping; empty environment cannot submit, not a switch.
   fireEvent.click(ui.getByRole('button',{name:'Confirm account environment label'}));
-  assert((ui.getByRole('button',{name:'Save label only'}) as HTMLButtonElement).disabled);
+  const registrationDialog = within(ui.getByRole('dialog', { name: 'Confirm account environment label' }));
+  const saveLabel = registrationDialog.getByRole<HTMLButtonElement>('button', { name: 'Save label only' });
+  assert(registrationDialog.getByRole('button', { name: 'Cancel' }).classList.contains(styles.secondaryButton));
+  assert(saveLabel.classList.contains(styles.primaryButton));
+  assert(saveLabel.disabled);
   fireEvent.change(ui.getByLabelText('Confirmed environment'),{target:{value:'LIVE'}});
   assert(ui.getByText(/real-money account/));
   fireEvent.click(ui.getByRole('button',{name:'Save label only'}));
