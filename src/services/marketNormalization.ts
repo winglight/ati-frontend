@@ -336,8 +336,9 @@ export const normalizeTickerPayload = (
     toNumber(payload.bid_ask_spread) ??
     toNumber(payload.bidAskSpread) ??
     (bid !== null && ask !== null ? Math.abs(ask - bid) : null);
-  const priceSource = payload.price_source ?? payload.priceSource;
-  const isBarClose = typeof priceSource === 'string' && priceSource.toLowerCase().startsWith('bar_close');
+  const source = payload.price_source ?? payload.priceSource;
+  const priceSource = typeof source === 'string' ? source.trim().toLowerCase() : null;
+  const isBarClose = priceSource?.startsWith('bar_close');
   return {
     symbol: resolvedSymbol,
     bid,
@@ -350,6 +351,7 @@ export const normalizeTickerPayload = (
     // Period volume reaches the chart through the authoritative bar stream.
     volume: isBarClose ? null : toNumber(payload.volume),
     close,
+    ...(priceSource ? { priceSource } : {}),
     midPrice,
     spread,
     change,

@@ -40,7 +40,7 @@ if (!globalContext.window) {
 
 import type { AnyAction } from '@reduxjs/toolkit';
 import type { AppDispatch } from '@store/index';
-import marketReducer, { setMarketKlineSnapshot } from '@store/slices/marketSlice';
+import marketReducer, { setMarketKlineSnapshot, setSelectedSymbol, setSelectedTimeframe } from '@store/slices/marketSlice';
 import { fetchMarketSnapshot } from '@store/thunks/fetchMarketSnapshot';
 import { normalizePriceByTick } from '@features/dashboard/utils/priceFormatting';
 import {
@@ -1355,6 +1355,60 @@ await (async () => {
     !dispatched.some((action) => action.type === 'toast/addToast'),
     'normalized matching bar event should not emit a toast'
   );
+})();
+
+(() => {
+  let state = marketReducer(undefined, setSelectedSymbol('MNQ'));
+  state = marketReducer(state, setSelectedTimeframe('5m'));
+  const dispatch = ((action: AnyAction) => {
+    state = marketReducer(state, action);
+    return action;
+  }) as AppDispatch;
+  const client = new MarketRealtimeClient({
+    dispatch,
+    tokenProvider: () => 'token',
+    symbolProvider: () => 'MNQ',
+    timeframeProvider: () => '5m'
+  }) as unknown as {
+    handleEvent: (message: unknown) => void;
+    lastTickerDispatchedAt: number;
+    lastBarDispatchedAt: number;
+  };
+  const sendQuote = (payload: Record<string, unknown>, topic = 'market.price.latest-MNQ') => {
+    client.lastTickerDispatchedAt = 0;
+    client.handleEvent({ event: topic, payload: { symbol: 'MNQ', ...payload } });
+  };
+  const previousClose = 26275.75;
+  const timestamp = '2026-11-25T14:50:00.000Z';
+  sendQuote({ close: previousClose, timestamp }, 'market.ticker-MNQ');
+  assert(!state.kline, 'a close-only ticker must not open a provisional candle');
+  sendQuote({ last: 25137.25, close: previousClose, timestamp });
+  sendQuote({ price: previousClose, price_source: 'close', close: previousClose, timestamp: '2026-11-25T14:51:00Z' });
+  assert(state.ticker?.close === previousClose, 'the quote must retain the reference close');
+  sendQuote({ last: 25255, close: previousClose, timestamp: '2026-11-25T14:54:59Z' });
+  assertDeepEqual(state.kline?.bars[0], {
+    timestamp, open: 25137.25, high: 25255, low: 25137.25, close: 25255, volume: 0
+  }, 'a latest-price fallback to the previous close must not leave a wick in the candle');
+
+  const closed = { timestamp, open: 25137.25, high: 25281.75, low: 25101, close: 25255, volume: 69549 };
+  client.handleEvent({
+    event: 'market.bar-MNQ-5m',
+    payload: { symbol: 'MNQ', timeframe: 'bar_5m', bar: closed }
+  });
+  assertDeepEqual(state.kline?.bars, [closed], 'the broker 5m update must replace the provisional candle');
+  assert(!state.provisionalBarTimestamps[timestamp], 'the confirmed candle should clear its provisional status');
+
+  client.lastBarDispatchedAt = 0;
+  client.handleEvent({
+    event: 'market.bar-MNQ-5m',
+    payload: { symbol: 'MNQ', timeframe: 'bar_5m', bars: [closed] }
+  });
+  assert(state.kline?.timeframe === '5m', 'a broker bar snapshot must keep the active chart timeframe');
+  client.handleEvent({
+    event: 'market.bar-MNQ-1h',
+    payload: { symbol: 'MNQ', timeframe: 'bar_1h', bars: [{ ...closed, high: 26351.75 }] }
+  });
+  assertDeepEqual(state.kline?.bars, [closed], 'a different timeframe must not overwrite the 5m snapshot');
 })();
 
 (() => {

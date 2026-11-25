@@ -634,6 +634,7 @@ export interface MarketTickerSnapshot {
   lastSize?: number | null;
   volume?: number | null;
   close?: number | null;
+  priceSource?: string;
   midPrice?: number | null;
   spread?: number | null;
   change?: number | null;

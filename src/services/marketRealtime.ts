@@ -167,6 +167,11 @@ const KNOWN_TOPIC_BASES = [
 
 const MARKET_EVENT_TOPIC_BASES = new Set<string>(KNOWN_TOPIC_BASES.map((topic) => topic.toLowerCase()));
 
+const canonicalTimeframe = (value: string | null | undefined): string => {
+  const trimmed = value?.trim() ?? '';
+  return trimmed === '1M' ? '1mo' : trimmed.toLowerCase().replace(/^bar_/, '');
+};
+
 const TICKER_DISPATCH_INTERVAL_MS = 500;
 const BAR_DISPATCH_INTERVAL_MS = 500;
 const SYMBOL_MISMATCH_DIAGNOSTIC_INTERVAL_MS = 5000;
@@ -737,7 +742,6 @@ export class MarketRealtimeClient {
     // a late rejection for the previous selection must not stop the new chart.
     const selectedSymbol = this.normalizeOptionalString(this.symbolProvider());
     const selectedTimeframe = this.normalizeOptionalString(this.timeframeProvider());
-    const canonicalTimeframe = (value: string) => value.toLowerCase().replace(/^bar_/, '');
     if ((symbol && selectedSymbol && symbol.toUpperCase() !== selectedSymbol.toUpperCase()) ||
         (timeframe && selectedTimeframe && canonicalTimeframe(timeframe) !== canonicalTimeframe(selectedTimeframe))) {
       return;
@@ -1373,10 +1377,9 @@ export class MarketRealtimeClient {
     const descriptor = this.parseTopicDescriptor(eventName);
     const normalizedBase = descriptor.normalizedBaseTopic;
     if (normalizedBase === 'market_data.backfill.history') {
-      const incoming = this.isRecord(eventPayload) ? eventPayload.timeframe : null;
+      const incoming = this.isRecord(eventPayload) ? this.coerceString(eventPayload.timeframe) : null;
       const selected = this.timeframeProvider();
-      const canonical = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase().replace(/^bar_/, '') : '';
-      if (!canonical(incoming) || canonical(incoming) !== canonical(selected)) return;
+      if (!incoming || canonicalTimeframe(incoming) !== canonicalTimeframe(selected)) return;
     }
     if (!MARKET_EVENT_TOPIC_BASES.has(normalizedBase)) {
       this.log('ignoring event for unsupported topic', eventName);
@@ -1753,13 +1756,16 @@ export class MarketRealtimeClient {
     this.dispatch(setTickerSnapshot(snapshot));
     const price = this.derivePriceFromTicker(snapshot);
     const timeframe = this.timeframeProvider();
-    if (TICKER_BAR_ROLLOVER_ENABLED && price !== null && snapshot.symbol && snapshot.updatedAt && timeframe) {
+    // The quote can fall back to the previous session's close. That price
+    // can also arrive in `last` via the latest-price event's generic `price`.
+    const barPrice = this.derivePriceFromTicker(snapshot, true);
+    if (TICKER_BAR_ROLLOVER_ENABLED && barPrice !== null && snapshot.symbol && snapshot.updatedAt && timeframe) {
       const window = resolveAggregationWindow(timeframe);
       const volumeDelta = this.resolveTickerVolumeDelta(snapshot);
       this.dispatch(applyMarketPriceToKline({
         symbol: snapshot.symbol,
         timeframe,
-        price,
+        price: barPrice,
         updatedAt: snapshot.updatedAt,
         intervalSeconds: window.intervalSeconds,
         volumeDelta
@@ -1815,12 +1821,14 @@ export class MarketRealtimeClient {
     return this.normalizeRealtimePrice(symbol ?? null, candidate, mid ?? snapshot.midPrice ?? candidate);
   }
 
-  private derivePriceFromTicker(ticker: MarketTickerSnapshot): number | null {
+  private derivePriceFromTicker(ticker: MarketTickerSnapshot, forCandle = false): number | null {
     const bidAskMid =
       isFiniteNumber(ticker.bid) && isFiniteNumber(ticker.ask)
         ? Number(((ticker.bid + ticker.ask) / 2).toFixed(4))
         : null;
-    const candidate = this.pickFirstFinite(ticker.last, ticker.midPrice, ticker.close, bidAskMid);
+    const candidate = forCandle
+      ? this.pickFirstFinite(ticker.priceSource === 'close' ? null : ticker.last, ticker.midPrice, bidAskMid)
+      : this.pickFirstFinite(ticker.last, ticker.midPrice, ticker.close, bidAskMid);
     if (candidate === null) {
       return null;
     }
@@ -1856,16 +1864,20 @@ export class MarketRealtimeClient {
       this.log('bar payload ignored after normalization');
       return;
     }
+    if (timeframe && normalized.timeframe && canonicalTimeframe(normalized.timeframe) !== canonicalTimeframe(timeframe)) {
+      return;
+    }
+    const chartTimeframe = timeframe ?? normalized.timeframe;
     if (normalized.snapshot) {
       this.log('dispatching kline snapshot from bar payload', normalized.snapshot);
-      this.queueKlineSnapshot(normalized.snapshot);
+      this.queueKlineSnapshot({ ...normalized.snapshot, timeframe: chartTimeframe ?? '' });
     }
     if (normalized.bar) {
       this.log('dispatching incremental bar update', normalized.bar);
       this.queueMarketBarUpdate({
         bar: normalized.bar,
         symbol: normalized.symbol ?? symbol,
-        timeframe: normalized.timeframe ?? timeframe,
+        timeframe: chartTimeframe,
         intervalSeconds: normalized.intervalSeconds,
         durationSeconds: normalized.durationSeconds
       });
@@ -2025,7 +2037,11 @@ export class MarketRealtimeClient {
 
     const { bars, context } = collected;
 
-    const timeframe = context.timeframe ?? this.timeframeProvider();
+    const selectedTimeframe = this.timeframeProvider();
+    if (selectedTimeframe && context.timeframe && canonicalTimeframe(context.timeframe) !== canonicalTimeframe(selectedTimeframe)) {
+      return false;
+    }
+    const timeframe = selectedTimeframe ?? context.timeframe;
     const window = resolveAggregationWindow(timeframe ?? null);
     const intervalSeconds = context.intervalSeconds ?? window.intervalSeconds;
     const durationSeconds =

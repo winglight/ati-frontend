@@ -192,6 +192,7 @@ const tickerSnapshotsEqual = (
     left.lastSize === right.lastSize &&
     left.volume === right.volume &&
     left.close === right.close &&
+    left.priceSource === right.priceSource &&
     left.bid === right.bid &&
     left.ask === right.ask &&
     left.midPrice === right.midPrice &&
