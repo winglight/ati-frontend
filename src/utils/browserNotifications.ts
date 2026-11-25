@@ -1,4 +1,5 @@
 import type { NotificationItem } from '@features/dashboard/types';
+import type { NotificationSettingsResponse } from '@services/notificationSettingsApi';
 import { resolveNotificationContent } from '@utils/notificationLocalization';
 import i18n from '@i18n';
 
@@ -11,14 +12,22 @@ export const COPILOT_NOTIFICATION_LABELS = {
 export const isCopilotNotification = (event?: string | null): event is keyof typeof COPILOT_NOTIFICATION_LABELS =>
   typeof event === 'string' && Object.prototype.hasOwnProperty.call(COPILOT_NOTIFICATION_LABELS, event);
 
+export const copilotBrowserNotificationsEnabled = (event: string | null | undefined, settings: NotificationSettingsResponse | null) =>
+  isCopilotNotification(event) && settings?.modules?.[event]?.chrome !== false;
+
 export const hasBrowserNotificationSupport = (): boolean =>
   typeof window !== 'undefined' && 'Notification' in window;
+
+let permissionRequest: Promise<boolean> | undefined;
 
 export const requestPermissionIfNeeded = async (): Promise<boolean> => {
   if (!hasBrowserNotificationSupport()) return false;
   if (Notification.permission !== 'default') return Notification.permission === 'granted';
   try {
-    return (await Notification.requestPermission()) === 'granted';
+    permissionRequest ??= Notification.requestPermission()
+      .then((permission) => permission === 'granted')
+      .finally(() => { permissionRequest = undefined; });
+    return await permissionRequest;
   } catch (error) {
     console.warn('请求浏览器通知权限失败：', error);
     return false;

@@ -84,3 +84,38 @@ assert.equal(checkbox('Email').checked, true);
 assert.equal(host.querySelector('input[aria-label="Assessments · Telegram"]').checked, false);
 act(() => root.unmount());
 console.log('PASS: reply channels toggle independently, save, and reload from server settings without side effects');
+
+const browserSource = fs.readFileSync(path.resolve(__dirname, '../src/utils/browserNotifications.ts'), 'utf8');
+const browserModule = { exports: {} };
+const browserCode = ts.transpileModule(browserSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText;
+new Function('require', 'module', 'exports', browserCode)(name => ({
+  '@i18n': { language: 'en' },
+  '@utils/notificationLocalization': { resolveNotificationContent: item => item },
+})[name], browserModule, browserModule.exports);
+const { copilotBrowserNotificationsEnabled, requestPermissionIfNeeded, showBrowserNotification } = browserModule.exports;
+const allEvents = [reply, assessed, 'copilot_order_intercepted'];
+for (const event of allEvents) {
+  assert.equal(copilotBrowserNotificationsEnabled(event, null), true);
+  assert.equal(copilotBrowserNotificationsEnabled(event, { modules: { [event]: { chrome: false } } }), false);
+}
+const delivered = [];
+let permissionRequests = 0;
+global.Notification = window.Notification = class {
+  static permission = 'default';
+  static async requestPermission() {
+    permissionRequests++;
+    await Promise.resolve();
+    return this.permission = 'granted';
+  }
+  constructor(_, { data }) { delivered.push(data.event); }
+};
+Promise.all(allEvents.map(async event => {
+  if (await requestPermissionIfNeeded()) showBrowserNotification({
+    id: event, event, title: event, message: 'Fixture message', timestamp: new Date().toISOString(),
+  });
+})).then(() => {
+  assert.equal(permissionRequests, 1);
+  assert.deepEqual(delivered, allEvents);
+}).catch(error => { console.error(error); process.exitCode = 1; });

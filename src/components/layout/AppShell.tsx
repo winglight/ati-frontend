@@ -10,7 +10,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks';
 import type { RootState } from '@store/index';
 import { fetchNotificationSettings } from '@store/thunks/notificationSettings';
 import { isAnonymousAccessAllowed } from '@store/publicSession';
-import { showBrowserNotification } from '@utils/browserNotifications';
+import { copilotBrowserNotificationsEnabled, requestPermissionIfNeeded, showBrowserNotification } from '@utils/browserNotifications';
 import TopBar from './TopBar';
 import WorkspaceStatusBanner from './WorkspaceStatusBanner';
 import ThemeMenu from './ThemeMenu';
@@ -105,9 +105,8 @@ function AppShell({ children }: AppShellProps) {
       tokenProvider: () => store.getState().auth.token ?? (allowAnonymous ? 'anonymous' : null),
       onCopilotNotification: async (notification) => {
         await settingsReady;
-        if (!active || !settingsReady || !notification.event) return;
-        const settings = store.getState().notificationSettings.data;
-        if (settings && settings.modules[notification.event]?.chrome !== false) {
+        const enabled = () => copilotBrowserNotificationsEnabled(notification.event, store.getState().notificationSettings.data);
+        if (active && enabled() && await requestPermissionIfNeeded() && active && enabled()) {
           showBrowserNotification(notification);
         }
       }

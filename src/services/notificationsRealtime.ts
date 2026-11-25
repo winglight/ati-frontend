@@ -31,6 +31,7 @@ interface NotificationsSnapshotPayload {
 export class NotificationsRealtimeClient {
   private socketHandle: WebSocketSubscription | null = null;
   private started = false;
+  private readonly deliveredCopilot = new Set<string>();
 
   private readonly dispatch: AppDispatch;
   private readonly tokenProvider: () => string | null;
@@ -141,7 +142,12 @@ export class NotificationsRealtimeClient {
     if (!record.desktopOnly) {
       this.dispatch(pushNotification(notification));
     }
-    if (isCopilotNotification(notification.event)) {
+    if (isCopilotNotification(notification.event) && !notification.read && !this.deliveredCopilot.has(notification.id)) {
+      this.deliveredCopilot.add(notification.id);
+      if (this.deliveredCopilot.size > 300) {
+        const oldest = this.deliveredCopilot.values().next().value;
+        if (oldest !== undefined) this.deliveredCopilot.delete(oldest);
+      }
       this.onCopilotNotification?.(notification);
     }
     this.markHeartbeat(envelope.timestamp);
