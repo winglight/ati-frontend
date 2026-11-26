@@ -280,7 +280,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         </div>}
         {row.result&&row.feature==='strategy.generate'&&<div className={styles.candidate}>
           <strong>{row.result.state==='valid_candidate'?t('copilot.validCandidate'):t('copilot.invalidCandidate')}</strong>
-          <p className={styles.notice}>{t('copilot.candidateHint')}</p>
+          <p className={styles.notice}>{t(row.result.state==='valid_candidate'?'copilot.candidateHint':'copilot.invalidCandidateHint')}</p>
           <button type="button" className={buttons.secondaryButton} onClick={event=>{event.currentTarget.focus();setCandidateId(row.id);}}>{t('copilot.reviewCandidate')}</button>
         </div>}
         {row.result&&row.feature==='strategy.adopt'&&<p className={styles.notice}>{t('copilot.adopted',{packageId:row.result.packageId,versionId:row.result.versionId})}</p>}
