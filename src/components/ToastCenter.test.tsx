@@ -52,8 +52,8 @@ await (async () => {
   const links = view.getAllByRole('link');
   assert(links.length === 2, '错误通知和错误页面都应向未绑定云账户的用户提供 GitHub 入口');
   for (const link of links) {
-    assert(link.getAttribute('href') === 'https://github.com/winglight/algo-trader/issues/new?template=runtime.yml',
-      '应打开运行时问题模板，URL 不应包含运行诊断');
+    assert(link.getAttribute('href') === 'https://github.com/winglight/algo-trader-ib/issues/new',
+      '应打开公开仓库的问题表单，URL 不应包含运行诊断');
     assert(link.getAttribute('target') === '_blank' && link.getAttribute('rel') === 'noopener noreferrer',
       '应在独立标签页打开 GitHub');
   }

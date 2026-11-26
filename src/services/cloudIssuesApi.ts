@@ -1,6 +1,6 @@
 import { resolveRequestUrl } from './config.js';
 
-export const RUNTIME_ISSUE_FORM_URL = 'https://github.com/winglight/algo-trader/issues/new?template=runtime.yml';
+export const RUNTIME_ISSUE_FORM_URL = 'https://github.com/winglight/algo-trader-ib/issues/new';
 
 export interface CloudIssuePayload {
   source: string;
