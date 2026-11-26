@@ -57,6 +57,8 @@ export interface ConditionalReceipt {
   previewBinding?: string;
   reason?: string;
   expiresAt?: number;
+  lastEligibleCloseAt?: number;
+  monitoringPolicy?: {minMinutes: number; maxMinutes: number; stepMinutes: number; defaultMinutes: number};
 }
 export interface ConditionalPreview {
   quantity: number;
@@ -67,10 +69,8 @@ export interface ConditionalPreview {
   firstTakeProfitQuantity?: number;
   eeMode?: 'fixed' | 'trail_stop';
 }
-export interface ConditionalArm extends ConditionalPreview {
-  expiresAt: number;
-  previewBinding: string;
-}
+export type ConditionalArm = ConditionalPreview & {previewBinding: string} &
+  ({monitoringMinutes: number; expiresAt?: never} | {expiresAt: number; monitoringMinutes?: never});
 type ExpectedPlan = {symbol: string; side: 'buy' | 'sell'; timeframe: string; trigger: ConditionalTrigger};
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const label = (v: unknown): v is string => typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= 100;
@@ -81,6 +81,13 @@ const validTargetIndex = (v: unknown): v is number => integer(v) && v >= 0 && v 
 const binding = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const positiveNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const quantity = (v: unknown): v is number => integer(v) && v >= 1 && v <= 100;
+
+function validMonitoringPolicy(value: unknown): value is NonNullable<ConditionalReceipt['monitoringPolicy']> {
+  if(!record(value))return false;
+  const {minMinutes:min,maxMinutes:max,stepMinutes:step,defaultMinutes:initial}=value;
+  return integer(min)&&integer(max)&&integer(step)&&integer(initial)&&step>0&&min>=step&&max<=1440&&
+    initial>=min&&initial<=max&&[min,max,initial].every(n=>n%step===0);
+}
 
 function validProtection(raw: unknown, plan: Record<string, unknown> & {takeProfitChoices: string[]; targetIndex: number}): raw is ReviewedProtection {
   if (!record(raw) || !price(raw.entryPrice) || !price(raw.stopLossPrice) || raw.stopLossPrice !== plan.stopLossPrice ||
@@ -149,7 +156,9 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
       (raw.setupConfirmed != null && typeof raw.setupConfirmed !== 'boolean') ||
       (raw.canArm != null && typeof raw.canArm !== 'boolean') ||
       (raw.conditionalRolloutEnabled !== undefined && typeof raw.conditionalRolloutEnabled !== 'boolean') ||
-      (raw.expiresAt != null && (typeof raw.expiresAt !== 'number' || !Number.isFinite(raw.expiresAt) || raw.expiresAt <= 0 || raw.expiresAt > 4102444800))) {
+      (raw.expiresAt != null && (!positiveNumber(raw.expiresAt) || raw.expiresAt > 4102444800)) ||
+      (raw.lastEligibleCloseAt !== undefined && (!positiveNumber(raw.lastEligibleCloseAt) || !positiveNumber(raw.expiresAt) || raw.lastEligibleCloseAt>=raw.expiresAt)) ||
+      (raw.monitoringPolicy !== undefined && !validMonitoringPolicy(raw.monitoringPolicy))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
   const orderState=raw.status==='submitted'||raw.status==='rejected';
@@ -189,7 +198,9 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     canArm: typeof raw.canArm === 'boolean' ? raw.canArm&&raw.dispatchMode==='standard' : undefined,
     conditionalRolloutEnabled: typeof raw.conditionalRolloutEnabled==='boolean'?raw.conditionalRolloutEnabled:undefined,
     previewBinding: binding(raw.previewBinding) ? raw.previewBinding : undefined,
-    expiresAt: raw.expiresAt as number | undefined, reason: safeCode(raw.reason) ? raw.reason : undefined,
+    expiresAt: raw.expiresAt as number | undefined, lastEligibleCloseAt:raw.lastEligibleCloseAt as number | undefined,
+    monitoringPolicy:validMonitoringPolicy(raw.monitoringPolicy)?raw.monitoringPolicy:undefined,
+    reason: safeCode(raw.reason) ? raw.reason : undefined,
   };
 }
 
@@ -221,6 +232,10 @@ async function requestConditional(
       : 'COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', response.status);
   }
   const receipt=decodeConditionalReceipt(value, expected);
+  if(phase==='POST'&&body&&'monitoringMinutes' in body&&body.monitoringMinutes!==undefined&&
+    (!receipt.firstEligibleBarStart||receipt.lastEligibleCloseAt!==Date.parse(receipt.firstEligibleBarStart)/1000+body.monitoringMinutes*60)){
+    throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED',0);
+  }
   if ((phase==='GET' && receipt.status==='not_started' && receipt.canArm===true && receipt.conditionalPlan?.targetIndex!==targetIndex) ||
       ((phase==='POST'||(phase==='PREVIEW'&&receipt.status==='not_started')) &&
        (!body||!matchesProtection(receipt.conditionalPlan,body)))) {

@@ -22,7 +22,7 @@ const waiting = (status?: ConditionalStatus) => status === 'waiting_breakout' ||
 const trackStatus = (status?: ConditionalStatus) => waiting(status)||status==='outcome_unknown';
 const notStarted = (status?: ConditionalStatus) => status === 'not_started';
 const preAdmissionRejections = new Set([
-  'COPILOT_CONDITIONAL_EXPIRY_TOO_SOON', 'COPILOT_CONDITIONAL_SESSION_CHANGED',
+  'COPILOT_CONDITIONAL_EXPIRY_TOO_SOON', 'COPILOT_CONDITIONAL_ADVICE_EXPIRED', 'COPILOT_CONDITIONAL_SESSION_CHANGED',
   'COPILOT_CONDITIONAL_PATTERN_UNAVAILABLE', 'COPILOT_PLAN_TARGET_INVALID',
   'COPILOT_CONDITIONAL_TICK_SIZE_UNAVAILABLE', 'COPILOT_CONDITIONAL_PRICE_BOUNDARY_UNAVAILABLE',
   'COPILOT_CONDITIONAL_ENTRY_REWARD_RISK_TOO_LOW',
@@ -82,7 +82,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
   const [open,setOpen]=useState(false),[receipt,setReceipt]=useState<ConditionalReceipt>();
   const [busy,setBusy]=useState<'POST'|'DELETE'|null>(null),[reading,setReading]=useState(false);
   const [confirmation,setConfirmation]=useState(false),[cancelConfirmation,setCancelConfirmation]=useState(false);
-  const [quantity,setQuantity]=useState('1'),[minutes,setMinutes]=useState('30'),[targetIndex,setTargetIndex]=useState(0);
+  const [quantity,setQuantity]=useState('1'),[minutes,setMinutes]=useState<string>(),[targetIndex,setTargetIndex]=useState(0);
   const [edit,setEdit]=useState(false),[reviewedDraft,setReviewedDraft]=useState<string>();
   const [entryReviewRequiredHere,setEntryReviewRequiredHere]=useState(false);
   const [protection,setProtection]=useState({entry:plan.entryPrice,stop:plan.stopLossPrice,tp1:plan.takeProfitPrices[0]??'',
@@ -164,8 +164,12 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
     return ()=>{active=false;pushReadPending.current=false;socket.dispose();};
   },[key,read,token,trackedOperation]);
 
-  const amount=Number(quantity), duration=Number(minutes);
-  const validInputs=Number.isSafeInteger(amount)&&amount>=1&&amount<=100&&Number.isSafeInteger(duration)&&duration>=15&&duration<=1440;
+  const policy=receipt?.monitoringPolicy;
+  const {minMinutes,maxMinutes,stepMinutes,defaultMinutes}=policy??{minMinutes:15,maxMinutes:1440,stepMinutes:1,defaultMinutes:30};
+  const durationText=minutes??String(defaultMinutes);
+  const amount=Number(quantity), duration=Number(durationText);
+  const validInputs=Number.isSafeInteger(amount)&&amount>=1&&amount<=100&&Number.isSafeInteger(duration)&&
+    duration>=minMinutes&&duration<=maxMinutes&&duration%stepMinutes===0;
   const validProtection=positive(protection.entry)&&positive(protection.stop)&&positive(protection.tp1)&&
     (!protection.split||(amount>1&&positive(protection.tp2)&&positive(protection.firstQuantity)&&Number(protection.firstQuantity)<amount));
   const activeTarget=edit?0:targetIndex;
@@ -195,7 +199,8 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
     unknownMutations.set(key,method);setUnknown(method);
     try{
       const next=await conditionalPlanRequest(turnId,plan.id,token,plan,method,
-        method==='POST'&&previewBinding?{...(custom??{quantity:amount,targetIndex}),expiresAt:Math.floor(Date.now()/1000)+duration*60,previewBinding}:undefined);
+        method==='POST'&&previewBinding?{...(custom??{quantity:amount,targetIndex}),previewBinding,
+          ...(policy?{monitoringMinutes:duration}:{expiresAt:Math.floor(Date.now()/1000)+duration*60})}:undefined);
       const prior=receiptRef.current;
       if((method==='POST'&&(next.dispatchMode!=='standard'||next.previewBinding!==previewBinding))||next.status==='not_started'||(method==='DELETE'&&waiting(next.status))||
           (prior?.operationId&&(next.operationId!==prior.operationId||next.revision<=prior.revision)))
@@ -267,6 +272,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
         {receipt&&<p role="status">{tt('status.'+status)}{needsRetest&&receipt.barsWaited!=null&&' · '+tt('barsWaited',{count:receipt.barsWaited})}
           {receipt.expiresAt&&' · '+tt('expires',{time:formatExpiry(receipt.expiresAt)})}</p>}
         {receipt?.firstEligibleBarStart&&<p className={ticket.hint}>{tt('firstBar',{time:formatExpiry(Date.parse(receipt.firstEligibleBarStart)/1000)})}</p>}
+        {receipt?.lastEligibleCloseAt&&<p className={ticket.hint}>{tt('lastEligibleClose',{time:formatExpiry(receipt.lastEligibleCloseAt)})}</p>}
         {receipt?.canArm!==true&&!monitoringOnly&&receipt?.conditionalRolloutEnabled!==false&&notStarted(status)&&!receipt?.reason&&<p className={ticket.hint}>{tt('notReady')}</p>}
         {receipt?.setupConfirmed&&<p className={ticket.hint}>{tt(monitoringOnly?'historicalSetup':needsRetest?'standardRetestConfirmed':'standardBreakConfirmed')}</p>}
         {receipt?.reason&&<p className={ticket.hint}>{tt('reason.'+reasonKey(receipt.reason),{defaultValue:tt('failure',{code:receipt.reason})})}</p>}
@@ -290,7 +296,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
                 onChange={event=>{setQuantity(event.target.value);setConfirmation(false);setReviewedDraft(undefined);}}/>
             </label>
             <label className={ticket.field}>{tt('minutes')}
-              <input type="number" value={minutes} min={15} max={1440} step={1} required disabled={Boolean(busy)||Boolean(unknown)}
+              <input type="number" value={durationText} min={minMinutes} max={maxMinutes} step={stepMinutes} required disabled={Boolean(busy)||Boolean(unknown)}
                 onChange={event=>{setMinutes(event.target.value);setConfirmation(false);}}/>
             </label>
           </div>
@@ -338,7 +344,8 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
             {!reviewEntry&&<button type="button" className={buttons.secondaryButton} disabled={editingDisabled||!custom}
               onClick={()=>{setConfirmation(false);void read(custom);}}>{tt('reviewProtection')}</button>}
           </div>}
-          <p className={ticket.hint}>{tt(needsRetest?'validityHelp':'closeBreakValidityHelp')}</p>
+          <p className={ticket.hint}>{policy?tt('monitoringWindowHelp',{min:minMinutes,max:maxMinutes,step:stepMinutes}):
+            tt(needsRetest?'validityHelp':'closeBreakValidityHelp')}</p>
           {!prepared&&<label className={ticket.toggle}><input type="checkbox" checked={confirmation}
             disabled={reading||readFailed||Boolean(busy)||Boolean(unknown)||receipt?.canArm!==true||!isCurrentPreview}
             onChange={event=>{setConfirmation(event.target.checked);if(event.target.checked)setPreviewChanged(false);}}/>{tt('acknowledge')}</label>}

@@ -2289,6 +2289,7 @@
     },
     "conditional": {
       "firstBar": "First eligible bar opens {{time}}",
+      "lastEligibleClose": "Last eligible bar closes {{time}}",
       "notReady": "The monitoring service is not ready. Activation is disabled.",
       "reason": {
         "COPILOT_CONDITIONAL_BAR_GAP": "A completed candle was missing. Monitoring stopped; no order was sent.",
@@ -2297,6 +2298,7 @@
         "COPILOT_CONDITIONAL_EXIT_LEVEL_ALREADY_TOUCHED": "A protection or exit level was reached before entry.",
         "COPILOT_CONDITIONAL_RETEST_TIMEOUT": "No qualifying retest arrived within the allowed candles.",
         "COPILOT_CONDITIONAL_EXPIRED": "The monitoring period ended.",
+        "COPILOT_CONDITIONAL_ADVICE_EXPIRED": "The suggestion expired before confirmation. Request a fresh chart plan.",
         "COPILOT_CONDITIONAL_QUOTE_UNAVAILABLE": "The sequence qualified, but fresh quote, cost or risk evidence is unavailable. No order was sent.",
         "COPILOT_CONDITIONAL_EXPIRY_TOO_SOON": "The plan expires too soon for two complete candles.",
         "closeBreakExpiryTooSoon": "The plan expires too soon for one complete candle.",
@@ -2317,6 +2319,7 @@
       "illustrativeBoundary": "Illustrative gross boundary (not a verified order price)",
       "validityHelp": "Monitoring ends at the earlier of the selected duration and the suggestion’s expiry. Allow time for two complete candles.",
       "closeBreakValidityHelp": "Monitoring ends at the earlier of the selected duration and the suggestion’s expiry. Allow time for one complete candle.",
+      "monitoringWindowHelp": "Choose {{min}}–{{max}} minutes in {{step}}-minute steps. The window starts when the first full candle opens after confirmation. Its final close can arrive within 60 seconds.",
       "armLong": "Enable long conditional order",
       "armShort": "Enable short conditional order",
       "unsupported": "This trigger or timeframe cannot be enabled. No order can be sent.",

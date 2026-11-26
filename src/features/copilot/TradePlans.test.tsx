@@ -362,8 +362,11 @@ try{
 
   cleanup();clearSessionCaches();calls.length=0;
   const preparedShort={...shortContract,entryPriceBoundary:'25802.75',minimumGrossRewardRisk:'1.5'};
-  const activeShort={...armed,conditionalPlan:preparedShort,previewBinding:protectedBinding};
-  get=()=>send({...base,conditionalPlan:preparedShort,previewBinding:protectedBinding});
+  const lastEligibleCloseAt=Date.parse('2026-11-26T06:05:00Z')/1000;
+  const activeShort={...armed,conditionalPlan:preparedShort,previewBinding:protectedBinding,
+    firstEligibleBarStart:'2026-11-26T05:35:00Z',lastEligibleCloseAt,expiresAt:lastEligibleCloseAt+60};
+  get=()=>send({...base,conditionalPlan:preparedShort,previewBinding:protectedBinding,
+    monitoringPolicy:{minMinutes:15,maxMinutes:60,stepMinutes:5,defaultMinutes:30}});
   post=()=>send(activeShort);
   let pushed:Parameters<typeof conditionalTransport.subscribe>[0]['onMessage'];
   conditionalTransport.subscribe=options=>{pushed=options.onMessage;return socket as ReturnType<typeof conditionalTransport.subscribe>;};
@@ -372,17 +375,22 @@ try{
   await waitFor(()=>assert(!disabled(readyShort.getByRole('button',{name:'Confirm conditional entry'}))));
   assert(readyShort.getByText('25802.75'));
   assert(readyShort.getByText('1.5:1'));
+  const windowInput=readyShort.getByRole('spinbutton',{name:'Monitoring validity (minutes)'}) as HTMLInputElement;
+  assert.deepEqual([windowInput.value,windowInput.min,windowInput.max,windowInput.step],['30','15','60','5']);
   assert.equal(readyShort.queryByRole('button',{name:'Review entry limit'}),null);
   assert.equal(readyShort.queryByRole('checkbox',{name:/I confirm this entry may be submitted/}),null);
   fireEvent.click(readyShort.getByRole('button',{name:'Confirm conditional entry'}));
   await waitFor(()=>assert(readyShort.getByText('Waiting for a breakout close')));
   assert.equal(readyShort.queryByRole('dialog'),null);
   assert.deepEqual(calls.map(c=>c.method),['GET','POST']);
+  assert.deepEqual(calls[1].body,{quantity:1,targetIndex:0,monitoringMinutes:30,previewBinding:protectedBinding});
   get=()=>send({...activeShort,status:'expired',revision:2});
   await act(async()=>pushed?.(JSON.stringify({type:'event',event:'copilot.conditional.changed',
     payload:{operationId:activeShort.operationId,revision:2}})));
   await waitFor(()=>assert(readyShort.getByText('Monitoring expired')));
   assert.equal(readyShort.queryByRole('dialog'),null,'Status pushes update the card without reopening the dialog');
+  fireEvent.click(readyShort.getByRole('button',{name:'Short'}));
+  await waitFor(()=>assert(readyShort.getByText('Last eligible bar closes 2026-11-26 06:05 UTC')));
   conditionalTransport.subscribe=()=>socket as ReturnType<typeof conditionalTransport.subscribe>;
 
   cleanup();clearSessionCaches();calls.length=0;

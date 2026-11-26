@@ -2289,6 +2289,7 @@
     },
     "conditional": {
       "firstBar": "首根可用 K 线开盘：{{time}}",
+      "lastEligibleClose": "最后一根可用 K 线收盘 {{time}}",
       "notReady": "监控服务未就绪，不能启用。",
       "reason": {
         "COPILOT_CONDITIONAL_BAR_GAP": "缺少完整的收盘 K 线。监控停止，未送券商。",
@@ -2297,6 +2298,7 @@
         "COPILOT_CONDITIONAL_EXIT_LEVEL_ALREADY_TOUCHED": "入场前已触及止损或止盈价位。",
         "COPILOT_CONDITIONAL_RETEST_TIMEOUT": "在限定根数内没有满足回踩条件。",
         "COPILOT_CONDITIONAL_EXPIRED": "监控有效期已结束。",
+        "COPILOT_CONDITIONAL_ADVICE_EXPIRED": "推荐在确认前已过期，请重新分析图表生成计划。",
         "COPILOT_CONDITIONAL_QUOTE_UNAVAILABLE": "先突破、后回踩已成立，但无法核实新鲜报价、成本或风控。未送券商。",
         "COPILOT_CONDITIONAL_EXPIRY_TOO_SOON": "计划到期前来不及等待两根完整 K 线收盘。",
         "closeBreakExpiryTooSoon": "计划到期前来不及等待一根完整 K 线收盘。",
@@ -2317,6 +2319,7 @@
       "illustrativeBoundary": "示意毛收益风险边界（不是已核实的下单价）",
       "validityHelp": "有效期取设置时长与建议剩余有效期中较短者。请留出两根完整 K 线的时间。",
       "closeBreakValidityHelp": "有效期取设置时长与建议剩余有效期中较短者。请留出一根完整 K 线的时间。",
+      "monitoringWindowHelp": "可选 {{min}}–{{max}} 分钟，每次调整 {{step}} 分钟。从确认后第一根完整 K 线开盘起算，最后一根收盘事件可在收盘后 60 秒内送达。",
       "armLong": "启用做多条件单",
       "armShort": "启用做空条件单",
       "unsupported": "当前触发方式或周期不支持启用，不会发单。",
