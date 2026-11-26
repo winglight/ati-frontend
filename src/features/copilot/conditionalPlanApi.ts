@@ -2,7 +2,7 @@ import {resolveRequestUrl} from '@services/config';
 import {CopilotApiError} from './api';
 
 export const conditionalStatuses = [
-  'not_started', 'waiting_breakout', 'waiting_retest', 'qualified_shadow',
+  'not_started', 'waiting_breakout', 'waiting_retest', 'waiting_entry', 'qualified_shadow',
   'cancelled', 'expired', 'invalidated', 'submitted', 'rejected', 'outcome_unknown',
 ] as const;
 export type ConditionalStatus = typeof conditionalStatuses[number];
@@ -36,7 +36,7 @@ export interface ConditionalPlan {
   maxRetestBars: number;
   contract: {id: number | string; localSymbol: string};
   entryPriceBoundary?: string | null;
-  priceEvidence: 'finalized_trade_bar_close' | 'unavailable' | 'fresh';
+  priceEvidence: 'finalized_trade_bar_close' | 'live_trade_after_close' | 'unavailable' | 'fresh';
   illustrativeGrossBoundary?: string | null;
 }
 export interface ConditionalReceipt {
@@ -52,7 +52,8 @@ export interface ConditionalReceipt {
   setupConfirmed?: boolean;
   firstEligibleBarStart?: string;
   observedClosePrice?: string;
-  releasePriceSource?: 'finalized_trade_bar_close';
+  observedTradePrice?: string;
+  releasePriceSource?: 'finalized_trade_bar_close' | 'realtime_trade';
   canArm?: boolean;
   conditionalRolloutEnabled?: boolean;
   previewBinding?: string;
@@ -131,7 +132,7 @@ export function readConditionalPlan(raw: unknown, expected: ExpectedPlan, dispat
       (raw.entryPriceBoundary != null && !price(raw.entryPriceBoundary)) ||
       (raw.illustrativeGrossBoundary != null && !price(raw.illustrativeGrossBoundary)) ||
       (dispatchMode==='standard'
-        ? raw.priceEvidence!=='finalized_trade_bar_close'||!price(raw.entryPriceBoundary)
+        ? (raw.priceEvidence!=='finalized_trade_bar_close'&&raw.priceEvidence!=='live_trade_after_close')||!price(raw.entryPriceBoundary)
         : raw.priceEvidence!=='unavailable'&&raw.priceEvidence!=='fresh')) return undefined;
   const targetIndex=raw.targetIndex, takeProfitChoices=raw.takeProfitChoices as string[];
   const protection=raw.protection;
@@ -173,13 +174,18 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
       (hasBrokerAcknowledgement&&(raw.status!=='submitted'||!observedOrderId))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
-  const observed=raw.observedClosePrice!==undefined||raw.releasePriceSource!==undefined;
-  if (observed&&(!price(raw.observedClosePrice)||raw.releasePriceSource!=='finalized_trade_bar_close'||raw.dispatchMode!=='standard')) {
+  const observed=raw.observedClosePrice!==undefined||raw.observedTradePrice!==undefined||raw.releasePriceSource!==undefined;
+  const observedClose=price(raw.observedClosePrice)&&raw.observedTradePrice===undefined&&raw.releasePriceSource==='finalized_trade_bar_close';
+  const observedTrade=price(raw.observedTradePrice)&&raw.observedClosePrice===undefined&&raw.releasePriceSource==='realtime_trade';
+  if(observed&&(raw.dispatchMode!=='standard'||(!observedClose&&!observedTrade))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
   const plan = readConditionalPlan(raw.conditionalPlan, expected, raw.dispatchMode);
   if (plan?.trigger === 'close_break' && raw.status === 'waiting_retest') {
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
+  }
+  if((raw.status==='waiting_entry'||observedTrade)&&(plan?.priceEvidence!=='live_trade_after_close'||raw.setupConfirmed!==true)){
+    throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED',0);
   }
   if ((raw.conditionalPlan != null && !plan) ||
       (raw.previewBinding !== undefined && !binding(raw.previewBinding)) ||
@@ -192,8 +198,8 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     conditionalPlan: plan, barsWaited: integer(raw.barsWaited) ? raw.barsWaited : undefined,
     revision: raw.revision,
     setupConfirmed: raw.setupConfirmed === true,
-    ...(price(raw.observedClosePrice)&&raw.releasePriceSource==='finalized_trade_bar_close'
-      ?{observedClosePrice:raw.observedClosePrice,releasePriceSource:raw.releasePriceSource}:{}),
+    ...(observedClose&&price(raw.observedClosePrice)?{observedClosePrice:raw.observedClosePrice,releasePriceSource:'finalized_trade_bar_close' as const}:{}),
+    ...(observedTrade&&price(raw.observedTradePrice)?{observedTradePrice:raw.observedTradePrice,releasePriceSource:'realtime_trade' as const}:{}),
     firstEligibleBarStart: typeof raw.firstEligibleBarStart === 'string' &&
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw.firstEligibleBarStart) &&
       Number.isFinite(Date.parse(raw.firstEligibleBarStart)) ? raw.firstEligibleBarStart : undefined,
@@ -261,7 +267,7 @@ export function previewConditionalProtection(
 }
 
 function isWaiting(receipt:ConditionalReceipt):boolean {
-  return receipt.status==='waiting_breakout'||receipt.status==='waiting_retest';
+  return receipt.status==='waiting_breakout'||receipt.status==='waiting_retest'||receipt.status==='waiting_entry';
 }
 
 export async function readActiveConditionalWatch(

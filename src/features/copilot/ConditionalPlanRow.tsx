@@ -18,7 +18,7 @@ registerSessionCache(() => unknownMutations.clear());
 export const conditionalTransport={subscribe:subscribeWebSocket};
 
 const entryReviewRequired = 'COPILOT_CONDITIONAL_ENTRY_CAP_REQUIRES_REVIEW';
-const waiting = (status?: ConditionalStatus) => status === 'waiting_breakout' || status === 'waiting_retest';
+const waiting = (status?: ConditionalStatus) => status === 'waiting_breakout' || status === 'waiting_retest' || status === 'waiting_entry';
 const trackStatus = (status?: ConditionalStatus) => waiting(status)||status==='outcome_unknown';
 const notStarted = (status?: ConditionalStatus) => status === 'not_started';
 const preAdmissionRejections = new Set([
@@ -68,6 +68,8 @@ function Conditions({plan,monitoringOnly}:{plan:ConditionalPlan;monitoringOnly:b
     <ol className={ticket.conditionalSteps}>
       <li>{tt(buy?'buyBreakout':'sellBreakout',{level:plan.breakoutPrice})}</li>
       {plan.trigger==='close_break_retest'&&<li>{tt(buy?'buyRetest':'sellRetest',{level:plan.breakoutPrice,bars:plan.maxRetestBars})}</li>}
+      {plan.priceEvidence==='live_trade_after_close'&&plan.entryPriceBoundary&&
+        <li>{tt(buy?'liveBuyEntry':'liveSellEntry',{limit:plan.entryPriceBoundary,level:plan.breakoutPrice})}</li>}
       <li>{tt(monitoringOnly?'recheck':'recheckStandard')}</li>
     </ol>
   </>;
@@ -270,6 +272,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
         {status==='submitted'&&<p role="status" className={ticket.hint}>{tt(receipt?.brokerSubmitted?'brokerAcknowledged':'ordersAccepted')}</p>}
         {status==='outcome_unknown'&&<p role="alert" className={ticket.error}>{tt('dispatchOutcomeUnknown')}</p>}
         {receipt?.observedClosePrice&&<p className={ticket.hint}>{tt('observedClose',{price:receipt.observedClosePrice})}</p>}
+        {receipt?.observedTradePrice&&<p className={ticket.hint}>{tt('observedTrade',{price:receipt.observedTradePrice})}</p>}
         {receipt&&<p role="status">{tt('status.'+status)}{needsRetest&&receipt.barsWaited!=null&&' · '+tt('barsWaited',{count:receipt.barsWaited})}
           {receipt.expiresAt&&' · '+tt('expires',{time:formatExpiry(receipt.expiresAt)})}</p>}
         {receipt?.firstEligibleBarStart&&<p className={ticket.hint}>{tt('firstBar',{time:formatExpiry(Date.parse(receipt.firstEligibleBarStart)/1000)})}</p>}
