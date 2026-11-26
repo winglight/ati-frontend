@@ -89,11 +89,13 @@ try{
   fireEvent.click(view.getByRole('checkbox',{name:/I confirm this entry may be submitted/}));
   fireEvent.click(view.getByRole('button',{name:'Confirm conditional entry'}));
   await waitFor(()=>assert(view.getAllByText(/Waiting for a breakout close/).length));
+  assert.equal(view.queryByRole('dialog'),null,'An admitted order automatically closes the activation dialog');
   assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>[c.path,c.body?.quantity,c.body?.targetIndex,c.body?.previewBinding,Object.keys(c.body||{}).sort()]),
     [[path,1,0,firstBinding,['expiresAt','previewBinding','quantity','targetIndex']]]);
   get=()=>send({...armed,status:'waiting_retest',revision:2,barsWaited:1});
-  fireEvent.click(view.getByRole('button',{name:'Refresh verified status'}));
+  fireEvent.click(trigger);
   await waitFor(()=>assert(view.getAllByText(/Waiting for a later retest close/).length));
+  assert(view.getByRole('dialog',{name:'Conditional order status'}));
   assert(view.getByText(/Completed retest candles: 1/));
   get=()=>send(armed);
   fireEvent.click(view.getByRole('button',{name:'Refresh verified status'}));
@@ -357,6 +359,31 @@ try{
   const {expiresAt:floorExpiry,previewBinding:floorBinding,...exactFloor}=floorArms[0]?.body??{};
   assert.equal(typeof floorExpiry,'number');assert.equal(floorBinding,protectedBinding);
   assert.deepEqual(exactFloor,floorDraft);
+
+  cleanup();clearSessionCaches();calls.length=0;
+  const preparedShort={...shortContract,entryPriceBoundary:'25802.75',minimumGrossRewardRisk:'1.5'};
+  const activeShort={...armed,conditionalPlan:preparedShort,previewBinding:protectedBinding};
+  get=()=>send({...base,conditionalPlan:preparedShort,previewBinding:protectedBinding});
+  post=()=>send(activeShort);
+  let pushed:Parameters<typeof conditionalTransport.subscribe>[0]['onMessage'];
+  conditionalTransport.subscribe=options=>{pushed=options.onMessage;return socket as ReturnType<typeof conditionalTransport.subscribe>;};
+  const readyShort=fixture(false,[short]);
+  fireEvent.click(readyShort.getByRole('button',{name:'Short'}));
+  await waitFor(()=>assert(!disabled(readyShort.getByRole('button',{name:'Confirm conditional entry'}))));
+  assert(readyShort.getByText('25802.75'));
+  assert(readyShort.getByText('1.5:1'));
+  assert.equal(readyShort.queryByRole('button',{name:'Review entry limit'}),null);
+  assert.equal(readyShort.queryByRole('checkbox',{name:/I confirm this entry may be submitted/}),null);
+  fireEvent.click(readyShort.getByRole('button',{name:'Confirm conditional entry'}));
+  await waitFor(()=>assert(readyShort.getByText('Waiting for a breakout close')));
+  assert.equal(readyShort.queryByRole('dialog'),null);
+  assert.deepEqual(calls.map(c=>c.method),['GET','POST']);
+  get=()=>send({...activeShort,status:'expired',revision:2});
+  await act(async()=>pushed?.(JSON.stringify({type:'event',event:'copilot.conditional.changed',
+    payload:{operationId:activeShort.operationId,revision:2}})));
+  await waitFor(()=>assert(readyShort.getByText('Monitoring expired')));
+  assert.equal(readyShort.queryByRole('dialog'),null,'Status pushes update the card without reopening the dialog');
+  conditionalTransport.subscribe=()=>socket as ReturnType<typeof conditionalTransport.subscribe>;
 
   cleanup();clearSessionCaches();calls.length=0;
   const closeOnly={...plan,id:'close-only',trigger:'close_break' as const};
