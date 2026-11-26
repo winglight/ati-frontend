@@ -61,6 +61,7 @@ function Conditions({plan,monitoringOnly}:{plan:ConditionalPlan;monitoringOnly:b
       </>:<>
         <dt>{tt('breakoutThreshold')}</dt><dd>{plan.breakoutPrice}</dd>
         <dt>{tt(buy?'buyCap':'sellFloor')}</dt><dd>{plan.entryPriceBoundary}</dd>
+        {plan.entryRoomPoints&&<><dt>{tt('entryRoom')}</dt><dd>{tt('entryRoomPoints',{points:plan.entryRoomPoints})}</dd></>}
         {plan.minimumGrossRewardRisk&&<><dt>{tt('grossRewardRisk')}</dt><dd>{plan.minimumGrossRewardRisk}:1</dd></>}
       </>}
     </dl>

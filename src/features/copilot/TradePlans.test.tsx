@@ -361,7 +361,7 @@ try{
   assert.deepEqual(exactFloor,floorDraft);
 
   cleanup();clearSessionCaches();calls.length=0;
-  const preparedShort={...shortContract,entryPriceBoundary:'25802.75',minimumGrossRewardRisk:'1.5'};
+  const preparedShort={...shortContract,entryPriceBoundary:'25802.75',minimumGrossRewardRisk:'1.5',entryRoomPoints:'2.75'};
   const lastEligibleCloseAt=Date.parse('2026-11-26T06:05:00Z')/1000;
   const activeShort={...armed,conditionalPlan:preparedShort,previewBinding:protectedBinding,
     firstEligibleBarStart:'2026-11-26T05:35:00Z',lastEligibleCloseAt,expiresAt:lastEligibleCloseAt+60};
@@ -375,6 +375,8 @@ try{
   await waitFor(()=>assert(!disabled(readyShort.getByRole('button',{name:'Confirm conditional entry'}))));
   assert(readyShort.getByText('25802.75'));
   assert(readyShort.getByText('1.5:1'));
+  assert(readyShort.getByText('From trigger to entry limit'));
+  assert(readyShort.getByText('2.75 points'));
   const windowInput=readyShort.getByRole('spinbutton',{name:'Monitoring validity (minutes)'}) as HTMLInputElement;
   assert.deepEqual([windowInput.value,windowInput.min,windowInput.max,windowInput.step],['30','15','60','5']);
   assert.equal(readyShort.queryByRole('button',{name:'Review entry limit'}),null);

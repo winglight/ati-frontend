@@ -2371,6 +2371,8 @@
       "buyCap": "已核对的最高买价",
       "sellFloor": "已核对的最低卖价",
       "grossRewardRisk": "最低毛收益风险比",
+      "entryRoom": "触发位到入场限价",
+      "entryRoomPoints": "{{points}} 点",
       "conditionalStatusTitle": "条件单状态",
       "observedClose": "已收盘 K 线价格：{{price}}，并非成交价。",
       "historicalShadow": "这是旧的仅监测计划，不会发送订单。",

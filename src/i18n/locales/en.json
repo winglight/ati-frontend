@@ -2371,6 +2371,8 @@
       "buyCap": "Reviewed maximum buy price",
       "sellFloor": "Reviewed minimum sell price",
       "grossRewardRisk": "Minimum gross reward/risk",
+      "entryRoom": "From trigger to entry limit",
+      "entryRoomPoints": "{{points}} points",
       "conditionalStatusTitle": "Conditional order status",
       "observedClose": "Observed closed-bar price: {{price}}. This is not a fill price.",
       "historicalShadow": "This earlier plan only monitors conditions. It cannot send an order.",

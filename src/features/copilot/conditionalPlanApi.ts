@@ -32,6 +32,7 @@ export interface ConditionalPlan {
   protection?: ReviewedProtection;
   minimumNetRewardRisk?: string;
   minimumGrossRewardRisk?: string;
+  entryRoomPoints?: string;
   maxRetestBars: number;
   contract: {id: number | string; localSymbol: string};
   entryPriceBoundary?: string | null;
@@ -122,6 +123,7 @@ export function readConditionalPlan(raw: unknown, expected: ExpectedPlan, dispat
       !validTargetIndex(raw.targetIndex) || !Array.isArray(raw.takeProfitChoices) ||
       raw.takeProfitChoices.length < 1 || raw.takeProfitChoices.length > 4 || !raw.takeProfitChoices.every(price) ||
       (raw.minimumNetRewardRisk!=null&&!price(raw.minimumNetRewardRisk)) ||
+      (raw.entryRoomPoints!=null&&(dispatchMode!=='standard'||!price(raw.entryRoomPoints))) ||
       (raw.minimumGrossRewardRisk!=null&&(dispatchMode!=='standard'||!price(raw.minimumGrossRewardRisk))) || !integer(raw.maxRetestBars) ||
       (raw.trigger === 'close_break' ? raw.maxRetestBars !== 0 : raw.maxRetestBars < 1) ||
       !record(raw.contract) || (!(integer(raw.contract.id) && raw.contract.id > 0) && !label(raw.contract.id)) ||
