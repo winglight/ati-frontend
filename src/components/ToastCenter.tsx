@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { ToastDebugPayload, removeToast } from '@store/slices/toastSlice';
-import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
+import { RUNTIME_ISSUE_FORM_URL } from '@services/cloudIssuesApi';
 import { useTranslation } from '@i18n';
 import { formatLocalDateTime } from '@utils/dateTime';
 import styles from './ToastCenter.module.css';
@@ -20,8 +20,6 @@ interface ToastMessageProps {
   debug?: ToastDebugPayload;
   duration?: number;
   onDismiss: (id: string) => void;
-  token: string | null;
-  cloudBound: boolean;
 }
 
 const ERROR_AUTO_DISMISS_MS = 5000;
@@ -54,17 +52,12 @@ const ToastMessage = ({
   statusCode,
   debug,
   duration,
-  onDismiss,
-  token,
-  cloudBound
+  onDismiss
 }: ToastMessageProps) => {
   const { t, i18n } = useTranslation();
   const isSystemError = variant === 'error' && !(typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [submittingIssue, setSubmittingIssue] = useState(false);
-  const [issueSubmitted, setIssueSubmitted] = useState(false);
-  const [issueError, setIssueError] = useState<string | null>(null);
   const [autoDismissEnabled, setAutoDismissEnabled] = useState(true);
   const [hovered, setHovered] = useState(false);
   const debugText = useMemo(() => toDebugText(debug, t), [debug, t]);
@@ -109,36 +102,6 @@ const ToastMessage = ({
     }
   };
 
-  const handleSubmitIssue = async () => {
-    if (!token || !cloudBound || submittingIssue) {
-      return;
-    }
-    setAutoDismissEnabled(false);
-    setSubmittingIssue(true);
-    setIssueError(null);
-    try {
-      await submitCloudIssue(token, issuePayloadFromToast(message, debug));
-      setIssueSubmitted(true);
-    } catch (error) {
-      if (error instanceof CloudIssueSubmissionError) {
-        if (error.code === 'duplicate_issue') {
-          setIssueSubmitted(true);
-          setIssueError(t('system_error.issue.duplicate'));
-        } else if (error.code === 'cloud_membership_required') {
-          setIssueError(t('system_error.issue.membership_required'));
-        } else if (error.code === 'issue_rate_limited') {
-          setIssueError(t('system_error.issue.rate_limited', { seconds: error.retryAfterSeconds ?? 60 }));
-        } else {
-          setIssueError(error.message);
-        }
-      } else {
-        setIssueError(error instanceof Error ? error.message : t('system_error.issue.submit_failed'));
-      }
-    } finally {
-      setSubmittingIssue(false);
-    }
-  };
-
   return (
     <div
       className={`${styles.toast} ${styles[variant]}`}
@@ -171,14 +134,11 @@ const ToastMessage = ({
                 </button>
               </>
             ) : null}
-            {token && cloudBound ? (
-              <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
-                {issueSubmitted ? t('system_error.issue.submitted') : submittingIssue ? t('system_error.issue.submitting') : t('system_error.issue.submit')}
-              </button>
-            ) : null}
+            <a href={RUNTIME_ISSUE_FORM_URL} target="_blank" rel="noopener noreferrer">
+              {t('system_error.issue.open_github')}
+            </a>
           </div>
         ) : null}
-        {issueError ? <div className={styles.issueError}>{issueError}</div> : null}
         {expanded && debugText ? <pre className={styles.debug}>{debugText}</pre> : null}
       </div>
       <button type="button" className={styles.close} onClick={() => onDismiss(id)}>
@@ -191,13 +151,6 @@ const ToastMessage = ({
 const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
   const dispatch = useAppDispatch();
   const toasts = useAppSelector((state) => state.toast.items);
-  const token = useAppSelector((state) => state.auth.token);
-  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
-  const cloudBound = Boolean(
-    !licenseSnapshot?.activation_required &&
-      (licenseSnapshot?.environment_id || licenseSnapshot?.runtime_lease || licenseSnapshot?.cloud_authorization?.enabled)
-  );
-
   const handleDismiss = useCallback((id: string) => {
     dispatch(removeToast(id));
   }, [dispatch]);
@@ -236,8 +189,6 @@ const ToastCenter = ({ position = 'top-center' }: ToastCenterProps) => {
           debug={toast.debug}
           duration={toast.duration}
           onDismiss={handleDismiss}
-          token={token}
-          cloudBound={cloudBound}
         />
       ))}
     </div>

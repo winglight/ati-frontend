@@ -1,12 +1,12 @@
 import { useNavigate, useRouteError } from 'react-router-dom';
 import styles from './RouteError.module.css';
 import i18n, { useTranslation } from '@i18n';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import LoadingIndicator from './LoadingIndicator';
-import { useAppDispatch, useAppSelector } from '@store/hooks';
+import { useAppDispatch } from '@store/hooks';
 import { loadStoredSession } from '@store/thunks/auth';
 import { isSessionExpiredError } from '@utils/authSessionError';
-import { CloudIssueSubmissionError, issuePayloadFromToast, submitCloudIssue } from '@services/cloudIssuesApi';
+import { RUNTIME_ISSUE_FORM_URL } from '@services/cloudIssuesApi';
 
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
@@ -43,12 +43,6 @@ function useOptionalRouteError(): RouterError {
 function RouteError({ status, message }: RouteErrorProps) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const token = useAppSelector((state) => state.auth.token);
-  const licenseSnapshot = useAppSelector((state) => state.license.snapshot);
-  const cloudBound = Boolean(
-    !licenseSnapshot?.activation_required &&
-      (licenseSnapshot?.environment_id || licenseSnapshot?.runtime_lease || licenseSnapshot?.cloud_authorization?.enabled)
-  );
   const navigate = useNavigate();
   const error = useOptionalRouteError();
   const effectiveStatus = status ?? error?.status ?? 500;
@@ -59,50 +53,6 @@ function RouteError({ status, message }: RouteErrorProps) {
     message: effectiveMessage
   });
   const [recoveryFailed, setRecoveryFailed] = useState(false);
-  const [submittingIssue, setSubmittingIssue] = useState(false);
-  const [issueSubmitted, setIssueSubmitted] = useState(false);
-  const [issueError, setIssueError] = useState<string | null>(null);
-  const diagnostic = useMemo(
-    () => ({
-      page: typeof window !== 'undefined' ? window.location.href : 'unknown',
-      action: 'Route-level HTTP failure',
-      response: `HTTP ${effectiveStatus}: ${effectiveMessage}`,
-      expected: l('System errors should offer Issue submission instead of exposing the backend stack.', '系统异常应提供可提交的 Issue，而不是直接暴露后端堆栈。'),
-      result: l('Route page failed to load.', '路由页面加载失败。')
-    }),
-    [effectiveMessage, effectiveStatus]
-  );
-
-  const handleSubmitIssue = async () => {
-    if (!token || !cloudBound || submittingIssue || issueSubmitted) {
-      return;
-    }
-    setSubmittingIssue(true);
-    setIssueError(null);
-    try {
-      await submitCloudIssue(token, issuePayloadFromToast(`HTTP ${effectiveStatus}: ${effectiveMessage}`, diagnostic));
-      setIssueSubmitted(true);
-    } catch (submitError) {
-      if (submitError instanceof CloudIssueSubmissionError) {
-        if (submitError.code === 'duplicate_issue') {
-          setIssueSubmitted(true);
-          setIssueError(l('This error has already been submitted.', '该错误已提交过，无需重复提交。'));
-        } else if (submitError.code === 'cloud_membership_required') {
-          setIssueError(l('Bind an active Cloud membership before submitting issues.', '绑定有效的云平台会员后才能提交 issue。'));
-        } else if (submitError.code === 'issue_rate_limited') {
-          const seconds = submitError.retryAfterSeconds ?? 60;
-          setIssueError(l(`Please wait ${seconds} seconds before submitting another issue.`, `提交过于频繁，请等待 ${seconds} 秒后再试。`));
-        } else {
-          setIssueError(submitError.message);
-        }
-      } else {
-        setIssueError(submitError instanceof Error ? submitError.message : l('Failed to submit Issue', '提交 issue 失败'));
-      }
-    } finally {
-      setSubmittingIssue(false);
-    }
-  };
-
   useEffect(() => {
     if (!isSessionExpired) {
       return;
@@ -125,7 +75,7 @@ function RouteError({ status, message }: RouteErrorProps) {
       <div>
         <h2 className={styles.title}>{t('route_error.title')}</h2>
         <p className={styles.message}>
-          {l('The system service cannot complete this request right now. Diagnostic information has been retained; submit an Issue for follow-up.', '系统服务暂时无法完成该页面请求。已保留必要诊断信息，你可以提交 Issue 让我们跟进。')}
+          {l('The service could not load this page. You can report the failure on GitHub.', '服务暂时无法加载该页面。你可以通过 GitHub 报告故障。')}
         </p>
         <div className={styles.actions}>
           <button type="button" onClick={() => window.location.reload()}>
@@ -134,13 +84,10 @@ function RouteError({ status, message }: RouteErrorProps) {
           <button type="button" onClick={() => navigate(-1)}>
             {l('Go Back', '返回上一页')}
           </button>
-          {token && cloudBound ? (
-            <button type="button" onClick={() => void handleSubmitIssue()} disabled={submittingIssue || issueSubmitted}>
-              {issueSubmitted ? l('Issue Submitted', 'Issue 已提交') : submittingIssue ? l('Submitting...', '提交中...') : l('Submit Issue', '提交 Issue')}
-            </button>
-          ) : null}
+          <a href={RUNTIME_ISSUE_FORM_URL} target="_blank" rel="noopener noreferrer">
+            {t('system_error.issue.open_github')}
+          </a>
         </div>
-        {issueError ? <p className={styles.issueError}>{issueError}</p> : null}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { resolveRequestUrl } from './config.js';
-import type { ToastDebugPayload } from '@store/slices/toastSlice';
+
+export const RUNTIME_ISSUE_FORM_URL = 'https://github.com/winglight/algo-trader/issues/new?template=runtime.yml';
 
 export interface CloudIssuePayload {
   source: string;
@@ -33,31 +34,6 @@ export class CloudIssueSubmissionError extends Error {
     this.name = 'CloudIssueSubmissionError';
   }
 }
-
-export const issuePayloadFromToast = (
-  message: string,
-  debug?: ToastDebugPayload
-): CloudIssuePayload => ({
-  source: 'local-main',
-  origin: 'user_submitted',
-  categorySystem: 'local-main',
-  categoryModule: debug?.action ?? 'frontend',
-  categoryPage: debug?.page ?? (typeof window !== 'undefined' ? window.location.pathname : 'unknown'),
-  priority: 'runtime',
-  page: debug?.page ?? (typeof window !== 'undefined' ? window.location.href : 'unknown'),
-  action: debug?.action ?? 'Frontend error toast',
-  message,
-  frontendError: message,
-  backendError: debug?.response ?? null,
-  consoleTrace: debug?.console ?? null,
-  request: debug?.request ? { text: debug.request } : {},
-  response: debug?.response ? { text: debug.response } : {},
-  context: {
-    expected: debug?.expected ?? null,
-    result: debug?.result ?? null,
-    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : null
-  }
-});
 
 export const submitCloudIssue = async (token: string, payload: CloudIssuePayload): Promise<Record<string, unknown>> => {
   const response = await fetch(resolveRequestUrl('/api/cloud/issues'), {

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import ToastCenter from './ToastCenter';
+import RouteError from './layout/RouteError';
 import { store } from '@store/index';
 import { addToast, clearToasts } from '@store/slices/toastSlice';
 
@@ -35,6 +37,29 @@ await (async () => {
   cleanup();
   store.dispatch(clearToasts());
 })();
+
+{
+  const privateDetail = 'account-12345 internal runtime traceback';
+  store.dispatch(addToast({ message: privateDetail, variant: 'error', statusCode: 500 }));
+  const view = render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <ToastCenter />
+        <RouteError status={500} message={privateDetail} />
+      </MemoryRouter>
+    </Provider>,
+  );
+  const links = view.getAllByRole('link');
+  assert(links.length === 2, '错误通知和错误页面都应向未绑定云账户的用户提供 GitHub 入口');
+  for (const link of links) {
+    assert(link.getAttribute('href') === 'https://github.com/winglight/algo-trader/issues/new?template=runtime.yml',
+      '应打开运行时问题模板，URL 不应包含运行诊断');
+    assert(link.getAttribute('target') === '_blank' && link.getAttribute('rel') === 'noopener noreferrer',
+      '应在独立标签页打开 GitHub');
+  }
+  cleanup();
+  store.dispatch(clearToasts());
+}
 
 await (async () => {
   store.dispatch(clearToasts());

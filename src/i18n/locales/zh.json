@@ -1974,15 +1974,9 @@
       "debug_info": "调试信息"
     },
     "issue": {
-      "submit_failed": "提交 issue 失败",
-      "duplicate": "该错误已提交过，无需重复提交。",
-      "membership_required": "绑定有效的云平台会员后才能提交 issue。",
-      "rate_limited": "提交过于频繁，请等待 {{seconds}} 秒后再试。",
       "hide_debug": "隐藏调试信息",
-      "show_debug": "显示调试信息",
-      "submitted": "已提交",
-      "submitting": "提交中...",
-      "submit": "提交 issue"
+      "open_github": "在 GitHub 报告问题",
+      "show_debug": "显示调试信息"
     }
   },
   "indicators": {

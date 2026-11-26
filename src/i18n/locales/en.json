@@ -1974,15 +1974,9 @@
       "debug_info": "Debug information"
     },
     "issue": {
-      "submit_failed": "Failed to submit issue",
-      "duplicate": "This error has already been submitted.",
-      "membership_required": "Bind an active Cloud membership before submitting issues.",
-      "rate_limited": "Please wait {{seconds}} seconds before submitting another issue.",
       "hide_debug": "Hide debug information",
-      "show_debug": "Show debug information",
-      "submitted": "Submitted",
-      "submitting": "Submitting...",
-      "submit": "Submit issue"
+      "open_github": "Report on GitHub",
+      "show_debug": "Show debug information"
     }
   },
   "indicators": {
