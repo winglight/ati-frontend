@@ -27,7 +27,7 @@ try{
  setLanguage('en');const view=render(<NativeAgentConversation contextKey="synthetic-context" ownerKey="synthetic-owner" token="synthetic-token" authorized/>);
  assert.equal(view.queryByText('actual-id-from-synthetic-peer'),null,'Native identifiers belong in settings, not the message area');
  await waitFor(()=>assert(view.getByRole('button',{name:'Review and respond'})));
- const stamps=view.getByRole('log').querySelectorAll('time');assert.equal(stamps.length,2);assert.equal(stamps[0].previousElementSibling?.textContent,'Stored question');assert.equal(stamps[1].dateTime,new Date(1700000015*1000).toISOString());
+ const stamps=view.getByRole('log').querySelectorAll('time');assert.equal(stamps.length,2);assert.equal(stamps[0].previousElementSibling?.firstElementChild?.textContent,'Stored question');assert.equal(stamps[1].dateTime,new Date(1700000015*1000).toISOString());
  assert.equal(view.queryByRole('button',{name:/More actions|Refresh status|Reconnect/}),null);
  fireEvent.click(view.getByRole('button',{name:'Next turn settings'}));
  assert(view.getByRole('dialog',{name:'Next turn settings'}));
@@ -100,8 +100,27 @@ try{
  await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{nativeTurnId:'synthetic-native-turn'}}));});
  await waitFor(()=>assert.equal(nativePending.size,0));
  writes=[];fireEvent.change(input,{target:{value:'Keep a native draft while a remote turn runs'}});
+ let copied='';
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{copied=text;}}});
+ assert.equal(fresh.getAllByRole('button',{name:'Copy'}).length,1);
+ await act(async()=>{fireEvent.click(fresh.getByRole('button',{name:'Copy'}));});
+ assert.equal(copied,'Stored question');
+ Reflect.deleteProperty(navigator,'clipboard');
+ const resend=fresh.getByRole('button',{name:'Resend'}) as HTMLButtonElement;
+ fireEvent.click(resend);fireEvent.click(resend);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].method,'turn.start');
+ assert.equal(JSON.parse((writes[0].params as {text:string}).text).userMessage,'Stored question');
+ assert(resend.disabled);
+ await act(async()=>{resolveWrite!(json({detail:{code:'AGENT_OUTCOME_UNKNOWN'}},503));});
+ fireEvent.click(fresh.getByRole('button',{name:'Retry the same request'}));
+ assert.deepEqual(writes[1],writes[0]);
+ await act(async()=>{resolveWrite!(json({state:'completed',session:returnedSession,result:{nativeTurnId:'resent-native-turn'}}));});
+ assert.equal((input as HTMLTextAreaElement).value,'Keep a native draft while a remote turn runs');
+ writes=[];
  await act(async()=>{stream!.enqueue(new TextEncoder().encode('id: 3\nevent: copilot\ndata: {"sequence":3,"payload":{"method":"turn/started","params":{"turn":{"id":"remote-native-turn"}}}}\n\n'));});
  await waitFor(()=>assert((input as HTMLTextAreaElement).disabled));
+ assert(resend.disabled,'A running native turn blocks resend');
  fireEvent.keyDown(input,{key:'Enter',metaKey:true});fireEvent.submit(input.closest('form')!);
  assert.equal(writes.length,0,'A running native turn blocks direct form submission');
 }finally{cleanup();nativePending.clear();nativeWriters.clear();globalThis.fetch=originalFetch;}

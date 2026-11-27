@@ -2568,6 +2568,12 @@
     "interrupt": "Stop generation",
     "recover": "Recover request history",
     "retrySame": "Retry the same request",
+    "message": {
+      "copy": "Copy",
+      "resend": "Resend",
+      "copied": "Copied",
+      "copyFailed": "Copy failed. Select the message to copy it."
+    },
     "suggestion": "Analyze the current context, explain the available evidence and missing information, and suggest verifiable next steps.",
     "question": "Question",
     "questionHint": "Submits your question and references to the current context. Answers do not execute trades. Press ⌘/Ctrl+Enter to send; Enter inserts a new line.",

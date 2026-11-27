@@ -2568,6 +2568,12 @@
     "interrupt": "停止生成",
     "recover": "恢复请求记录",
     "retrySame": "重试同一请求",
+    "message": {
+      "copy": "复制",
+      "resend": "重发",
+      "copied": "已复制",
+      "copyFailed": "复制失败，请选择消息文本手动复制。"
+    },
     "suggestion": "分析当前上下文，说明已有证据、缺失信息和下一步可验证的建议。",
     "question": "问题",
     "questionHint": "仅提交本次问题与当前界面的上下文引用。回答不会直接执行交易。 ⌘/Ctrl+Enter 发送，Enter 换行。",

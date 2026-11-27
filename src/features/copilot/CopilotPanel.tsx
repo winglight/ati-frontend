@@ -17,6 +17,7 @@ import styles from './CopilotPanel.module.css';
 import CopilotDock from './CopilotDock';
 import CopilotMarkdown,{identifierFactDisplays} from './CopilotMarkdown';
 import MessageTime,{ChatTime} from './MessageTime';
+import UserMessage from './UserMessage';
 import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{historicalConditionalWatches,tradePlanPresentation} from './TradePlans';
@@ -185,11 +186,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const submit=(text:string,feature:PendingRequest['payload']['feature']='chat',sourceTurnId?:string)=>sendRequest({text,feature,
     constraints:{contextReferences:analysisScope,...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})},
     ...(analysisContext&&feature!=='plan.prepare'?{analysisContext}:{})}, {clearDraft:feature==='chat'});
-  const retryTurn=({feature,input}:CopilotTurn)=>{
-    if(feature==='chat'||feature==='strategy.generate'||feature==='plan.prepare'){
-      void sendRequest({text:input.text,feature,constraints:input.constraints??{},
-        ...(input.analysis_context?{analysisContext:input.analysis_context}:{})});
-    }
+  const resendTurn=({feature,input}:CopilotTurn)=>{
+    void sendRequest({text:input.text,feature,constraints:input.constraints??{},
+      ...(input.analysis_context?{analysisContext:input.analysis_context}:{})});
   };
 
   const activeTurn=rows.find(row=>['queued','running'].includes(row.state));
@@ -260,9 +259,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       {!rows.length&&!loading&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong><div className={styles.suggestions}><button type="button" onClick={()=>{const text=t('copilot.chartPrompt');setDraft(text);composerDrafts.set(key,text);composerRef.current?.focus();}}>{t('copilot.analyzeChart')}</button></div></div>}
       {timeline.map((row,index)=>{
         const {recommendation,plans,allowImmediate}=tradePlanPresentation(row.feature,row.result);
+        const resendable=['chat','strategy.generate','plan.prepare'].includes(row.feature);
         return <article key={row.id} className={styles.turn}>
         <div className={styles.meta} data-state={row.state}><span>{t(`copilot.states.${row.state}`,{defaultValue:row.state})}</span></div>
-        <div className={styles.question}>{row.input.text}</div>
+        <UserMessage text={row.input.text} resendDisabled={unavailable} onResend={resendable?()=>resendTurn(row):undefined}/>
         <MessageTime at={row.createdAt} previousAt={timeline[index-1]?.respondedAt ?? timeline[index-1]?.createdAt}/>
         {recommendation&&<p className={styles.notice}>{t('copilot.recommendation.'+recommendation)}</p>}
         {row.result&&['chat','plan.prepare'].includes(row.feature)&&<><CopilotMarkdown plans={plans} suppressTables={recommendation==='HOLD'}
@@ -288,8 +288,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         {row.errorCode&&<div role="alert" className={styles.error}>
           <p>{t(`copilot.errors.${row.errorCode}`,{defaultValue:t('copilot.errors.COPILOT_REQUEST_FAILED')})}</p>
           <small>{row.errorCode} · {t('copilot.requestId', {defaultValue:'Request ID'})}: {row.requestId}</small>
-          {row.state==='failed'&&row.feature!=='strategy.adopt'&&<div className={styles.retryMessage}>
-            <button type="button" className={styles.textButton} disabled={unavailable} onClick={()=>retryTurn(row)}>{t('common.retry')}</button>
+          {row.state==='failed'&&resendable&&<div className={styles.retryMessage}>
+            <button type="button" className={styles.textButton} disabled={unavailable} onClick={()=>resendTurn(row)}>{t('common.retry')}</button>
           </div>}
         </div>}
       </article>;})}

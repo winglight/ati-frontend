@@ -7,12 +7,13 @@ export interface NativeSession {id:string;nativeSessionId:string|null;nativeMode
 export interface NativePacket {id?:string|number;method:string;atiRequestToken?:string;params:Record<string,any>}
 export interface NativeReceipt {state:string;result:Record<string,any>|null;session:NativeSession}
 export interface NativeCapabilities {available:boolean;reasonCode?:string;provider?:string;deviceId?:string;workspace?:string;durableScheduler?:boolean;taskManagement?:boolean;attachExisting?:boolean}
-export interface NativeMutation {path:string;body:{requestId:string;writerId:string;writerEpoch:number;method:string;params:Record<string,unknown>}}
+export interface NativeMutation {path:string;body:{requestId:string;writerId:string;writerEpoch:number;method:string;params:Record<string,unknown>};preserveDraft?:boolean}
 export const nativeWriters=new CopilotSessionMap<string>('ati.copilot.native-writers.v1',(value):value is string=>typeof value==='string'&&/^[0-9a-f-]{32,40}$/.test(value));
 export const nativeModes=new CopilotSessionMap<'default'|'plan'>('ati.copilot.native-modes.v1',(value):value is 'default'|'plan'=>value==='default'||value==='plan');
 export const nativePending=new CopilotSessionMap<NativeMutation>('ati.copilot.native-pending.v1',(value):value is NativeMutation=>{
  if(!value||typeof value!=='object')return false;const item=value as NativeMutation;
- return typeof item.path==='string'&&/^sessions\/[0-9a-f]{32}\/commands$/.test(item.path)&&Boolean(item.body)&&typeof item.body.requestId==='string'&&typeof item.body.writerId==='string'&&Number.isSafeInteger(item.body.writerEpoch)&&typeof item.body.method==='string'&&Boolean(item.body.params)&&typeof item.body.params==='object';
+ return typeof item.path==='string'&&/^sessions\/[0-9a-f]{32}\/commands$/.test(item.path)&&Boolean(item.body)&&typeof item.body.requestId==='string'&&typeof item.body.writerId==='string'&&Number.isSafeInteger(item.body.writerEpoch)&&typeof item.body.method==='string'&&Boolean(item.body.params)&&typeof item.body.params==='object'
+  &&(item.preserveDraft===undefined||typeof item.preserveDraft==='boolean');
 });
 registerSessionCache(()=>{nativeWriters.clear();nativePending.clear();nativeModes.clear();});
 export async function nativeRequest<T>(path:string,token:string,options:RequestInit={}):Promise<T>{

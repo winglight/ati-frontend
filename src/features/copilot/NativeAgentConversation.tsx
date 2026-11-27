@@ -9,6 +9,7 @@ import styles from './CopilotPanel.module.css';
 import NativeTasks from './NativeTasks';
 import CopilotMarkdown from './CopilotMarkdown';
 import MessageTime from './MessageTime';
+import UserMessage from './UserMessage';
 import {useComposerShortcut} from './composerShortcut';
 
 export default function NativeAgentConversation({contextKey,ownerKey,token,authorized,scope,composerControls,onConnectionChange,onActivityChange,sessionScope,tokenProvider}:{contextKey:string;ownerKey:string;token:string;authorized:boolean;scope?:CopilotScope;composerControls?:ReactNode;onConnectionChange?:(value:boolean,failed:boolean)=>void;onActivityChange?:(active:boolean|null)=>void;sessionScope?:string|null;tokenProvider?:()=>string|null}){
@@ -66,10 +67,10 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   })();
   return()=>{current=false;controller.abort();stop?.();refresh.current=async()=>undefined;};
  },[key,getToken,sessionScope,ownerKey,contextKey,authorized,reload,writer]);
- const execute=async(method:string,params:Record<string,unknown>={})=>{
+ const execute=async(method:string,params:Record<string,unknown>={},preserveDraft=false)=>{
   const row=rowRef.current;if(!row||lock.current||!authorized||!caps?.available)return;
   const atKey=key;
-  const mutation=nativePending.get(atKey)||{path:`sessions/${row.id}/commands`,body:{requestId:method==='session.create'?'create:'+row.id:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method,params}};
+  const mutation=nativePending.get(atKey)||{path:`sessions/${row.id}/commands`,body:{requestId:method==='session.create'?'create:'+row.id:crypto.randomUUID(),writerId:writer,writerEpoch:row.writerEpoch,method,params},preserveDraft};
   nativePending.set(atKey,mutation);lock.current=true;setSending(true);setError(null);setRevision(value=>value+1);
   try{
    const result=await nativeRequest<NativeReceipt>(mutation.path,token,{method:'POST',body:JSON.stringify(mutation.body)});
@@ -77,7 +78,7 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
    if(live.current.key!==atKey)return;
    replace(result.session);
    if(result.state==='completed'){
-    if(mutation.body.method==='turn.start'){setDraft('');composerDrafts.delete(atKey);}
+    if(mutation.body.method==='turn.start'&&!mutation.preserveDraft){setDraft('');composerDrafts.delete(atKey);}
     setReview(null);await refresh.current();
    }else setError(result.result?.code||'AGENT_OUTCOME_UNKNOWN');
    return result;
@@ -103,15 +104,15 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   const history=await nativeRequest<{items:PushEvent[];nextCursor:number|null}>(`sessions/${session.id}/history?before=${older}`,token);
   setRows(previous=>mergeNativeEvents(previous,history.items));setOlder(history.nextCursor);
  };
- const send=async()=>{
-  if(sendingTurn.current||lock.current||!allowed||activeTurn||!draft.trim())return;
+ const send=async(text:string,{preserveDraft=false}={})=>{
+  if(sendingTurn.current||lock.current||!allowed||activeTurn||!text.trim())return;
   sendingTurn.current=true;
   try{
    if(!rowRef.current?.nativeSessionId&&!rowRef.current?.nativePrepared){
     const created=await execute('session.create');if(created?.state!=='completed')return;
    }
    const native=rowRef.current;if(!native?.nativeSessionId&&!native?.nativePrepared)return;
-   await execute('turn.start',{text:JSON.stringify({schema:'ati.copilot.agent-turn/1',userMessage:draft,pageReferences:scope||{},contextPolicy:'Page references only. Resolve current native data through authorized ATI tools; these references are not prices, authorization or execution receipts.'}),...(native.nativeModel||native.provider==='claude'?{mode:turnMode}:{})});
+   await execute('turn.start',{text:JSON.stringify({schema:'ati.copilot.agent-turn/1',userMessage:text,pageReferences:scope||{},contextPolicy:'Page references only. Resolve current native data through authorized ATI tools; these references are not prices, authorization or execution receipts.'}),...(native.nativeModel||native.provider==='claude'?{mode:turnMode}:{})},preserveDraft);
   }finally{sendingTurn.current=false;}
  };
  const tools=view.tools.filter(packet=>['item/started','item/completed','item/commandExecution/outputDelta','item/fileChange/outputDelta','item/mcpToolCall/progress'].includes(packet.method));
@@ -129,11 +130,11 @@ export default function NativeAgentConversation({contextKey,ownerKey,token,autho
   <div ref={scroll.ref} onScroll={scroll.onScroll} className={styles.timeline} role="log" aria-live="polite">
    {older&&<button type="button" className={buttons.secondaryButton} onClick={()=>void earlier().catch(()=>setError('AGENT_UNAVAILABLE'))}>{t('copilot.earlier')}</button>}
    {!view.messages.length&&<div className={styles.emptyState}><strong>{t('copilot.welcome')}</strong></div>}
-   {view.messages.map(([identity,message],index)=><article key={identity} className={styles.turn}>{message.role==='user'?<div className={styles.question}>{message.text}</div>:<CopilotMarkdown>{message.text}</CopilotMarkdown>}<MessageTime at={message.createdAt} previousAt={view.messages[index-1]?.[1].createdAt}/></article>)}
+   {view.messages.map(([identity,message],index)=><article key={identity} className={styles.turn}>{message.role==='user'?<UserMessage text={message.text} resendDisabled={!allowed||Boolean(activeTurn)} onResend={()=>void send(message.text,{preserveDraft:true})}/>:<CopilotMarkdown>{message.text}</CopilotMarkdown>}<MessageTime at={message.createdAt} previousAt={view.messages[index-1]?.[1].createdAt}/></article>)}
    {tools.length>0&&<details><summary>{t('copilot.native.tools')} ({tools.length})</summary>{tools.map((packet,index)=><pre key={index} className={styles.preview}>{JSON.stringify(packet,null,2)}</pre>)}</details>}
    {requests.map(packet=><article key={packet.atiRequestToken} className={styles.turn}><strong>{t(packet.method==='item/tool/requestUserInput'?'copilot.native.input':'copilot.native.approval')}</strong><button type="button" className={buttons.secondaryButton} disabled={!allowed} onClick={event=>{event.currentTarget.focus();setAnswers({});setSelections({});setApprovalScope('once');setReview(packet);}}>{t('copilot.native.review')}</button></article>)}
   </div>
-  <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void send();}}>
+  <form className={`${styles.composer} ${styles.chatComposer}`} onSubmit={event=>{event.preventDefault();void send(draft);}}>
    <label className={styles.srOnly} htmlFor={id}>{t('copilot.question')}</label><textarea id={id} aria-keyshortcuts="Meta+Enter Control+Enter" {...composerShortcut} placeholder={t('copilot.placeholder',{context:String(scope?.instrument||'ATI')})} maxLength={20000} value={draft} disabled={!allowed||Boolean(activeTurn)} onChange={event=>{setDraft(event.target.value);composerDrafts.set(key,event.target.value);}} aria-describedby={id+'-help'}/>
    <small id={id+'-help'} className={styles.srOnly}>{t('copilot.native.sendHint')}</small>
    <div className={styles.composerBar}>
