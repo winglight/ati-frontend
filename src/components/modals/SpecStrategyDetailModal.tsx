@@ -1,6 +1,6 @@
 import {strategyCardSymbol} from '@features/dashboard/strategyCardMetrics';
 import StrategyIdentity from '@components/strategy/StrategyIdentity';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
   fetchSpecDeploymentView,
@@ -53,7 +53,6 @@ type SpecStrategySelection = {
 interface SpecStrategyDetailModalProps {
   dailyMetric?: StrategyDailyMetric | null;
   initialTab?: DetailTab;
-  strategyNavigation?: ReactNode;
   open: boolean;
   strategy: SpecStrategySelection | null;
   onClose: () => void;
@@ -832,8 +831,7 @@ function SpecStrategyDetailModal({
   onToggle,
   onSave,
   onRefresh,
-  onDeploymentUpdated,
-  strategyNavigation
+  onDeploymentUpdated
 }: SpecStrategyDetailModalProps) {
   useTranslation();
   const token = useAppSelector((state) => state.auth.token);
@@ -1330,9 +1328,9 @@ function SpecStrategyDetailModal({
         title={strategy?.displayName ?? l('Strategy details', '策略详情')}
         subtitle={liveDeployment ? <StrategyIdentity deployment={liveDeployment} symbol={strategyCardSymbol(liveDeployment) !== '—' ? strategyCardSymbol(liveDeployment) : strategy?.symbol}/> : undefined}
         size="lg"
+        inlineHeader
         headerActions={liveDeployment ? (
           <div className={styles.headerActions}>
-            {strategyNavigation}
             <span className={styles.stateBadge} data-tone={status === 'running' ? 'success' : status === 'error' ? 'danger' : 'neutral'}>{statusLabel}</span>
             <button type="button" className={status === 'running' ? styles.headerButton : styles.headerButtonPrimary}
               onClick={() => void handleToggle()} disabled={Boolean(busy || toggleBusy || status === 'starting')}
