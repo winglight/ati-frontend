@@ -228,3 +228,55 @@
   .framelessHeader { min-height: 0; padding: env(safe-area-inset-top) 0 0; }
   .framelessContent { padding: 0; }
 }
+
+/* Strategy detail: one row, with buttons kept visible even for long names. */
+.inlineHeader {
+  min-height: 0;
+  padding: 7px 16px;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.inlineHeader .headerTexts {
+  flex: 1 1 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.inlineHeader .title,
+.inlineHeader .subtitle {
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inlineHeader .subtitle {
+  flex: 0 1 auto;
+}
+
+.inlineHeader .subtitle > * {
+  white-space: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inlineHeader .headerControls {
+  flex: none;
+}
+
+.inlineHeader .headerActions {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 760px) {
+  .inlineHeader {
+    padding: calc(3px + env(safe-area-inset-top)) 8px 3px;
+  }
+
+  .inlineHeader .title {
+    font-size: 15px;
+  }
+}

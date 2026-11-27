@@ -22,6 +22,7 @@ export interface ModalProps {
   headerActions?: ReactNode;
   footer?: ReactNode;
   compactHeader?: boolean;
+  inlineHeader?: boolean;
   variant?: 'default' | 'frameless';
   dialogClassName?: string;
   dialogRef?: Ref<HTMLDivElement>;
@@ -60,6 +61,7 @@ function Modal({
   headerActions,
   footer,
   compactHeader = false,
+  inlineHeader = false,
   variant = 'default',
   dialogClassName,
   dialogRef
@@ -134,13 +136,13 @@ function Modal({
             </div>
           </div>
         ) : (
-          <div className={clsx(styles.header, compactHeader && styles.compactHeader)}>
+          <div className={clsx(styles.header, compactHeader && styles.compactHeader, inlineHeader && styles.inlineHeader)}>
             <div className={styles.headerTexts}>
-              <h2 id={titleId} className={styles.title}>
+              <h2 id={titleId} className={styles.title} title={inlineHeader ? title : undefined}>
                 {title}
               </h2>
               {subtitle ? (
-                <p id={subtitleId} className={styles.subtitle}>
+                <p id={subtitleId} className={styles.subtitle} title={inlineHeader && typeof subtitle === 'string' ? subtitle : undefined}>
                   {subtitle}
                 </p>
               ) : null}

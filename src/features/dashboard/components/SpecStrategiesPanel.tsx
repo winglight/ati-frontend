@@ -604,10 +604,6 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
   const focusedStrategy = searchedStrategies.find((item) => item.deployment.deploymentId === focusId) ?? searchedStrategies[0];
   const effectiveTablePage=Math.min(tablePage,Math.max(1,Math.ceil(searchedStrategies.length/10)));
   const displayedStrategies = focused ? (focusedStrategy ? [focusedStrategy] : []) : table ? searchedStrategies.slice((effectiveTablePage-1)*10,effectiveTablePage*10) : searchedStrategies;
-  const strategyNavigation = <select aria-label={wt("切换策略")} value={selectedDeploymentId ?? ''} onChange={(event) => {const id = Number(event.target.value); setSelectedDeploymentId(id); const item = specStrategies.find((row) => row.deployment.deploymentId === id); if(item) onSelect?.(item);}}>
-    {specStrategies.map((item) => <option key={item.deployment.deploymentId} value={item.deployment.deploymentId}>{item.displayName} · {item.symbol}</option>)}
-  </select>;
-
   const metricsIdsKey = JSON.stringify([...new Set([...displayedStrategies.map((item) => item.deployment.deploymentId), ...(selectedId != null && specStrategies.some(item => item.deployment.deploymentId === selectedId) ? [selectedId] : [])])].sort((a, b) => a - b));
   useEffect(() => {
     const accessToken = getToken();
@@ -924,7 +920,6 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
                 initialTab={initialDetailTab==='events'?'logs':initialDetailTab==='configuration'?'runtime':'overview'}
                 open={modalOpen}
                 strategy={selectedStrategy}
-                strategyNavigation={strategyNavigation}
                 onClose={() => setModalOpen(false)}
                 dashboardAlert={selectedStrategy ? resolveSpecStrategyAlert(selectedStrategy.deployment,
                   runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId]) : null}
@@ -935,7 +930,6 @@ function SpecStrategiesPanel({ positions = noPositions, exitTargets = noExitTarg
                 initialTab={initialDetailTab}
                 open={modalOpen}
                 strategy={selectedStrategy}
-                strategyNavigation={strategyNavigation}
                 onClose={() => setModalOpen(false)}
                 dashboardLogGroups={selectedStrategy ? runtimeLogGroupsByDeploymentId[selectedStrategy.deployment.deploymentId] ?? null : null}
                 toggleBusy={selectedStrategy ? busyDeploymentIds.has(selectedStrategy.deployment.deploymentId) : false}
