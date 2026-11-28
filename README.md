@@ -8,7 +8,7 @@ Product names: **ATI Trading System** (English) / **ATI交易系统** (Chinese).
 
 The React / TypeScript console for ATI Local Runtime. This is an **independent repository** checked out at `algo-trader/frontend` as a Git submodule. The parent runtime builds the files in that directory; it does not maintain a second frontend copy.
 
-P1 source supports local login and independent features without Studio binding or membership. Studio connection is optional. Existing images require a new reviewed release to receive these changes; source publication and licensing remain in preparation.
+P1 source supports local login and independent features without Studio binding or membership. Studio connection is optional. Existing images require a new reviewed release to receive these changes; source publication remains in preparation; the license for covered code is now published below.
 
 ## Independent local use (P1 source)
 
@@ -99,7 +99,7 @@ These are published in the [official resource library](https://ati.broyustudio.c
 
 ATI's confirmed policy for its own code is free personal use with one's own funds and accounts, including trading profits. Institutional production use, hosted services for others, white-label use and commercial redistribution require separate written commercial authorization. Studio subscriptions and Trader commercial licenses are separate.
 
-This is a **source-available** policy with commercial-use restrictions. The definitive root license text is pending publication; this README does not replace the license or grant additional rights. Existing third-party licenses and previously granted rights remain applicable. Studio's proprietary Designer / Canvas and internal platform implementation are outside this console's public scope.
+This is a **source-available** policy with commercial-use restrictions. Covered ATI code in this version is governed by [ATI Source Available License 1.0](LICENSE), with a [Chinese translation](LICENSE.zh-CN.md). This README summarizes the license and does not expand its grant. Existing third-party licenses and previously granted rights remain applicable. Studio's proprietary Designer / Canvas and internal platform implementation are outside this console's public scope.
 
 For commercial licensing or support, use [official support](https://ati.broyustudio.com/support).
 
