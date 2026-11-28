@@ -68,6 +68,7 @@ interface MarketMonitorPanelProps {
   builtinIndicatorsError?: string | null;
   position: PositionItem | null;
   riskRule: RiskRuleItem | null;
+  showDisabledRiskReference?: boolean;
   riskRuleSaving: boolean;
   lastSavedRuleId?: string;
   onSymbolChange: (symbol: string) => void;
@@ -356,12 +357,18 @@ export const resolveRiskPrice = (
   return direction === 'long' ? base + distance : base - distance;
 };
 
-export function buildFixedRiskRuleOverlays(rule: RiskRuleItem | null, position: PositionItem | null): PriceOverlay[] {
-  if (rule?.type !== 'fixed' || !rule.enabled || !position || !rule.symbol ||
+export function buildFixedRiskRuleOverlays(
+  rule: RiskRuleItem | null,
+  position: PositionItem | null,
+  showDisabledReference = false
+): PriceOverlay[] {
+  if (rule?.type !== 'fixed' || (!rule.enabled && !showDisabledReference) || !position || !rule.symbol ||
       rule.symbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ||
       !Number.isFinite(position.quantity) || position.quantity === 0) return [];
 
-  const description = l('Risk reference', 'Risk 参考');
+  const description = rule.enabled
+    ? l('Risk reference', '风控参考')
+    : l('Saved reference (risk disabled)', '已保存参考（风控停用）');
   const levels = [
     { id: 'sl', offset: rule.stopLossOffset, absolute: rule.stopLossPrice, color: POSITION_PRICE_COLORS.stopLoss },
     { id: 'tp', offset: rule.takeProfitOffset, absolute: rule.takeProfitPrice, color: POSITION_PRICE_COLORS.takeProfit },
@@ -396,6 +403,7 @@ function MarketMonitorPanel({
   builtinIndicatorsError = null,
   position,
   riskRule,
+  showDisabledRiskReference,
   onSymbolChange,
   onTimeframeChange,
     onLoadEarlier,
@@ -653,7 +661,7 @@ function MarketMonitorPanel({
         dashed: true
       });
     }
-    for (const reference of buildFixedRiskRuleOverlays(riskRule, position)) {
+    for (const reference of buildFixedRiskRuleOverlays(riskRule, position, showDisabledRiskReference)) {
       if (!next.some(overlay => overlay.color === reference.color && overlay.price === reference.price)) {
         next.push(reference);
       }
@@ -668,6 +676,7 @@ function MarketMonitorPanel({
     overlayTakeProfitPrice,
     position,
     riskRule,
+    showDisabledRiskReference,
     selectedInstrument?.tickSize,
     selectedInstrument?.secType,
     selectedSymbol,

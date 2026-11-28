@@ -450,6 +450,18 @@ function DashboardPage() {
   const [editingRiskRule, setEditingRiskRule] = useState<typeof riskRules[number] | null>(null);
   const [riskRuleDraft, setRiskRuleDraft] = useState<Partial<UpsertRiskRuleInput> | null>(null);
   const [riskRuleContext, setRiskRuleContext] = useState<RiskRuleEditorContext | null>(null);
+  const [savedRiskReference, setSavedRiskReference] = useState<{
+    positionKey: string;
+    positionScopeKey: string | null;
+    sessionScope: typeof scopeKey;
+    ruleId: string;
+  } | null>(null);
+  const showDisabledRiskReference = Boolean(
+    savedRiskReference && selectedPosition && inlineRiskRule &&
+    savedRiskReference.sessionScope === scopeKey && savedRiskReference.positionScopeKey === positionScopeKey &&
+    savedRiskReference.positionKey === positionExitTargetKey(selectedPosition) &&
+    savedRiskReference.ruleId === inlineRiskRule.id
+  );
 
 
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
@@ -1353,9 +1365,18 @@ function DashboardPage() {
 
   const handleSubmitRiskRule = useCallback(
     (payload: SaveRiskRuleArgs) => {
-      void dispatch(saveRiskRule(payload));
+      const positionKey = riskRuleContext?.positionKey;
+      const request = riskEditorRequest.current;
+      void dispatch(saveRiskRule(payload)).then(result => {
+        if (!positionKey || riskEditorRequest.current !== request ||
+            currentPositionScope.current !== positionScopeKey || !saveRiskRule.fulfilled.match(result)) return;
+        const rule = result.payload;
+        setSavedRiskReference(rule.type === 'fixed' && !rule.enabled
+          ? { positionKey, positionScopeKey, sessionScope: scopeKey, ruleId: rule.id }
+          : null);
+      });
     },
-    [dispatch]
+    [dispatch, positionScopeKey, riskRuleContext, scopeKey]
   );
 
   const handleToggleInlineRiskRule = useCallback(
@@ -1495,6 +1516,7 @@ function DashboardPage() {
 
                     position={selectedPosition}
                     riskRule={inlineRiskRule}
+                    showDisabledRiskReference={showDisabledRiskReference}
                     riskRuleSaving={riskRuleSaveStatus === 'loading'}
                     lastSavedRuleId={riskState.lastSavedRuleId}
                     onSymbolChange={handleSelectSymbol}

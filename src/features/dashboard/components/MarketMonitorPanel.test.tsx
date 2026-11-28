@@ -497,11 +497,16 @@ const renderPanel = (
   const saved = mapRiskRule({ id: '1', symbol: 'MNQ', rule_type: 'fixed', enabled: false,
     stop_loss_offset: -30, take_profit_offset: 60, stop_loss_price: null, take_profit_price: null }, undefined);
   assert(buildFixedRiskRuleOverlays(saved, position).length === 0, 'disabled rules hide both reference lines');
+  const preview = buildFixedRiskRuleOverlays(saved, position, true);
+  assert(preview[0]?.price === 26775.25 && preview[1]?.price === 26865.25,
+    'the saved disabled rule previews both original reference prices');
+  assert(preview.every(line => line.dashed && !line.draggable && /risk disabled|风控停用/.test(line.label)),
+    'the disabled preview is read-only and identifies the saved levels as inactive');
   const enabled = { ...saved, enabled: true };
   const references = buildFixedRiskRuleOverlays(enabled, position);
   assert(references[0]?.price === 26775.25 && references[1]?.price === 26865.25,
     'saved offsets should produce the same reference prices as the editor');
-  assert(references.every(line => line.dashed && !line.draggable && /Risk reference|Risk 参考/.test(line.label)),
+  assert(references.every(line => line.dashed && !line.draggable && /Risk reference|风控参考/.test(line.label)),
     'enabled rules draw non-editable reference lines');
   const short = { ...position, direction: 'short' as const, quantity: -1 };
   const virtual = buildFixedRiskRuleOverlays(enabled, short);
