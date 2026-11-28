@@ -6,7 +6,7 @@
 
 本仓库提供 ATI Local Runtime 的 React / TypeScript 控制台。它是**独立 Git 仓库**，以子模块形式位于 `algo-trader/frontend`；主仓库直接构建这个目录中的代码，不维护另一份前端。
 
-P1 源码已支持本地登录后独立使用，Studio 绑定及会员不再是本地功能前置。现有镜像需要新版本交付这些改动；源码公开及许可仍在准备中。
+P1 源码已支持本地登录后独立使用，Studio 绑定及会员不再是本地功能前置。现有镜像需要新版本交付这些改动；源码公开仍在准备中；适用代码的正式许可证已在下方发布。
 
 ## 本地独立使用（P1 源码）
 
@@ -97,7 +97,7 @@ npm run check
 
 ATI 自有代码已确认的政策是：个人使用本人资金和账户免费，包括交易获利；机构内部生产使用、对外托管、白标和商业再分发需要单独书面商业授权。Studio 订阅和 Trader 商业许可分别提供权益。
 
-这是附带商用限制的 **source-available** 政策。正式根许可证尚待发布，本文不能替代正式许可或额外授予权利。第三方许可及已授出的历史版本权利继续适用。Studio 专有 Designer / Canvas 和内部平台实现不属于本控制台的公开范围。
+这是附带商用限制的 **source-available** 政策。本版本适用的 ATI 代码受正式 [ATI Source Available License 1.0](LICENSE) 约束，并提供[中文全文](LICENSE.zh-CN.md)。本文为许可摘要，不扩大许可证授予的权利。第三方许可及已授出的历史版本权利继续适用。Studio 专有 Designer / Canvas 和内部平台实现不属于本控制台的公开范围。
 
 商业授权和技术支持请通过[官方支持页](https://ati.broyustudio.com/support)联系。
 
