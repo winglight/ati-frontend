@@ -23,6 +23,10 @@ const paths: Record<string,string> = {
   download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   filter:'M4 4h16l-6 7v7l-4 2v-9z',
   plus:'M12 5v14M5 12h14',
+  edit:'m14 6 4 4M5 19l4-1L20 7l-4-4L5 14z',
+  pause:'M9 5v14M15 5v14',
+  play:'m8 5 12 7-12 7z',
+  trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7',
   eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   more:'M4 12h.01M12 12h.01M20 12h.01',
 };

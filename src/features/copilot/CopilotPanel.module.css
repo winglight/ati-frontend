@@ -34,12 +34,18 @@ button.contextChip{min-width:0;border:0;border-radius:4px;padding:6px 8px;backgr
 .embedded .chatHeader .menu { width: 252px; }
 .embedded .chatHeader .textButton { flex: none; white-space: nowrap; }
 
-div.panelTabs {
+.panelTabBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   flex: none;
-  margin: 0;
   padding: 6px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
+
+div.panelTabs { min-width: 0; margin: 0; }
+.panelTabActions { display: flex; flex: none; }
 
 .conversation:not([hidden]) {
   display: flex;

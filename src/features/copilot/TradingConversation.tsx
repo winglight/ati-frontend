@@ -1,7 +1,10 @@
 import {useEffect, useId, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import Modal from '@components/modals/Modal';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import {useTranslation} from '@i18n';
+import type {BrokerProfile} from '@services/brokerRuntimeApi';
 import {subscribeWebSocket} from '@services/websocketHub';
 import {automationRequest, type TradingAccount, type TradingRun, type TradingRunPage, type TradingTask} from './automationApi';
 import CopilotMarkdown from './CopilotMarkdown';
@@ -22,8 +25,9 @@ function mergeRuns(previous: TradingRun[], incoming: TradingRun[]) {
   return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
 
-export default function TradingConversation({id, labelledBy, getToken, ownerKey, symbols}: {
+export default function TradingConversation({id, labelledBy, getToken, ownerKey, actionHost, brokerProfile, symbols}: {
   id: string; labelledBy: string; getToken: () => string | null; ownerKey: string;
+  actionHost: HTMLElement | null; brokerProfile?: BrokerProfile;
   symbols?: ReadonlyArray<{symbol: string}>;
 }) {
   const {t, i18n} = useTranslation();
@@ -180,14 +184,25 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
   }
 
   const errorText = (error: string) => t('copilot.errors.' + error, {defaultValue: label('requestError')});
+  const account = tasks?.account;
+  const matchingProfile = brokerProfile && account &&
+    (brokerProfile.brokerAccountId ? brokerProfile.brokerAccountId === account.accountId
+      : brokerProfile.profileId === account.profileId) ? brokerProfile : undefined;
+  const accountName = [matchingProfile?.accountDisplayName, matchingProfile?.displayName]
+    .map(name => name?.trim()).find(name => name && name !== matchingProfile?.profileId
+      && name !== account?.accountId && name !== matchingProfile?.maskedAccount);
+  const newTask = label('newTask');
   return <section id={id} aria-labelledby={labelledBy} role="tabpanel" className={styles.panel}>
+    {actionHost && createPortal(<button type="button" className={`${buttons.primaryButton} ${styles.newTaskButton}`}
+      aria-label={newTask} title={newTask} disabled={!account || busy}
+      onClick={() => {setEditError(''); setDialog({kind: 'create'});}}>
+      <WorkspaceIcon name="plus" size={17}/>
+    </button>, actionHost)}
     <section aria-labelledby={headingId + '-tasks'} className={styles.section}>
       <header className={styles.header}>
         <div><h3 id={headingId + '-tasks'}>{label('taskList')}</h3>
-          {tasks?.account && <p className={styles.muted}>{tasks.account.environment} · {tasks.account.accountId}</p>}
+          {account && <p className={styles.muted}>{accountName ? `${accountName} · ${account.environment}` : account.environment}</p>}
         </div>
-        <button type="button" className={buttons.primaryButton} disabled={!tasks?.account || busy}
-          onClick={() => {setEditError(''); setDialog({kind: 'create'});}}>{label('newTask')}</button>
       </header>
       {taskError && <p role="alert" className={styles.error}>{errorText(taskError)}{' '}
         <button type="button" className={buttons.secondaryButton} onClick={() => refreshTasks.current()}>{t('common.retry')}</button>
@@ -201,30 +216,42 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         const task = live && live.revision === saved.revision ? {...saved, ...live} : saved;
         const current = task.accountId === tasks.account?.accountId && task.environment === tasks.account.environment;
         const status = task.enabled ? task.status ?? 'observing' : 'paused';
+        const toggleLabel = label(task.enabled ? 'pause' : 'enable');
         return <li key={task.id} className={styles.task}>
-          <div className={styles.taskInfo}>
-            <div className={styles.identity}><strong>{task.config.name}</strong>
-              <span className={styles.status} data-enabled={task.enabled}>
-                {label(status.startsWith('COPILOT_') ? 'taskUnavailable' : status)}
-              </span>
-            </div>
-            <div className={styles.muted}>{task.config.symbol} · {task.config.timeframe} · {task.environment} · {label(task.config.mode)} · {task.config.interval} {label('minutes')}</div>
+          <div className={styles.identity}>
+            <strong>{task.config.name}</strong>
+            <span className={styles.status} data-enabled={task.enabled}>
+              {label(status.startsWith('COPILOT_') ? 'taskUnavailable' : status)}
+            </span>
+          </div>
+          {task.enabled && task.decision && <span className={`${styles.status} ${styles.decision}`}>
+            {t('copilot.recommendation.' + task.decision, {defaultValue: task.decision})}
+          </span>}
+          <div className={`${styles.muted} ${styles.taskConfig}`}>
+            {task.config.symbol} · {task.config.timeframe} · {task.environment} · {label(task.config.mode)} · {task.config.interval} {label('minutes')}
+          </div>
+          <div className={styles.taskSchedule}>
             <p className={styles.muted}>{label(task.config.session)} · {task.config.timezone}
               {task.config.start && ' · ' + task.config.start + '–' + task.config.end}</p>
             {task.enabled && task.nextAt && <p className={styles.muted}>{label('nextRun')} {dateTime(task.nextAt, task.config.timezone)}</p>}
-            {task.enabled && (task.decision || task.planState || status.startsWith('COPILOT_')) && <p className={styles.muted}>
-              {[task.decision && t('copilot.recommendation.' + task.decision, {defaultValue: task.decision}),
-                task.planState && t('copilot.conditional.' + task.planState, {defaultValue: task.planState}),
-                status.startsWith('COPILOT_') && t('copilot.errors.' + status, {defaultValue: status})].filter(Boolean).join(' · ')}
+            {task.enabled && (task.planState || status.startsWith('COPILOT_')) && <p className={styles.muted}>
+              {[task.planState && t('copilot.conditional.' + task.planState, {defaultValue: task.planState}),
+                status.startsWith('COPILOT_') && errorText(status)].filter(Boolean).join(' · ')}
             </p>}
           </div>
           <div className={styles.actions}>
-            <button type="button" className={buttons.secondaryButton} disabled={busy || !current}
-              onClick={() => setDialog({kind: 'edit', task})}>{label('edit')}</button>
-            <button type="button" className={buttons.secondaryButton} disabled={busy || !task.enabled && !current}
-              onClick={() => void changeTask(task, false)}>{label(task.enabled ? 'pause' : 'enable')}</button>
-            <button type="button" className={buttons.dangerButton} disabled={busy}
-              onClick={() => {setEditError(''); setDialog({kind: 'delete', task});}}>{label('delete')}</button>
+            <button type="button" className={`${buttons.secondaryButton} ${styles.iconAction}`} disabled={busy || !current}
+              aria-label={label('edit')} title={label('edit')} onClick={() => setDialog({kind: 'edit', task})}>
+              <WorkspaceIcon name="edit" size={16}/>
+            </button>
+            <button type="button" className={`${buttons.secondaryButton} ${styles.iconAction}`} disabled={busy || !task.enabled && !current}
+              aria-label={toggleLabel} title={toggleLabel} onClick={() => void changeTask(task, false)}>
+              <WorkspaceIcon name={task.enabled ? 'pause' : 'play'} size={16}/>
+            </button>
+            <button type="button" className={`${buttons.dangerButton} ${styles.iconAction}`} disabled={busy}
+              aria-label={label('delete')} title={label('delete')} onClick={() => {setEditError(''); setDialog({kind: 'delete', task});}}>
+              <WorkspaceIcon name="trash" size={16}/>
+            </button>
           </div>
         </li>;
       })}</ul> : null}
@@ -241,6 +268,12 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
       {firstPage && !runs.length && <p className={styles.empty}>{label('noRuns')}</p>}
       <ol className={styles.runList} aria-live="polite">{runs.map(run => {
         const {plans} = tradePlanPresentation('chat', run);
+        const recordedError = run.errorCode === 'COPILOT_REQUEST_FAILED' ? null : run.errorCode;
+        const runErrorCode = recordedError || (run.state === 'outcome_unknown' ? 'COPILOT_OUTCOME_UNKNOWN'
+          : run.state === 'failed' ? 'COPILOT_AUTOMATION_FAILURE_UNRECORDED' : null);
+        const failure = runErrorCode && t('copilot.errors.' + runErrorCode, {
+          defaultValue: t('copilot.automation.runFailedWithCode', {code: runErrorCode}),
+        });
         return <li key={run.id} className={styles.run}>
         <details>
           <summary>
@@ -248,10 +281,10 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             <span className={styles.muted}>{run.symbol} · {run.timeframe} · {run.environment} · {label(run.cause)}</span>
             <span className={styles.status} data-state={run.state}>{t('copilot.states.' + run.state, {defaultValue: run.state})}</span>
             <time className={styles.muted} dateTime={new Date(run.createdAt * 1000).toISOString()}>{dateTime(run.createdAt)}</time>
+            {failure && <span className={`${styles.error} ${styles.runFailure}`}>{failure}</span>}
           </summary>
           <div className={styles.output}>
             <p className={styles.muted}>{label('revision')} {run.revision}</p>
-            {run.errorCode && <p className={styles.error}>{errorText(run.errorCode)}</p>}
             {run.recommendation && <strong>{t('copilot.recommendation.' + run.recommendation, {defaultValue: run.recommendation})}</strong>}
             {run.answer && <CopilotMarkdown plans={plans}>{run.answer}</CopilotMarkdown>}
             {plans.map(plan => <p key={plan.id}>
@@ -263,7 +296,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               {watch.invalidation && ' · ' + label('invalidation') + ' ' + watch.invalidation}
               {' · '}{dateTime(watch.until)}
             </p>)}
-            {!run.answer && !run.errorCode && <p role="status" className={styles.muted}>{t('copilot.pending')}</p>}
+            {!run.answer && (run.state === 'queued' || run.state === 'running') && <p role="status" className={styles.muted}>{t('copilot.pending')}</p>}
           </div>
         </details>
       </li>;

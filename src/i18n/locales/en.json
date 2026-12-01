@@ -2487,6 +2487,7 @@
     },
 
     "automation": {
+      "runFailedWithCode": "Execution failed ({{code}}).",
       "panelTabs": "Copilot panels",
       "conversation": "Chat",
       "trading": "Trading chat",
@@ -2727,6 +2728,15 @@
       "COPILOT_DISABLED": "Copilot is disabled in this deployment.",
       "COPILOT_SESSION_BUSY": "This conversation still has a request in progress.",
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "The request outcome is unconfirmed. Recover history or retry the same request.",
+      "COPILOT_AUTOMATION_FAILURE_UNRECORDED": "This run failed. The original record has no specific error.",
+      "COPILOT_AUTOMATION_INFERENCE_TIMEOUT": "AI inference did not finish within this run’s analysis window.",
+      "COPILOT_AUTOMATION_INFERENCE_FAILED": "The AI service failed to complete this run and supplied no further details.",
+      "COPILOT_AUTOMATION_SERVICE_ERROR": "The trading automation service encountered an internal error.",
+      "COPILOT_CONTEXT_UNAVAILABLE": "The market context service is unavailable.",
+      "COPILOT_AUTOMATION_CONTEXT_TIMEOUT": "Market context was not ready within this run’s analysis window.",
+      "COPILOT_AUTOMATION_EXPIRED": "The analysis window expired before the AI request was sent.",
+      "COPILOT_AUTOMATION_WATCH_INVALID": "The AI returned an invalid price watch.",
+      "COPILOT_OUTPUT_PLAN_INVALID": "The AI returned an invalid trade plan.",
       "COPILOT_OUTCOME_UNKNOWN": "The connection was interrupted and the result is unconfirmed. The request will not be replayed automatically.",
       "COPILOT_AUTHORIZATION_CHANGED": "Cloud binding or authorization changed. Reopen this conversation.",
       "COPILOT_STREAM_UNAVAILABLE": "Live connection interrupted. Reconnecting.",

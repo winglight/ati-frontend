@@ -34,6 +34,9 @@ const account = {accountId: 'fixture-paper', environment: 'PAPER'};
 const run: TradingRun = {id: 'b'.repeat(32), taskId: 'a'.repeat(32), revision: 2, cause: 'scheduled', name: 'MNQ',
   symbol: 'MNQ', timeframe: '5m', environment: 'PAPER', state: 'completed', createdAt: 1795791600,
   updatedAt: 1795791601, answer: '模拟任务的分析结果。'};
+const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT_REQUEST_FAILED', 'COPILOT_TEST_FAILURE'].map((errorCode, index) => ({
+  ...run, id: String(index).repeat(32), name: '失败任务', state: 'failed', answer: undefined, errorCode,
+}));
 let task: TradingTask | undefined;
 let taskReads = 0;
 let historyReads = 0;
@@ -61,7 +64,7 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.pathname.endsWith('/automation/runs')) {
     historyReads++;
-    return json({items: [], nextCursor: null});
+    return json({items: failures, nextCursor: null});
   }
   if (url.pathname.endsWith('/sessions/resolve')) return json({id: 'trading-fixture', cursor: 0, authorized: true, canAdopt: false});
   if (url.pathname.endsWith('/sessions') || url.pathname.endsWith('/messages')) return json({items: [], nextCursor: null});
@@ -75,6 +78,9 @@ try {
   const store = configureStore({reducer: () => ({
     auth: {token: 'fixture-trading', user: {username: 'trading-fixture', roles: ['admin']}},
     license: {snapshot: null},
+    brokerRuntime: {activeProfileId: 'fixture-profile', profiles: [{
+      profileId: 'fixture-profile', brokerAccountId: account.accountId, accountDisplayName: '研究模拟账户', environment: 'PAPER',
+    }]},
   })});
   const view = render(<Provider store={store}><CopilotConversation scope={{domain: 'chart', instrument: 'MNQ'}} embedded/></Provider>);
   assert.equal(taskReads, 0);
@@ -83,8 +89,14 @@ try {
   const panel = within(view.getByRole('tabpanel', {name: '交易对话'}));
   assert.equal(view.queryByRole('tab', {name: '普通对话'})?.getAttribute('aria-selected'), 'false');
   assert.equal(panel.queryByRole('dialog'), null);
-  const create = panel.getByRole('button', {name: '新建任务'}) as HTMLButtonElement;
+  const create = view.getByRole('button', {name: '新建任务'}) as HTMLButtonElement;
   await waitFor(() => assert(!create.disabled));
+  assert.equal(create.textContent, '');
+  assert.ok(create.querySelector('svg'));
+  assert.equal(create.parentElement?.parentElement, view.getByRole('tablist').parentElement);
+  assert.equal(panel.queryByRole('button', {name: '新建任务'}), null);
+  assert.ok(panel.getByText('研究模拟账户 · PAPER'));
+  assert.ok(!view.container.textContent?.includes(account.accountId));
   assert.equal(taskReads, 1);
   assert.equal(historyReads, 1);
   fireEvent.click(create);
@@ -107,7 +119,7 @@ try {
   await act(async () => {
     for (let i = 0; i < 10; i++) {
       Socket.instance.push({automation: true, operationId: run.taskId, revision: 1,
-        runtime: {status: 'analyzing', nextAt: null, planState: null, decision: null}});
+        runtime: {status: 'analyzing', nextAt: null, planState: null, decision: 'HOLD'}});
     }
     Socket.instance.push({automation: true, operationId: run.taskId});
     Socket.instance.push({automation: true, runId: run.id});
@@ -117,7 +129,22 @@ try {
   assert.equal(historyReads, 1, 'Run pushes only read the changed record');
   assert.equal(pushedReads, 1);
   assert.ok(panel.getByText('分析中'));
+  assert.ok(panel.getByText('观望'));
+  for (const name of ['编辑', '暂停', '删除']) {
+    const action = panel.getByRole('button', {name});
+    assert.equal(action.textContent, '');
+    assert.ok(action.querySelector('svg'));
+  }
   const history = within(panel.getByRole('region', {name: '执行记录'}));
+  for (const message of [
+    'AI 推理未在本轮分析时限内完成。',
+    '本次执行失败，原记录未保存具体原因。',
+    '执行失败（COPILOT_TEST_FAILURE）。',
+  ]) {
+    const explanation = history.getByText(message);
+    assert.ok(explanation.closest('summary'));
+    assert.equal(explanation.closest('details')?.open, false);
+  }
   fireEvent.click(history.getByText('MNQ', {selector: 'strong'}));
   assert.ok(history.getByText('模拟任务的分析结果。'));
 

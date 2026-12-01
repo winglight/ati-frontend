@@ -32,7 +32,7 @@
 }
 
 .header h3 { margin: 0; font-size: 13px; }
-.header p, .taskInfo p, .output > p { margin: 4px 0 0; }
+.header p, .taskSchedule p, .output > p { margin: 4px 0 0; }
 .muted, .connection { color: var(--color-text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .error { color: var(--color-danger); font-size: 12px; }
 .empty { margin: 0; padding: 12px 0; color: var(--color-text-secondary); }
@@ -40,14 +40,17 @@
 .taskList, .runList { padding: 0; margin: 0; list-style: none; }
 .task, .run { border-top: 1px solid var(--color-border-subtle); }
 .task {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'identity decision' 'config config' 'schedule actions';
+  gap: 4px 10px;
   padding: 10px 0;
 }
-.taskInfo { min-width: 0; overflow-wrap: anywhere; }
+.identity { grid-area: identity; min-width: 0; overflow-wrap: anywhere; }
+.decision { grid-area: decision; justify-self: end; align-self: start; }
+.taskConfig { grid-area: config; }
+.taskSchedule { grid-area: schedule; align-self: end; min-width: 0; }
+.actions { grid-area: actions; align-self: end; flex-wrap: nowrap; gap: 6px; }
 .status {
   display: inline-flex;
   padding: 2px 6px;
@@ -70,6 +73,16 @@
   background: var(--color-text-tertiary);
 }
 .connection[data-connected='true']::before { background: var(--color-positive); }
+
+button.newTaskButton, button.iconAction {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.runFailure { flex-basis: 100%; padding-inline-start: 14px; line-height: 1.45; }
 
 .run summary {
   display: flex;

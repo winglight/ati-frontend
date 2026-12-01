@@ -7,7 +7,7 @@ export type TaskConfig = {
   prompt: string; autoExecute: boolean; quantity: number;
 };
 
-export type TradingAccount = {accountId: string; environment: string};
+export type TradingAccount = {accountId: string; environment: string; profileId?: string};
 export type TradingTask = TradingAccount & {
   id: string; revision: number; enabled: boolean; config: TaskConfig;
   status?: string | null; nextAt?: number | null; decision?: string | null;

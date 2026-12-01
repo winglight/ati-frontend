@@ -33,8 +33,9 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const token=useAppSelector(state=>state.auth.token);
   const marketSymbols=useAppSelector(state=>state.market?.symbols);
   const brokerProfileId=useAppSelector(state=>state.brokerRuntime?.activeProfileId);
-  const brokerAccountId=useAppSelector(state=>state.brokerRuntime?.profiles.find(
-    profile=>profile.profileId===state.brokerRuntime.activeProfileId)?.brokerAccountId) ?? undefined;
+  const brokerProfile=useAppSelector(state=>state.brokerRuntime?.profiles.find(
+    profile=>profile.profileId===state.brokerRuntime.activeProfileId));
+  const brokerAccountId=brokerProfile?.brokerAccountId ?? undefined;
   const {scopeKey:loginScope,getToken}=useAuthenticatedScope();
   const username=useAppSelector(state=>state.auth.user?.username);
   const isAdmin=useAppSelector(state=>state.auth.user?.roles?.includes('admin') ?? false);
@@ -53,6 +54,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const chats = visibleChats?.items ?? [];
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [panel,setPanel]=useState<'conversation'|'trading'>('conversation');
+  const [tradingActions,setTradingActions]=useState<HTMLDivElement|null>(null);
   const panelId=useId();
   const canOpenTrading=Boolean(loginScope && isAdmin && !String(scope.domain ?? '').startsWith('options.'));
   const showingTrading=canOpenTrading && panel==='trading';
@@ -241,7 +243,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const connectionFailed=mode==='agent'?nativeConnectionFailed:Boolean(connectionError);
   return <section className={`${styles.panel} ${mobile?styles.mobile:''} ${embedded?styles.embedded:''}`} aria-label={t('copilot.title')}>
     {!embedded&&!mobile&&<strong className={styles.standaloneTitle}>{t('copilot.title')}</strong>}
-    {canOpenTrading&&<div className={`${systemTabs.sectionTabs} ${styles.panelTabs}`} role="tablist" aria-label={t('copilot.automation.panelTabs')}
+    {canOpenTrading&&<div className={styles.panelTabBar}>
+      <div className={`${systemTabs.sectionTabs} ${styles.panelTabs}`} role="tablist" aria-label={t('copilot.automation.panelTabs')}
       onKeyDown={event=>{
         const key=event.key;
         if (!['ArrowLeft','ArrowRight','Home','End'].includes(key)) return;
@@ -257,6 +260,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
           {t('copilot.automation.'+value)}
         </button>;
       })}
+      </div>
+      {showingTrading&&active&&<div className={styles.panelTabActions} ref={setTradingActions}/>}
     </div>}
     <div id={panelId+'-conversation'} role={canOpenTrading?'tabpanel':undefined}
       aria-labelledby={canOpenTrading?panelId+'-tab-conversation':undefined} className={styles.conversation} hidden={showingTrading}>
@@ -355,7 +360,8 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     </Modal>
     </div>
     {showingTrading&&active?<TradingConversation key={JSON.stringify([recentChatScope,brokerProfileId,brokerAccountId])}
-      id={panelId+'-trading'} labelledBy={panelId+'-tab-trading'} getToken={getToken} ownerKey={ownerKey} symbols={marketSymbols}/>
+      id={panelId+'-trading'} labelledBy={panelId+'-tab-trading'} getToken={getToken} ownerKey={ownerKey}
+      actionHost={tradingActions} brokerProfile={brokerProfile} symbols={marketSymbols}/>
       :canOpenTrading&&<div id={panelId+'-trading'} role="tabpanel" aria-labelledby={panelId+'-tab-trading'} hidden/>}
   </section>;
 }

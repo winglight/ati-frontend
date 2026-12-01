@@ -2487,6 +2487,7 @@
     },
 
     "automation": {
+      "runFailedWithCode": "执行失败（{{code}}）。",
       "panelTabs": "Copilot 面板",
       "conversation": "普通对话",
       "trading": "交易对话",
@@ -2727,6 +2728,15 @@
       "COPILOT_DISABLED": "本次部署未启用 Copilot。",
       "COPILOT_SESSION_BUSY": "当前会话仍有请求处理中。",
       "COPILOT_REQUEST_OUTCOME_UNKNOWN": "请求结果尚未确认，请恢复记录或重试同一请求。",
+      "COPILOT_AUTOMATION_FAILURE_UNRECORDED": "本次执行失败，原记录未保存具体原因。",
+      "COPILOT_AUTOMATION_INFERENCE_TIMEOUT": "AI 推理未在本轮分析时限内完成。",
+      "COPILOT_AUTOMATION_INFERENCE_FAILED": "AI 服务未能完成本次推理，且未提供进一步的错误详情。",
+      "COPILOT_AUTOMATION_SERVICE_ERROR": "交易自动化服务发生内部错误。",
+      "COPILOT_CONTEXT_UNAVAILABLE": "行情上下文服务暂不可用。",
+      "COPILOT_AUTOMATION_CONTEXT_TIMEOUT": "行情快照未在本轮分析时限内准备完成。",
+      "COPILOT_AUTOMATION_EXPIRED": "AI 请求发出前，本轮分析时限已结束。",
+      "COPILOT_AUTOMATION_WATCH_INVALID": "AI 返回的价格观察条件无效。",
+      "COPILOT_OUTPUT_PLAN_INVALID": "AI 返回的交易计划格式无效。",
       "COPILOT_OUTCOME_UNKNOWN": "执行过程中连接中断，结果尚未确认；系统不会自动重放。",
       "COPILOT_AUTHORIZATION_CHANGED": "云端绑定或授权已变更，请重新打开当前会话。",
       "COPILOT_STREAM_UNAVAILABLE": "实时连接中断，正在恢复。",
