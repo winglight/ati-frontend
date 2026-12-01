@@ -22,6 +22,8 @@ import {useAuthenticatedScope} from '../../hooks/useAuthenticatedScope';
 import {useComposerShortcut} from './composerShortcut';
 import TradePlans,{historicalConditionalWatches,tradePlanPresentation} from './TradePlans';
 import ActiveConditionalWatch from './ActiveConditionalWatch';
+import TradingConversation from './TradingConversation';
+import systemTabs from '@components/modals/ConfigurationModal.module.css';
 
 type RecentChats = { scope: string; items: CopilotChat[]; status: 'loading' | 'ready' | 'error' };
 
@@ -30,10 +32,12 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const composerShortcut=useComposerShortcut();
   const token=useAppSelector(state=>state.auth.token);
   const marketSymbols=useAppSelector(state=>state.market?.symbols);
+  const brokerProfileId=useAppSelector(state=>state.brokerRuntime?.activeProfileId);
   const brokerAccountId=useAppSelector(state=>state.brokerRuntime?.profiles.find(
     profile=>profile.profileId===state.brokerRuntime.activeProfileId)?.brokerAccountId) ?? undefined;
   const {scopeKey:loginScope,getToken}=useAuthenticatedScope();
   const username=useAppSelector(state=>state.auth.user?.username);
+  const isAdmin=useAppSelector(state=>state.auth.user?.roles?.includes('admin') ?? false);
   const binding=useAppSelector(state=>state.license.snapshot);
   const ownerKey=JSON.stringify([username,binding?.install_id,binding?.environment_id,binding?.runtime_lease?.user_id,binding?.runtime_lease?.tenant_id]);
   const recentChatScope = active && loginScope ? JSON.stringify([loginScope, ownerKey]) : null;
@@ -48,6 +52,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const visibleChats = recentChats?.scope === recentChatScope ? recentChats : null;
   const chats = visibleChats?.items ?? [];
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [panel,setPanel]=useState<'conversation'|'trading'>('conversation');
+  const panelId=useId();
+  const canOpenTrading=Boolean(loginScope && isAdmin && !String(scope.domain ?? '').startsWith('options.'));
+  const showingTrading=canOpenTrading && panel==='trading';
   const [nativeConnected,setNativeConnected]=useState(false),[nativeConnectionFailed,setNativeConnectionFailed]=useState(false);
   const historyRequest = useRef<{ scope: string; controller: AbortController } | null>(null);
   useEffect(() => {
@@ -233,6 +241,25 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const connectionFailed=mode==='agent'?nativeConnectionFailed:Boolean(connectionError);
   return <section className={`${styles.panel} ${mobile?styles.mobile:''} ${embedded?styles.embedded:''}`} aria-label={t('copilot.title')}>
     {!embedded&&!mobile&&<strong className={styles.standaloneTitle}>{t('copilot.title')}</strong>}
+    {canOpenTrading&&<div className={`${systemTabs.sectionTabs} ${styles.panelTabs}`} role="tablist" aria-label={t('copilot.automation.panelTabs')}
+      onKeyDown={event=>{
+        const key=event.key;
+        if (!['ArrowLeft','ArrowRight','Home','End'].includes(key)) return;
+        event.preventDefault();
+        const next=key==='Home'?'conversation':key==='End'?'trading':showingTrading?'conversation':'trading';
+        setPanel(next);
+        event.currentTarget.querySelector<HTMLButtonElement>(`[data-panel="${next}"]`)?.focus();
+      }}>
+      {(['conversation','trading'] as const).map(value => {
+        const selected=(value==='trading')===showingTrading;
+        return <button key={value} type="button" role="tab" data-panel={value} id={panelId+'-tab-'+value}
+          aria-controls={panelId+'-'+value} aria-selected={selected} tabIndex={selected?0:-1} onClick={()=>setPanel(value)}>
+          {t('copilot.automation.'+value)}
+        </button>;
+      })}
+    </div>}
+    <div id={panelId+'-conversation'} role={canOpenTrading?'tabpanel':undefined}
+      aria-labelledby={canOpenTrading?panelId+'-tab-conversation':undefined} className={styles.conversation} hidden={showingTrading}>
     <header className={styles.chatHeader}>
       <CopilotMenu label={t('copilot.chats')} onOpen={readChats}>{close=><>
         {visibleChats?.status==='loading'&&<span className={styles.menuNotice}>{t('common.loading')}</span>}
@@ -313,8 +340,7 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         analysisContexts.set(key,value);setSavedAnalysis({key,value});setContextEditor(null);
       }}/>}
     {recentChatScope&&<AssessmentSettings key={'assessment-settings:'+recentChatScope} open={settingsOpen}
-      onClose={()=>setSettingsOpen(false)} getToken={getToken} ownerKey={ownerKey}
-      allowAutomation={!String(analysisScope.domain ?? '').startsWith('options.')} symbols={marketSymbols}/>}
+      onClose={()=>setSettingsOpen(false)} getToken={getToken} ownerKey={ownerKey}/>}
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={permissions?.authorized===true} canAdopt={permissions?.canAdopt===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">
@@ -327,6 +353,10 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
         <button type="submit" className={buttons.primaryButton} disabled={sending||!goal.trim()}>{t('copilot.generateDraft')}</button>
       </form>
     </Modal>
+    </div>
+    {showingTrading&&active?<TradingConversation key={JSON.stringify([recentChatScope,brokerProfileId,brokerAccountId])}
+      id={panelId+'-trading'} labelledBy={panelId+'-tab-trading'} getToken={getToken} ownerKey={ownerKey} symbols={marketSymbols}/>
+      :canOpenTrading&&<div id={panelId+'-trading'} role="tabpanel" aria-labelledby={panelId+'-tab-trading'} hidden/>}
   </section>;
 }
 

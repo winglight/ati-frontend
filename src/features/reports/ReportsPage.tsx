@@ -76,7 +76,7 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
                 pending = undefined;
                 setReload(v => v+1);
               }, 250);
-            } else if (pending === undefined && detailTopics.includes(message.event)) {
+            } else if (pending === undefined && detailTopics.includes(message.event) && !message.payload?.runtime) {
               clearTimeout(pendingCopilot);
               pendingCopilot = setTimeout(() => setCopilotReload(v => v+1), 250);
             }

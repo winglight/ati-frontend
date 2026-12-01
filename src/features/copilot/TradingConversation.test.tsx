@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import {configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
+import {act, cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
+import {setLanguage} from '@i18n';
+import {clearSessionCaches} from '@services/sessionCache';
+import {CopilotConversation} from './CopilotPanel';
+import type {TradingRun, TradingTask} from './automationApi';
+
+class Socket extends EventTarget {
+  static OPEN = 1;
+  static CONNECTING = 0;
+  static instance: Socket;
+  readyState = 0;
+  constructor() {
+    super();
+    Socket.instance = this;
+    queueMicrotask(() => {this.readyState = Socket.OPEN; this.dispatchEvent(new Event('open'));});
+  }
+  send() {}
+  close() { this.readyState = 3; }
+  push(payload: unknown) {
+    const event = new Event('message');
+    Object.assign(event, {data: JSON.stringify({type: 'event', event: 'copilot.conditional.changed', payload})});
+    this.dispatchEvent(event);
+  }
+}
+
+const originalFetch = globalThis.fetch;
+const originalSocket = globalThis.WebSocket;
+globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+setLanguage('zh');
+const account = {accountId: 'fixture-paper', environment: 'PAPER'};
+const run: TradingRun = {id: 'b'.repeat(32), taskId: 'a'.repeat(32), revision: 2, cause: 'scheduled', name: 'MNQ',
+  symbol: 'MNQ', timeframe: '5m', environment: 'PAPER', state: 'completed', createdAt: 1795791600,
+  updatedAt: 1795791601, answer: '模拟任务的分析结果。'};
+let task: TradingTask | undefined;
+let taskReads = 0;
+let historyReads = 0;
+let pushedReads = 0;
+const json = (value: unknown) => Response.json(value);
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input), window.location.origin);
+  if (url.pathname.endsWith('/automation/tasks') || url.pathname.endsWith('/automation/tasks/' + run.taskId)) {
+    if (init?.method === 'POST' || init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body));
+      task = {...account, id: run.taskId, revision: body.revision + 1, enabled: init.method === 'POST', config: body.config};
+      return json(task);
+    }
+    if (init?.method === 'DELETE') {
+      assert.equal(url.searchParams.get('revision'), '2');
+      task = undefined;
+      return new Response(null, {status: 204});
+    }
+    taskReads++;
+    return json({items: task ? [task] : [], account});
+  }
+  if (url.pathname.endsWith('/automation/runs/' + run.id)) {
+    pushedReads++;
+    return json(run);
+  }
+  if (url.pathname.endsWith('/automation/runs')) {
+    historyReads++;
+    return json({items: [], nextCursor: null});
+  }
+  if (url.pathname.endsWith('/sessions/resolve')) return json({id: 'trading-fixture', cursor: 0, authorized: true, canAdopt: false});
+  if (url.pathname.endsWith('/sessions') || url.pathname.endsWith('/messages')) return json({items: [], nextCursor: null});
+  if (url.pathname.endsWith('/events')) return new Response(new ReadableStream({
+    start(controller) {init?.signal?.addEventListener('abort', () => controller.close(), {once: true});},
+  }));
+  assert.fail('Unexpected request ' + url.pathname);
+};
+
+try {
+  const store = configureStore({reducer: () => ({
+    auth: {token: 'fixture-trading', user: {username: 'trading-fixture', roles: ['admin']}},
+    license: {snapshot: null},
+  })});
+  const view = render(<Provider store={store}><CopilotConversation scope={{domain: 'chart', instrument: 'MNQ'}} embedded/></Provider>);
+  assert.equal(taskReads, 0);
+  const tab = view.getByRole('tab', {name: '交易对话'});
+  fireEvent.click(tab);
+  const panel = within(view.getByRole('tabpanel', {name: '交易对话'}));
+  assert.equal(view.queryByRole('tab', {name: '普通对话'})?.getAttribute('aria-selected'), 'false');
+  assert.equal(panel.queryByRole('dialog'), null);
+  const create = panel.getByRole('button', {name: '新建任务'}) as HTMLButtonElement;
+  await waitFor(() => assert(!create.disabled));
+  assert.equal(taskReads, 1);
+  assert.equal(historyReads, 1);
+  fireEvent.click(create);
+  const modal = within(view.getByRole('dialog', {name: '新建任务'}));
+  assert.equal((modal.getByLabelText('交易标的') as HTMLInputElement).value, 'MNQ');
+  assert.equal((modal.getByLabelText('K 线周期') as HTMLSelectElement).value, '5m');
+  const zone = modal.getByRole('combobox', {name: /市场时区/}) as HTMLSelectElement;
+  assert.equal(zone.value, 'America/New_York');
+  fireEvent.change(zone, {target: {value: 'Asia/Shanghai'}});
+  fireEvent.change(modal.getByLabelText('开始时间'), {target: {value: '09:30'}});
+  fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '16:00'}});
+  fireEvent.change(modal.getByLabelText('最长复评间隔（分钟）'), {target: {value: '30'}});
+  fireEvent.submit(modal.getByRole('button', {name: '保存'}).closest('form')!);
+  await waitFor(() => assert.ok(!view.queryByRole('dialog')));
+  assert.equal(task?.config.timezone, 'Asia/Shanghai');
+  assert.equal(task?.config.interval, 30);
+  await waitFor(() => assert(panel.getByRole('button', {name: '编辑'})));
+
+  const afterWrite = taskReads;
+  await act(async () => {
+    for (let i = 0; i < 10; i++) {
+      Socket.instance.push({automation: true, operationId: run.taskId, revision: 1,
+        runtime: {status: 'analyzing', nextAt: null, planState: null, decision: null}});
+    }
+    Socket.instance.push({automation: true, operationId: run.taskId});
+    Socket.instance.push({automation: true, runId: run.id});
+    await new Promise(resolve => setTimeout(resolve, 280));
+  });
+  assert.equal(taskReads, afterWrite, 'Runtime pushes must never refetch the task list');
+  assert.equal(historyReads, 1, 'Run pushes only read the changed record');
+  assert.equal(pushedReads, 1);
+  assert.ok(panel.getByText('分析中'));
+  const history = within(panel.getByRole('region', {name: '执行记录'}));
+  fireEvent.click(history.getByText('MNQ', {selector: 'strong'}));
+  assert.ok(history.getByText('模拟任务的分析结果。'));
+
+  fireEvent.click(panel.getByRole('button', {name: '编辑'}));
+  const edit = within(view.getByRole('dialog', {name: '编辑交易任务'}));
+  fireEvent.change(edit.getByLabelText('任务名称'), {target: {value: '改名后'}});
+  fireEvent.submit(edit.getByRole('button', {name: '保存'}).closest('form')!);
+  await waitFor(() => assert.ok(!view.queryByRole('dialog')));
+  assert.equal(task?.config.name, '改名后');
+  fireEvent.click(panel.getByRole('button', {name: '删除'}));
+  fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));
+  await waitFor(() => assert.ok(!view.queryByRole('dialog')));
+  assert.ok(history.getByText('模拟任务的分析结果。'), 'Deleting a task retains its historical output');
+  fireEvent.click(view.getByRole('tab', {name: '普通对话'}));
+  assert.ok(view.getByRole('tabpanel', {name: '普通对话'}));
+} finally {
+  cleanup();
+  clearSessionCaches();
+  globalThis.fetch = originalFetch;
+  globalThis.WebSocket = originalSocket;
+  setLanguage('en');
+}
