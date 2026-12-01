@@ -1,3 +1,4 @@
+import AutomationSettings from './AutomationSettings';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import Modal from '@components/modals/Modal';
 import {useTranslation} from '@i18n';
@@ -41,10 +42,11 @@ async function saveSetting<T extends {expectedRevision: number}, R>(
   }
 }
 
-export default function AssessmentSettings({open, onClose, getToken, ownerKey}: {
-  open: boolean; onClose: () => void; getToken: () => string | null; ownerKey: string
+export default function AssessmentSettings({open, onClose, getToken, ownerKey, allowAutomation = false, symbols}: {
+  open: boolean; onClose: () => void; getToken: () => string | null; ownerKey: string; allowAutomation?: boolean; symbols?: ReadonlyArray<{symbol: string}>
 }) {
   const {t} = useTranslation();
+  const [automation, setAutomation] = useState(false);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [before, setBefore] = useState(false);
@@ -161,7 +163,12 @@ export default function AssessmentSettings({open, onClose, getToken, ownerKey}: 
     else if (!retry) onClose();
   };
 
-  return <Modal open={open} onClose={onClose} title={t('copilot.assistance.settings')}>
+  return <Modal open={open} onClose={onClose} title={t('copilot.assistance.settings')} size={automation ? 'lg' : undefined}>
+    {allowAutomation && <div className={styles.actions}>
+      <button type="button" aria-pressed={!automation} onClick={() => setAutomation(false)}>{t('copilot.assistance.settings')}</button>
+      <button type="button" aria-pressed={automation} onClick={() => setAutomation(true)}>{t('copilot.automation.title')}</button>
+    </div>}
+    {open && automation && allowAutomation ? <AutomationSettings getToken={getToken} ownerKey={ownerKey} symbols={symbols}/> : <>
     {error && <p role="alert">{t('copilot.assistance.error', {code: error})}</p>}
     {uncertain && <p role="status">{t('copilot.assistance.pending')}</p>}
     {busy && !policy && !recommendation && <p role="status">{t('common.loading')}</p>}
@@ -196,5 +203,6 @@ export default function AssessmentSettings({open, onClose, getToken, ownerKey}: 
         <button type="submit" className={buttons.primaryButton} disabled={!canSave}>{t('modals.common.save')}</button>
       </div>
     </form>
+    </>}
   </Modal>;
 }

@@ -130,3 +130,49 @@ it('settings reads follow dialog opens and retain in-flight reads and edits duri
   assert.equal(settingsReads.length,4,'late reads after closing must not start a new request');
  }finally{cleanup();clearSessionCaches();globalThis.fetch=original;}
 });
+
+it('keeps the four automation settings in one dialog and saves an inactive task', async () => {
+  const response = (body: unknown) => new Response(JSON.stringify(body));
+  const account = {accountId: 'fixture-paper', environment: 'PAPER'};
+  let task: Record<string, unknown> | undefined;
+  const payloads: Record<string, unknown>[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), 'http://localhost');
+    if (url.pathname.endsWith('/automation/tasks')) {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        payloads.push(body);
+        task = {...account, id: 'task-1', revision: 1, enabled: false, config: body.config};
+        return response(task);
+      }
+      return response({items: task ? [task] : [], account});
+    }
+    if (url.pathname.endsWith('/recommendation-settings')) return response(recommendation);
+    return response(value);
+  };
+  setLanguage('zh');
+  try {
+    const view = render(<AssessmentSettings open onClose={() => undefined}
+      getToken={getToken} ownerKey="automation-fixture" allowAutomation/>);
+    fireEvent.click(view.getByRole('button', {name: '自动交易'}));
+    const modal = within(view.getByRole('dialog'));
+    assert.equal((modal.getByLabelText('交易标的') as HTMLInputElement).value, 'MNQ');
+    assert.equal((modal.getByLabelText('K 线周期') as HTMLSelectElement).value, '5m');
+    fireEvent.change(modal.getByLabelText('开始时间'), {target: {value: '09:30'}});
+    fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '16:00'}});
+    fireEvent.change(modal.getByLabelText('最长复评间隔（分钟）'), {target: {value: '30'}});
+    const save = modal.getByRole('button', {name: '保存'}) as HTMLButtonElement;
+    await waitFor(() => assert(!save.disabled));
+    fireEvent.click(save);
+    await waitFor(() => assert.equal(payloads.length, 1));
+    const stored = payloads[0].config as Record<string, unknown>;
+    assert.equal(stored.interval, 30);
+    assert.equal(stored.start, '09:30');
+    assert.equal(stored.end, '16:00');
+    await waitFor(() => assert(modal.getByRole('button', {name: '启用已保存任务'})));
+  } finally {
+    cleanup();
+    globalThis.fetch = original;
+    setLanguage('en');
+  }
+});
