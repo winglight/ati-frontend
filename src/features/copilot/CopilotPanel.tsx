@@ -1,4 +1,3 @@
-import {AutomationPerformance} from './AutomationSettings';
 import AssessmentSettings from './AssessmentSettings';
 import AnalysisContextDialog from './AnalysisContextDialog';
 import CoverageNotes from './CoverageNotes';
@@ -49,7 +48,6 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
   const visibleChats = recentChats?.scope === recentChatScope ? recentChats : null;
   const chats = visibleChats?.items ?? [];
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [performanceOpen,setPerformanceOpen]=useState(false);
   const [nativeConnected,setNativeConnected]=useState(false),[nativeConnectionFailed,setNativeConnectionFailed]=useState(false);
   const historyRequest = useRef<{ scope: string; controller: AbortController } | null>(null);
   useEffect(() => {
@@ -246,8 +244,6 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       <button type="button" className={styles.contextChip} aria-haspopup="dialog" title={t('copilot.editContext')} disabled={!selectedScope||loading} onClick={event=>{event.currentTarget.focus();setContextEditor(key);}}>{[analysisScope.instrument,analysisScope.timeframe].filter(Boolean).join(' · ')||t('copilot.editContext')}</button>
       <button type="button" className={styles.textButton} disabled={unavailable} title={t('copilot.generate')} onClick={event=>{event.currentTarget.focus();strategyDraft();}}>{t('copilot.generateStrategy')}</button>
       <button type="button" className={styles.textButton} aria-label={t('copilot.assistance.settings')} title={t('copilot.assistance.settings')} onClick={event=>{event.currentTarget.focus();setSettingsOpen(true);}}><WorkspaceIcon name="settings" size={16}/></button>
-      {!String(analysisScope.domain ?? '').startsWith('options.') && permissions?.authorized &&
-        <button type="button" className={styles.textButton} onClick={()=>setPerformanceOpen(true)}>{t('copilot.automation.performance')}</button>}
       <span role="status" className={styles.connectionDot} data-connected={live} title={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')} aria-label={live?t('copilot.connected'):connectionFailed?t('copilot.disconnected'):t('copilot.connecting')}/>
     </header>
     {error&&<p role="alert" className={styles.error}>{t(`copilot.errors.${error}`,{defaultValue:t('copilot.unavailable')})}</p>}
@@ -319,9 +315,6 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
     {recentChatScope&&<AssessmentSettings key={'assessment-settings:'+recentChatScope} open={settingsOpen}
       onClose={()=>setSettingsOpen(false)} getToken={getToken} ownerKey={ownerKey}
       allowAutomation={!String(analysisScope.domain ?? '').startsWith('options.')} symbols={marketSymbols}/>}
-    <Modal open={performanceOpen} onClose={()=>setPerformanceOpen(false)} title={t('copilot.automation.performance')} size="lg">
-      {performanceOpen && <AutomationPerformance getToken={getToken} ownerKey={ownerKey}/>}
-    </Modal>
     <EvidenceDialog key={ownerKey+'evidence'} identity={contextId} onClose={()=>setContextId(null)}/>
     <CandidateDialog key={ownerKey} identity={candidateId} ownerKey={ownerKey} onClose={()=>setCandidateId(null)} authorized={permissions?.authorized===true} canAdopt={permissions?.canAdopt===true} pushRevision={candidateRevision}/>
     <Modal open={generationOpen} onClose={()=>setGenerationOpen(false)} title={t('copilot.generate')} size="lg">

@@ -2115,6 +2115,8 @@
       "selectStrategy": "选择 {{name}}",
       "strategyScope": "配对范围 · 排除 {{count}} 笔",
       "version": "版本 {{id}}",
+      "copilotDetails": "Copilot 明细",
+      "copilotUnavailable": "暂时无法读取 Copilot 绩效明细，请重新应用筛选。",
       "versionDetails": "版本明细",
       "noStrategyTrades": "当前范围暂无策略成交",
       "versionAndDeployment": "版本 / 部署"
@@ -2537,7 +2539,6 @@
       "waiting_session": "等待交易时段",
       "analyzing": "分析中",
       "accountUnavailable": "当前交易账户不可用",
-      "back": "返回自动交易设置",
       "revision": "配置版本",
       "execution": "执行方式",
       "cause": "分析触发",

@@ -4,6 +4,11 @@ import { DEFAULT_MARKET_TIMEZONE } from '@utils/timezone';
 export type Grain = 'day' | 'week' | 'month' | 'year';
 export interface Period { grain: Grain; anchorDate: string }
 const key = (d: Date) => d.toISOString().slice(0, 10);
+export function inclusiveEnd(toExclusive: string) {
+  const date = new Date(`${toExclusive}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return key(date);
+}
 export const today = () => formatDateKey(new Date(), DEFAULT_MARKET_TIMEZONE);
 export function bounds(period: Period) {
   const d = new Date(`${period.anchorDate}T12:00:00Z`);

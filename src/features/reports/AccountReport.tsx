@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from '@i18n';
 import type { TFunction } from 'i18next';
 import Modal from '@components/modals/Modal';
 import type { AccountSnapshot, Strategy, ReportingScope, ReportExclusion } from './reportsApi';
 import styles from './Reports.module.css';
+import CopilotPerformance from './CopilotPerformance';
 import { reportMetricsAvailable } from './reportingScope';
 
 export function money(value: string | number | null | undefined, currency?: string | null, locale?: string) {
@@ -100,11 +101,21 @@ function ScopeNotice({ scope }: { scope?: ReportingScope }) {
     </ul></details>}
   </div>;
 }
-export default function AccountReport({ snapshot, onAssess }: { snapshot: AccountSnapshot; onAssess?: (ids:number[])=>void }) {
+export default function AccountReport({ snapshot, onAssess, copilot }: {
+  snapshot: AccountSnapshot; onAssess?: (ids: number[]) => void;
+  copilot?: { token: string; refreshVersion: number };
+}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage;
   const [chosen,setChosen]=useState<number[]>([]);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const [showCopilot, setShowCopilot] = useState(false);
+  const copilotDetailsId = useId();
+  const hasCopilot = snapshot.strategies.some(item => item.strategyId === 'owner:copilot');
+  const copilotDetailsButton = copilot && <button type="button" aria-expanded={showCopilot}
+    aria-controls={showCopilot ? copilotDetailsId : undefined} onClick={() => setShowCopilot(open => !open)}>
+    {t('reports.account.copilotDetails')}
+  </button>;
   const visibleChosen=chosen.filter(id=>snapshot.strategies.some(item=>item.packageId===id));
   const m=snapshot.metrics;
   const selected = strategy ? snapshot.strategies.find(s=>s.strategyId===strategy.strategyId) ?? null : null;
@@ -126,8 +137,33 @@ export default function AccountReport({ snapshot, onAssess }: { snapshot: Accoun
     </div>
     <section className={styles.panel}><div className={styles.toolbar}><h3>{t('reports.account.strategyContribution')}</h3>{onAssess&&<button disabled={!visibleChosen.length} onClick={()=>onAssess(visibleChosen)}>{t('reports.account.assessSelected', { count: visibleChosen.length })}</button>}</div><table className={styles.table}>
       <thead><tr><th>{t('reports.account.strategyAndVersion')}</th><th>{t('reports.account.netPnl')}</th><th>{t('reports.account.tradeCount')}</th><th>{t('reports.account.winRate')}</th><th>{t('reports.account.fees')}</th><th/></tr></thead>
-      <tbody>{snapshot.strategies.map(s=><tr key={s.strategyId}><td>{onAssess&&s.packageId!=null&&<input type="checkbox" aria-label={t('reports.account.selectStrategy', { name: s.name })} checked={chosen.includes(s.packageId)} onChange={e=>setChosen(current=>e.target.checked?[...current,s.packageId!]:current.filter(id=>id!==s.packageId))}/>}<strong>{s.name}</strong>{s.reportingScope && <small>{t('reports.account.strategyScope', { count: s.reportingScope.excludedExecutionCount })}</small>}<small>{[...new Set(s.versions.map(v=>v.versionId==null?'—':t('reports.account.version', { id: v.versionId })))].join(' · ')}</small></td><td className={tone(s.netRealizedPnl)}>{money(s.netRealizedPnl,s.currency,locale)}</td><td>{reportMetricsAvailable(s.quality, s.reportingScope)?s.tradeCount:'—'}</td><td>{percent(s.winRate)}</td><td>{money(s.fees,s.currency,locale)}</td><td><button onClick={()=>setStrategy(s)}>{t('reports.account.versionDetails')}</button></td></tr>)}</tbody>
-    </table>{!snapshot.strategies.length && <div className={styles.empty}>{t('reports.account.noStrategyTrades')}</div>}</section>
+      <tbody>{snapshot.strategies.map(s => {
+        const isCopilot = s.strategyId === 'owner:copilot';
+        return <tr key={s.strategyId}>
+          <td>
+            {onAssess && s.packageId != null && <input type="checkbox" aria-label={t('reports.account.selectStrategy', { name: s.name })}
+              checked={chosen.includes(s.packageId)} onChange={e => setChosen(current => e.target.checked
+                ? [...current, s.packageId!] : current.filter(id => id !== s.packageId))}/>}
+            <strong>{s.name}</strong>
+            {s.reportingScope && <small>{t('reports.account.strategyScope', { count: s.reportingScope.excludedExecutionCount })}</small>}
+            {!isCopilot && <small>{[...new Set(s.versions.map(v => v.versionId == null ? '—' : t('reports.account.version', { id: v.versionId })))].join(' · ')}</small>}
+          </td>
+          <td className={tone(s.netRealizedPnl)}>{money(s.netRealizedPnl, s.currency, locale)}</td>
+          <td>{reportMetricsAvailable(s.quality, s.reportingScope) ? s.tradeCount : '—'}</td>
+          <td>{percent(s.winRate)}</td>
+          <td>{money(s.fees, s.currency, locale)}</td>
+          <td>{isCopilot ? copilotDetailsButton : <button onClick={() => setStrategy(s)}>{t('reports.account.versionDetails')}</button>}</td>
+        </tr>;
+      })}
+      {copilot && !hasCopilot && <tr>
+        <td><strong>Copilot</strong></td><td>—</td><td>—</td><td>—</td><td>—</td><td>{copilotDetailsButton}</td>
+      </tr>}
+      </tbody>
+    </table>
+    {!copilot && !snapshot.strategies.length && <div className={styles.empty}>{t('reports.account.noStrategyTrades')}</div>}
+    {copilot && showCopilot && <CopilotPerformance id={copilotDetailsId} token={copilot.token}
+      from={snapshot.scope.from} toExclusive={snapshot.scope.toExclusive} refreshVersion={copilot.refreshVersion}/>}
+    </section>
     <Modal open={Boolean(selected)} onClose={()=>setStrategy(null)} title={selected?.name ?? t('reports.account.versionDetails')} size="lg">
       <ScopeNotice scope={selected?.reportingScope}/>
       <table className={styles.table}><thead><tr><th>{t('reports.account.versionAndDeployment')}</th><th>{t('reports.account.netPnl')}</th><th>{t('reports.account.tradeCount')}</th><th>{t('reports.account.winRate')}</th><th>{t('reports.account.fees')}</th></tr></thead><tbody>{selected?.versions.map(v=><tr key={`${v.ownerId}:${v.versionId}`}><td>{v.versionId ?? '—'}<small>{v.ownerId}</small></td><td>{money(v.netRealizedPnl,v.currency,locale)}</td><td>{v.quality==='INCOMPLETE'?'—':v.tradeCount}</td><td>{percent(v.winRate)}</td><td>{money(v.fees,v.currency,locale)}</td></tr>)}</tbody></table>

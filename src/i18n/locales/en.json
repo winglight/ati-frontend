@@ -2115,6 +2115,8 @@
       "selectStrategy": "Select {{name}}",
       "strategyScope": "Matched scope · {{count}} excluded",
       "version": "Version {{id}}",
+      "copilotDetails": "Copilot details",
+      "copilotUnavailable": "Copilot performance details are unavailable. Try applying the filters again.",
       "versionDetails": "Version details",
       "noStrategyTrades": "No strategy executions in this period",
       "versionAndDeployment": "Version / deployment"
@@ -2537,7 +2539,6 @@
       "waiting_session": "Waiting for market session",
       "analyzing": "Analyzing",
       "accountUnavailable": "Current trading account is unavailable",
-      "back": "Back to automation settings",
       "revision": "Configuration revision",
       "execution": "Execution",
       "cause": "Analysis trigger",
