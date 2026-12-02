@@ -15,12 +15,14 @@ import styles from './TradingConversation.module.css';
 const topic = 'copilot.conditional.changed';
 type TaskList = {items: TradingTask[]; account: TradingAccount | null};
 type Dialog = {kind: 'create'} | {kind: 'edit' | 'delete'; task: TradingTask};
-type TaskStatus = Pick<TradingTask, 'status' | 'nextAt' | 'decision' | 'planState'>;
+type TaskStatus = Pick<TradingTask, 'status' | 'nextAt' | 'decision' | 'planState' | 'planExpiresAt'>;
 
 function mergeRuns(previous: TradingRun[], incoming: TradingRun[]) {
   const byId = new Map(previous.map(run => [run.id, run]));
   for (const run of incoming) {
-    if ((byId.get(run.id)?.updatedAt ?? 0) <= run.updatedAt) byId.set(run.id, run);
+    const existing = byId.get(run.id);
+    if (!existing || run.updatedAt > existing.updatedAt || (run.updatedAt === existing.updatedAt
+      && (run.planMonitor?.revision ?? 0) >= (existing.planMonitor?.revision ?? 0))) byId.set(run.id, run);
   }
   return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
@@ -122,10 +124,10 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
           } else if (message.payload.runtime && typeof message.payload.operationId === 'string'
             && Number.isInteger(message.payload.revision)) {
             const {operationId, revision, runtime} = message.payload;
-            const {status, nextAt, decision, planState} = runtime;
+            const {status, nextAt, decision, planState, planExpiresAt} = runtime;
             setTaskStatuses(previous => ({
               ...previous,
-              [operationId]: {status, nextAt, decision, planState, revision},
+              [operationId]: {status, nextAt, decision, planState, planExpiresAt, revision},
             }));
           }
         } catch { /* Ignore malformed frames. */ }
@@ -184,6 +186,10 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
   }
 
   const errorText = (error: string) => t('copilot.errors.' + error, {defaultValue: label('requestError')});
+  const monitorState = (state: string) => t('copilot.conditional.status.' + state, {
+    defaultValue: t('copilot.automation.monitor_' + state, {defaultValue: state}),
+  });
+  const monitorExpiry = (expiry: number, zone?: string) => t('copilot.conditional.expires', {time: dateTime(expiry, zone)});
   const account = tasks?.account;
   const matchingProfile = brokerProfile && account &&
     (brokerProfile.brokerAccountId ? brokerProfile.brokerAccountId === account.accountId
@@ -235,7 +241,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               {task.config.start && ' · ' + task.config.start + '–' + task.config.end}</p>
             {task.enabled && task.nextAt && <p className={styles.muted}>{label('nextRun')} {dateTime(task.nextAt, task.config.timezone)}</p>}
             {task.enabled && (task.planState || status.startsWith('COPILOT_')) && <p className={styles.muted}>
-              {[task.planState && t('copilot.conditional.' + task.planState, {defaultValue: task.planState}),
+              {[task.planState && monitorState(task.planState),
+                task.planExpiresAt && monitorExpiry(task.planExpiresAt, task.config.timezone),
                 status.startsWith('COPILOT_') && errorText(status)].filter(Boolean).join(' · ')}
             </p>}
           </div>
@@ -274,6 +281,10 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         const failure = runErrorCode && t('copilot.errors.' + runErrorCode, {
           defaultValue: t('copilot.automation.runFailedWithCode', {code: runErrorCode}),
         });
+        const monitor = run.planMonitor;
+        const monitorReason = monitor?.reason && t(['copilot.conditional.reason.' + monitor.reason, 'copilot.errors.' + monitor.reason], {
+          defaultValue: t('copilot.automation.monitorReason', {code: monitor.reason}),
+        });
         return <li key={run.id} className={styles.run}>
         <details>
           <summary>
@@ -282,10 +293,19 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             <span className={styles.status} data-state={run.state}>{t('copilot.states.' + run.state, {defaultValue: run.state})}</span>
             <time className={styles.muted} dateTime={new Date(run.createdAt * 1000).toISOString()}>{dateTime(run.createdAt)}</time>
             {failure && <span className={`${styles.error} ${styles.runFailure}`}>{failure}</span>}
+            {monitor && <span className={`${styles.muted} ${styles.runFailure}`}>
+              {[monitorState(monitor.status), monitorReason,
+                monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry'].includes(monitor.status)
+                  && monitorExpiry(monitor.expiresAt)].filter(Boolean).join(' · ')}
+            </span>}
           </summary>
           <div className={styles.output}>
             <p className={styles.muted}>{label('revision')} {run.revision}</p>
             {run.recommendation && <strong>{t('copilot.recommendation.' + run.recommendation, {defaultValue: run.recommendation})}</strong>}
+            {monitor?.lastBarEnd && <p className={styles.muted}>
+              {t('copilot.automation.monitorLastClose', {time: dateTime(Date.parse(monitor.lastBarEnd) / 1000)})}
+            </p>}
+            {monitor && run.answer && <p className={styles.muted}>{label('originalAnalysis')}</p>}
             {run.answer && <CopilotMarkdown plans={plans}>{run.answer}</CopilotMarkdown>}
             {plans.map(plan => <p key={plan.id}>
               {plan.symbol} · {t(plan.side === 'buy' ? 'copilot.conditional.long' : 'copilot.conditional.short', {defaultValue: plan.side.toUpperCase()})}

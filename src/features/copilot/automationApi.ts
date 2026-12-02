@@ -12,6 +12,7 @@ export type TradingTask = TradingAccount & {
   id: string; revision: number; enabled: boolean; config: TaskConfig;
   status?: string | null; nextAt?: number | null; decision?: string | null;
   reason?: string | null; planState?: string | null; watches?: PriceWatch[] | null;
+  planExpiresAt?: number | null;
 };
 
 export type PriceWatch = {
@@ -23,6 +24,7 @@ export type TradingRun = {
   environment: string; cause: string; state: string; createdAt: number; updatedAt: number;
   errorCode?: string | null; answer?: string; recommendation?: string; tradePlans?: TradePlan[];
   watches?: PriceWatch[];
+  planMonitor?: {status: string; reason?: string | null; expiresAt?: number; lastBarEnd?: string; revision?: number};
 };
 export type TradingRunPage = {items: TradingRun[]; nextCursor: string | null};
 

@@ -33,9 +33,10 @@ setLanguage('zh');
 const account = {accountId: 'fixture-paper', environment: 'PAPER'};
 const run: TradingRun = {id: 'b'.repeat(32), taskId: 'a'.repeat(32), revision: 2, cause: 'scheduled', name: 'MNQ',
   symbol: 'MNQ', timeframe: '5m', environment: 'PAPER', state: 'completed', createdAt: 1795791600,
-  updatedAt: 1795791601, answer: '模拟任务的分析结果。'};
+  updatedAt: 1795791601, answer: '模拟任务的分析结果。',
+  planMonitor: {status: 'waiting_breakout', expiresAt: 1795793400, revision: 1}};
 const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT_REQUEST_FAILED', 'COPILOT_TEST_FAILURE'].map((errorCode, index) => ({
-  ...run, id: String(index).repeat(32), name: '失败任务', state: 'failed', answer: undefined, errorCode,
+  ...run, id: String(index).repeat(32), name: '失败任务', state: 'failed', answer: undefined, planMonitor: undefined, errorCode,
 }));
 let task: TradingTask | undefined;
 let taskReads = 0;
@@ -145,6 +146,20 @@ try {
     assert.ok(explanation.closest('summary'));
     assert.equal(explanation.closest('details')?.open, false);
   }
+  const initialMonitor = history.getByText(/^等待突破收盘/);
+  assert.equal(initialMonitor.closest('details')?.open, false);
+  run.planMonitor = {status: 'waiting_retest', expiresAt: 1795793400, revision: 2};
+  await act(async () => {
+    Socket.instance.push({automation: true, runId: run.id});
+    Socket.instance.push({automation: true, operationId: run.taskId, revision: 1,
+      runtime: {status: 'monitoring_plan', nextAt: null, planState: 'waiting_retest',
+        decision: 'CONDITIONAL', planExpiresAt: 1795793400}});
+  });
+  await waitFor(() => assert.ok(history.getByText(/^等待.*回踩/)));
+  assert.ok(panel.getByText('计划监控中 · AI 复评已暂停'));
+  assert.equal(historyReads, 1);
+  assert.equal(taskReads, afterWrite);
+  assert.equal(pushedReads, 2);
   fireEvent.click(history.getByText('MNQ', {selector: 'strong'}));
   assert.ok(history.getByText('模拟任务的分析结果。'));
 
