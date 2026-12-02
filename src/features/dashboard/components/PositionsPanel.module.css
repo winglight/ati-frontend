@@ -503,10 +503,11 @@
 
 .watchlistTable {
   --watchlist-columns: minmax(74px, 1.35fr) repeat(4, minmax(42px, 0.8fr)) 24px;
+  flex-shrink: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: 12px;
   background: var(--color-surface);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .watchlistGroupBlock {
@@ -637,6 +638,19 @@
 
 .watchlistQuoteRow:hover {
   background: rgba(148, 163, 184, 0.08);
+}
+
+.watchlistQuoteRow[data-drop-position='before'] {
+  box-shadow: inset 0 2px var(--color-primary);
+}
+
+.watchlistQuoteRow[data-drop-position='after'] {
+  box-shadow: inset 0 -2px var(--color-primary);
+}
+
+.watchlistGroupBar[draggable='true'] .watchlistDragHandle,
+.watchlistQuoteRow[draggable='true'] .watchlistDragHandle {
+  cursor: grab;
 }
 
 .watchlistSymbolCell {

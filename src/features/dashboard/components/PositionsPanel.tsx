@@ -159,6 +159,8 @@ const WATCHLIST_DEFAULT_COLUMNS: WatchlistColumnKey[] = ['last', 'change', 'chan
 const WATCHLIST_COLUMNS_STORAGE_KEY = 'dashboard.watchlist.columns.v1';
 const WATCHLIST_WS_NAME = 'watchlist-ticker';
 const WATCHLIST_QUOTE_FLUSH_INTERVAL_MS = 500;
+const WATCHLIST_GROUP_DRAG_TYPE = 'application/x-ati-watchlist-group';
+const WATCHLIST_ITEM_DRAG_TYPE = 'application/x-ati-watchlist-item';
 
 const WATCHLIST_QUOTE_FIELDS: Array<keyof WatchlistQuoteSnapshot> = [
   'symbol',
@@ -241,25 +243,9 @@ const formatPercent = (value: number | null): string => {
   return `${sign}${value.toFixed(2)}%`;
 };
 
-const parseGroupDragData = (event: DragEvent): string | null => {
-  const raw = event.dataTransfer.getData('text/plain');
-  if (!raw.startsWith('group:')) {
-    return null;
-  }
-  const groupId = raw.slice('group:'.length);
-  return groupId || null;
-};
-
-const parseItemDragData = (event: DragEvent): { itemId: string; sourceGroupId: string } | null => {
-  const raw = event.dataTransfer.getData('text/plain');
-  if (!raw.startsWith('item:')) {
-    return null;
-  }
-  const [, itemId, sourceGroupId] = raw.split(':');
-  if (!itemId || !sourceGroupId) {
-    return null;
-  }
-  return { itemId, sourceGroupId };
+const getRowDropPosition = (event: DragEvent): 'before' | 'after' => {
+  const { top, height } = event.currentTarget.getBoundingClientRect();
+  return event.clientY < top + height / 2 ? 'before' : 'after';
 };
 
 const coerceNumber = (value: unknown): number | null => {
@@ -573,7 +559,10 @@ function PositionsPanel({
   const [composerGroupId, setComposerGroupId] = useState<string>('');
   const [editingGroup, setEditingGroup] = useState<{ groupId: string; value: string } | null>(null);
   const [editingItem, setEditingItem] = useState<{ itemId: string; value: string } | null>(null);
+  const [rowDropTarget, setRowDropTarget] = useState<{ itemId: string; position: 'before' | 'after' } | null>(null);
+  const [pendingAddedItem, setPendingAddedItem] = useState<{ groupId: string; symbol: string } | null>(null);
 
+  const addedItemRowRef = useRef<HTMLDivElement | null>(null);
   const watchlistToolbarRef = useRef<HTMLDivElement | null>(null);
   const watchlistSocketRef = useRef<WebSocketSubscription | null>(null);
   const watchlistSubscribedTopicsRef = useRef<string[]>([]);
@@ -591,6 +580,12 @@ function PositionsPanel({
       : null;
 
   const watchlistBusy = watchlistStatus === 'loading' || watchlistSaving;
+
+  useEffect(() => {
+    if (watchlistBusy || !pendingAddedItem) return;
+    addedItemRowRef.current?.scrollIntoView({ block: 'nearest' });
+    setPendingAddedItem(null);
+  }, [watchlistBusy, pendingAddedItem]);
 
   const positionAccountTabs = positionAccounts.length > 1 ? (
     <div className={styles.headerTabs}>
@@ -859,6 +854,15 @@ function PositionsPanel({
     onReorderWatchlistGroups(ids);
   };
 
+  const moveItemToSlot = (itemId: string, group: WatchlistGroup, slot: number) => {
+    const sourceIndex = group.items.findIndex((item) => item.id === itemId);
+    // The API inserts after removing the dragged item from its source group.
+    const targetIndex = sourceIndex >= 0 && sourceIndex < slot ? slot - 1 : slot;
+    if (targetIndex !== sourceIndex) {
+      onMoveWatchlistItem?.(itemId, group.id, targetIndex);
+    }
+  };
+
   const submitCreateGroup = () => {
     const trimmed = composerGroupName.trim();
     if (!trimmed || !onCreateWatchlistGroup) {
@@ -875,6 +879,7 @@ function PositionsPanel({
     if (!groupId || !symbol || !onAddWatchlistItem) {
       return;
     }
+    setPendingAddedItem({ groupId, symbol });
     onAddWatchlistItem(groupId, symbol);
     setComposerSymbol('');
     setComposerMode('none');
@@ -1329,36 +1334,37 @@ function PositionsPanel({
                 <section
                   key={group.id}
                   className={styles.watchlistGroupBlock}
-                  draggable={Boolean(onReorderWatchlistGroups)}
-                  onDragStart={(event) => {
-                    if (!onReorderWatchlistGroups) {
-                      return;
-                    }
-                    event.dataTransfer.setData('text/plain', `group:${group.id}`);
-                    event.dataTransfer.effectAllowed = 'move';
-                  }}
                   onDragOver={(event) => {
-                    if (!onReorderWatchlistGroups && !onMoveWatchlistItem) {
-                      return;
-                    }
+                    const { types } = event.dataTransfer;
+                    const canMoveItem = onMoveWatchlistItem && types.includes(WATCHLIST_ITEM_DRAG_TYPE);
+                    const canMoveGroup = onReorderWatchlistGroups && types.includes(WATCHLIST_GROUP_DRAG_TYPE);
+                    if (watchlistBusy || (!canMoveItem && !canMoveGroup)) return;
                     event.preventDefault();
                     event.dataTransfer.dropEffect = 'move';
+                    setRowDropTarget(null);
                   }}
                   onDrop={(event) => {
+                    if (watchlistBusy) return;
+                    const itemId = event.dataTransfer.getData(WATCHLIST_ITEM_DRAG_TYPE);
+                    if (itemId && onMoveWatchlistItem) {
+                      event.preventDefault();
+                      moveItemToSlot(itemId, group, group.items.length);
+                      return;
+                    }
+                    const sourceGroupId = event.dataTransfer.getData(WATCHLIST_GROUP_DRAG_TYPE);
+                    if (!sourceGroupId || !onReorderWatchlistGroups) return;
                     event.preventDefault();
-                    const itemData = parseItemDragData(event);
-                    if (itemData && onMoveWatchlistItem) {
-                      onMoveWatchlistItem(itemData.itemId, group.id, group.items.length);
-                      return;
-                    }
-                    const sourceGroupId = parseGroupDragData(event);
-                    if (!sourceGroupId) {
-                      return;
-                    }
                     reorderGroupToTarget(sourceGroupId, group.id);
                   }}
                 >
-                  <div className={styles.watchlistGroupBar}>
+                  <div
+                    className={styles.watchlistGroupBar}
+                    draggable={!watchlistBusy && Boolean(onReorderWatchlistGroups)}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData(WATCHLIST_GROUP_DRAG_TYPE, group.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                    }}
+                  >
                     <span className={styles.watchlistDragHandle} aria-hidden />
                     {editingGroup?.groupId === group.id ? (
                       <input
@@ -1414,27 +1420,7 @@ function PositionsPanel({
                     </button>
                   </div>
 
-                  <div
-                    className={styles.watchlistRows}
-                    onDragOver={(event) => {
-                      if (!onMoveWatchlistItem) {
-                        return;
-                      }
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = 'move';
-                    }}
-                    onDrop={(event) => {
-                      if (!onMoveWatchlistItem) {
-                        return;
-                      }
-                      event.preventDefault();
-                      const data = parseItemDragData(event);
-                      if (!data) {
-                        return;
-                      }
-                      onMoveWatchlistItem(data.itemId, group.id, group.items.length);
-                    }}
-                  >
+                  <div className={styles.watchlistRows}>
                     {group.items.length === 0 ? (
                       <div className={styles.watchlistEmptyGroup}>{t('dashboard.positions.watchlist.empty_group', '该分组暂无 symbol')}</div>
                     ) : null}
@@ -1447,32 +1433,36 @@ function PositionsPanel({
                         <div
                           key={item.id}
                           className={styles.watchlistQuoteRow}
-                          draggable={Boolean(onMoveWatchlistItem)}
+                          ref={pendingAddedItem?.groupId === group.id && pendingAddedItem.symbol === item.symbol
+                            ? addedItemRowRef : undefined}
+                          data-drop-position={rowDropTarget?.itemId === item.id ? rowDropTarget.position : undefined}
+                          draggable={!watchlistBusy && Boolean(onMoveWatchlistItem)}
                           onDragStart={(event) => {
-                            if (!onMoveWatchlistItem) {
-                              return;
-                            }
-                            event.dataTransfer.setData('text/plain', `item:${item.id}:${group.id}`);
+                            event.dataTransfer.setData(WATCHLIST_ITEM_DRAG_TYPE, item.id);
                             event.dataTransfer.effectAllowed = 'move';
                           }}
+                          onDragEnd={() => setRowDropTarget(null)}
                           onDragOver={(event) => {
-                            if (!onMoveWatchlistItem) {
-                              return;
-                            }
-                            event.preventDefault();
-                            event.dataTransfer.dropEffect = 'move';
-                          }}
-                          onDrop={(event) => {
-                            if (!onMoveWatchlistItem) {
-                              return;
-                            }
+                            if (watchlistBusy || !onMoveWatchlistItem ||
+                              !event.dataTransfer.types.includes(WATCHLIST_ITEM_DRAG_TYPE)) return;
                             event.preventDefault();
                             event.stopPropagation();
-                            const data = parseItemDragData(event);
-                            if (!data) {
-                              return;
-                            }
-                            onMoveWatchlistItem(data.itemId, group.id, index);
+                            event.dataTransfer.dropEffect = 'move';
+                            const position = getRowDropPosition(event);
+                            setRowDropTarget((previous) => previous?.itemId === item.id && previous.position === position
+                              ? previous : { itemId: item.id, position });
+                          }}
+                          onDragLeave={(event) => {
+                            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                            setRowDropTarget((previous) => previous?.itemId === item.id ? null : previous);
+                          }}
+                          onDrop={(event) => {
+                            const itemId = event.dataTransfer.getData(WATCHLIST_ITEM_DRAG_TYPE);
+                            if (watchlistBusy || !onMoveWatchlistItem || !itemId) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setRowDropTarget(null);
+                            moveItemToSlot(itemId, group, index + (getRowDropPosition(event) === 'after' ? 1 : 0));
                           }}
                         >
                           <div className={styles.watchlistSymbolCell}>

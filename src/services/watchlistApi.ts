@@ -140,7 +140,7 @@ const mapWatchlistGroup = (payload: WatchlistGroupPayload): WatchlistGroup => {
     sortOrder: toNumber(payload.sort_order, 0),
     items: items
       .filter((item) => item.symbol.length > 0)
-      .sort((a, b) => (a.sortOrder - b.sortOrder) || a.symbol.localeCompare(b.symbol))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
   };
 };
 
