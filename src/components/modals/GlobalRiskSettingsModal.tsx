@@ -119,8 +119,10 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
           />
         </div>
         <div>
-          <label>{l('Daily Loss Halt (amount)', '日内最大亏损停手 (金额)')}</label>
+          <label htmlFor="daily-realized-loss-limit">{l('Daily Realized Loss Limit', '单日已实现亏损上限')}</label>
           <input
+            id="daily-realized-loss-limit"
+            aria-describedby="daily-realized-loss-help"
             type="number"
             min={0}
             step={1}
@@ -132,6 +134,10 @@ export const GlobalRiskSettingsModal = ({ open, onClose, onSaved }: Props) => {
               update({ daily_max_loss: val ? Number(val) : null });
             }}
           />
+          <small id="daily-realized-loss-help">{l(
+            'Trading halts when the day’s realized loss reaches this amount in the account currency.',
+            '当日已实现亏损达到此金额时暂停交易，金额按账户币种填写。',
+          )}</small>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <input

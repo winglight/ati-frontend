@@ -51,6 +51,7 @@
         "drawdown": "Drawdown {{value}} ≥ threshold {{threshold}}",
         "loss_streak_trades": "Consecutive losing trades {{value}} ≥ threshold {{threshold}}",
         "daily_max_loss": "Daily PnL {{value}} ≤ threshold {{threshold}}",
+        "daily_realized_max_loss": "Daily realized PnL {{value}} ≤ threshold {{threshold}}",
         "loss_streak_days": "Consecutive losing days {{value}} ≥ threshold {{threshold}}"
       }
     }

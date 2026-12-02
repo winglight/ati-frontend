@@ -109,7 +109,7 @@ export interface GlobalHaltMetrics {
   daily_pnl: number | null;
   loss_streak_trades: number;
   loss_streak_days: number;
-  daily_pnl_basis?: 'EQUITY_CHANGE' | 'BROKER_DAILY_PNL' | 'UNAVAILABLE';
+  daily_pnl_basis?: 'EQUITY_CHANGE' | 'BROKER_DAILY_PNL' | 'BROKER_REALIZED_PNL' | 'UNAVAILABLE';
   opening_equity?: number | null;
   latest_equity?: number | null;
   equity_change?: number | null;

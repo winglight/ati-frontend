@@ -107,6 +107,7 @@ export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope,
       {l('; it includes unrealized changes and fees, so realized PnL can differ.', '；包含未实现盈亏变化和费用，因此可与已实现盈亏不同。')}
     </div>}
     {pnlTriggered && basisMetrics?.daily_pnl_basis === 'BROKER_DAILY_PNL' && <div>{legacyTriggerBasis ? l('Current risk measure: ', '当前风控计算：') : ''}{l('Daily loss uses the broker daily PnL.', '每日亏损采用券商当日盈亏。')}</div>}
+    {pnlTriggered && basisMetrics?.daily_pnl_basis === 'BROKER_REALIZED_PNL' && <div>{l('Daily loss uses realized PnL from the broker.', '每日亏损采用券商已实现盈亏。')}</div>}
     {pnlTriggered && basisMetrics?.daily_pnl_basis === 'UNAVAILABLE' && <div>{l('The daily PnL source is unavailable.', '当日盈亏来源尚不可用。')}</div>}
     {legacyTriggerBasis && <div>{l('The original trigger did not retain its calculation basis.', '这条历史触发记录未保存原计算基准。')}</div>}
   </div></>;

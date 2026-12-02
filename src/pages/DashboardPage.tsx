@@ -736,7 +736,7 @@ function DashboardPage() {
   }, [scopeKey]);
 
   const runWatchlistMutation = useCallback(
-    async (operation: (accessToken: string) => Promise<WatchlistGroup[]>) => {
+    async (operation: (accessToken: string) => Promise<WatchlistGroup[] | void>) => {
       const accessToken = getToken();
       if (!accessToken) {
         return;
@@ -745,7 +745,7 @@ function DashboardPage() {
       setWatchlistSaving(true);
       try {
         const groups = await operation(accessToken);
-        applyWatchlistGroups(groups, expectedScope);
+        if (groups) applyWatchlistGroups(groups, expectedScope);
       } catch (error) {
         const message =
           error instanceof WatchlistApiError

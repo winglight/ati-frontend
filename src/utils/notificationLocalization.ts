@@ -66,6 +66,7 @@ export const localizeHaltReason = (reason: string, locale: 'en' | 'zh'): string 
     [/^回撤率 (.+) ≥ 阈值 (.+)$/, 'drawdown'],
     [/^连续亏损笔数 (.+) ≥ 阈值 (.+)$/, 'loss_streak_trades'],
     [/^当日(?:\s*PnL|盈亏) (.+) [≤<] 阈值 (.+)$/, 'daily_max_loss'],
+    [/^当日已实现盈亏 (.+) [≤<] 阈值 (.+)$/, 'daily_realized_max_loss'],
     [/^连续亏损天数 (.+) ≥ 阈值 (.+)$/, 'loss_streak_days']
   ];
   for (const [pattern, key] of patterns) {
@@ -97,7 +98,8 @@ const buildGlobalHaltContentForLocale = (
   }
   if (metricTriggered(metrics, 'trigger_daily_max_loss')) {
     const dailyMaxLoss = metricNumber(metrics, 'daily_max_loss');
-    reasons.push(t('notifications.global_halt.reason.daily_max_loss', {
+    const reason = metrics.daily_pnl_basis === 'BROKER_REALIZED_PNL' ? 'daily_realized_max_loss' : 'daily_max_loss';
+    reasons.push(t(`notifications.global_halt.reason.${reason}`, {
       value: formatNumber(metricNumber(metrics, 'daily_pnl')),
       threshold: formatNumber(dailyMaxLoss == null ? null : -Math.abs(dailyMaxLoss))
     }));

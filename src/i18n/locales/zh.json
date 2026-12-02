@@ -51,6 +51,7 @@
         "drawdown": "回撤率 {{value}} ≥ 阈值 {{threshold}}",
         "loss_streak_trades": "连续亏损笔数 {{value}} ≥ 阈值 {{threshold}}",
         "daily_max_loss": "当日 PnL {{value}} ≤ 阈值 {{threshold}}",
+        "daily_realized_max_loss": "当日已实现盈亏 {{value}} ≤ 阈值 {{threshold}}",
         "loss_streak_days": "连续亏损天数 {{value}} ≥ 阈值 {{threshold}}"
       }
     }

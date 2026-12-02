@@ -550,7 +550,8 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                       </span>
                     </div>
                     <div className={styles.detailsCard}>
-                      <span className={styles.detailsLabel}>{l('Daily PnL', '当日盈亏')}</span>
+                      <span className={styles.detailsLabel}>{snapshotMetrics?.daily_pnl_basis === 'BROKER_REALIZED_PNL'
+                        ? l('Daily Realized PnL', '当日已实现盈亏') : l('Daily PnL', '当日盈亏')}</span>
                       <span className={styles.detailsValue}>
                         {snapshotMetrics?.daily_pnl != null ? formatNumber(snapshotMetrics.daily_pnl, 2) : '—'}
                       </span>
@@ -623,7 +624,9 @@ function NotificationCenterModal({ open, onClose }: NotificationCenterModalProps
                   </span>
                 </div>
                 <div className={styles.detailsCard}>
-                  <span className={styles.detailsLabel}>{l('Daily PnL', '当日盈亏')}</span>
+                  <span className={styles.detailsLabel}>{haltDiagnostics.metrics?.daily_pnl_basis === 'BROKER_DAILY_PNL'
+                    || haltDiagnostics.metrics?.daily_pnl_basis === 'EQUITY_CHANGE'
+                    ? l('Daily PnL', '当日盈亏') : l('Daily Realized PnL', '当日已实现盈亏')}</span>
                   <span className={styles.detailsValue}>
                     {haltDiagnostics.metrics?.daily_pnl != null
                       ? formatNumber(haltDiagnostics.metrics?.daily_pnl, 2)

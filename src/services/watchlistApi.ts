@@ -246,13 +246,18 @@ export const deleteWatchlistItem = async (
 export const moveWatchlistItem = async (
   token: string,
   args: { itemId: string; targetGroupId: string; targetIndex: number }
-): Promise<WatchlistGroup[]> => {
-  return fetchGroups(token, '/account/watchlist/items/move', {
-    method: 'POST',
-    body: JSON.stringify({
-      item_id: Number(args.itemId),
-      target_group_id: Number(args.targetGroupId),
-      target_index: Math.max(0, Math.trunc(args.targetIndex))
-    })
-  });
+): Promise<void> => {
+  const result = await requestJson<{ success?: boolean; groups?: WatchlistGroupPayload[] }>(
+    '/account/watchlist/items/move', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        item_id: Number(args.itemId),
+        target_group_id: Number(args.targetGroupId),
+        target_index: Math.max(0, Math.trunc(args.targetIndex))
+      })
+    }
+  );
+  if (result.success !== true && !Array.isArray(result.groups)) {
+    throw new WatchlistApiError('操作自选股失败');
+  }
 };
