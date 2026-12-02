@@ -38,6 +38,10 @@ const run: TradingRun = {id: 'b'.repeat(32), taskId: 'a'.repeat(32), revision: 2
 const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT_REQUEST_FAILED', 'COPILOT_TEST_FAILURE'].map((errorCode, index) => ({
   ...run, id: String(index).repeat(32), name: '失败任务', state: 'failed', answer: undefined, planMonitor: undefined, errorCode,
 }));
+const observation: TradingRun = {...run, id: 'c'.repeat(32), name: '行情分析示例', planMonitor: undefined,
+  recommendation: 'OBSERVATION', answer: '最新成交为 100。',
+  suggestedPlan: {side: 'buy', entryPrice: '100', stopLossPrice: '98', takeProfitPrices: ['110']},
+  analysisNotes: ['COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED']};
 let task: TradingTask | undefined;
 let taskReads = 0;
 let historyReads = 0;
@@ -65,7 +69,7 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.pathname.endsWith('/automation/runs')) {
     historyReads++;
-    return json({items: failures, nextCursor: null});
+    return json({items: [observation, ...failures], nextCursor: null});
   }
   if (url.pathname.endsWith('/sessions/resolve')) return json({id: 'trading-fixture', cursor: 0, authorized: true, canAdopt: false});
   if (url.pathname.endsWith('/sessions') || url.pathname.endsWith('/messages')) return json({items: [], nextCursor: null});
@@ -137,6 +141,10 @@ try {
     assert.ok(action.querySelector('svg'));
   }
   const history = within(panel.getByRole('region', {name: '执行记录'}));
+  fireEvent.click(history.getByText('行情分析示例', {selector: 'strong'}));
+  assert.ok(history.getByText('最新成交为 100。'));
+  assert.ok(history.getByText(/^建议价位 · 仅供分析/));
+  assert.ok(history.getByText('建议价位未能对应本次快照中可用于执行的价格，未启动监控。'));
   for (const message of [
     'AI 推理未在本轮分析时限内完成。',
     '本次执行失败，原记录未保存具体原因。',

@@ -282,6 +282,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
           defaultValue: t('copilot.automation.runFailedWithCode', {code: runErrorCode}),
         });
         const monitor = run.planMonitor;
+        const suggestion = run.suggestedPlan;
         const monitorReason = monitor?.reason && t(['copilot.conditional.reason.' + monitor.reason, 'copilot.errors.' + monitor.reason], {
           defaultValue: t('copilot.automation.monitorReason', {code: monitor.reason}),
         });
@@ -307,6 +308,15 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             </p>}
             {monitor && run.answer && <p className={styles.muted}>{label('originalAnalysis')}</p>}
             {run.answer && <CopilotMarkdown plans={plans}>{run.answer}</CopilotMarkdown>}
+            {suggestion && <p>
+              {label('suggestedLevels')} · {t('copilot.plans.' + (suggestion.side === 'buy' ? 'long' : 'short'))}
+              {' · '}{label('entryPrice')} {suggestion.entryPrice} · {label('stopLoss')} {suggestion.stopLossPrice} · {label('takeProfit')} {suggestion.takeProfitPrices.join(' / ')}
+            </p>}
+            {run.analysisNotes?.map(code => <p key={code} className={styles.muted}>
+              {t(['copilot.automation.analysisReason.' + code, 'copilot.errors.' + code], {
+                defaultValue: t('copilot.automation.analysisNote', {code}),
+              })}
+            </p>)}
             {plans.map(plan => <p key={plan.id}>
               {plan.symbol} · {t(plan.side === 'buy' ? 'copilot.conditional.long' : 'copilot.conditional.short', {defaultValue: plan.side.toUpperCase()})}
               {' · '}{label('entryPrice')} {plan.entryPrice} · {label('stopLoss')} {plan.stopLossPrice} · {label('takeProfit')} {plan.takeProfitPrices.join(' / ')}

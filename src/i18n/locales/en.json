@@ -2279,6 +2279,7 @@
   "copilot": {
     "requestId": "Request ID",
     "recommendation": {
+      "OBSERVATION": "Observation",
       "HOLD": "Hold",
       "CONDITIONAL": "Conditional setup",
       "IMMEDIATE": "Immediate setup"
@@ -2487,6 +2488,14 @@
     },
 
     "automation": {
+      "suggestedLevels": "Suggested levels · Analysis only",
+      "analysisNote": "Analysis note ({{code}}).",
+      "analysisReason": {
+        "COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED": "The suggested levels could not be linked to eligible prices in this snapshot. Monitoring was not started.",
+        "COPILOT_OUTPUT_PLAN_INVALID": "The suggested plan could not be enabled.",
+        "COPILOT_OUTPUT_PLAN_QUALITY": "The suggested plan fell below the configured reward-to-risk minimum.",
+        "COPILOT_AUTOMATION_WATCH_INVALID": "The suggested price watches could not be enabled."
+      },
       "monitoring_plan": "Monitoring plan · AI review paused",
       "waiting_plan_outcome": "Waiting for the previous order outcome",
       "monitor_suggested": "Suggestion only · Automatic execution was disabled",

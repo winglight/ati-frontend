@@ -24,6 +24,8 @@ export type TradingRun = {
   environment: string; cause: string; state: string; createdAt: number; updatedAt: number;
   errorCode?: string | null; answer?: string; recommendation?: string; tradePlans?: TradePlan[];
   watches?: PriceWatch[];
+  suggestedPlan?: Pick<TradePlan, 'side' | 'entryPrice' | 'stopLossPrice' | 'takeProfitPrices'>;
+  analysisNotes?: string[];
   planMonitor?: {status: string; reason?: string | null; expiresAt?: number; lastBarEnd?: string; revision?: number};
 };
 export type TradingRunPage = {items: TradingRun[]; nextCursor: string | null};

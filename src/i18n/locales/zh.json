@@ -2279,6 +2279,7 @@
   "copilot": {
     "requestId": "请求编号",
     "recommendation": {
+      "OBSERVATION": "行情观察",
       "HOLD": "观望",
       "CONDITIONAL": "条件入场",
       "IMMEDIATE": "立即入场"
@@ -2487,6 +2488,14 @@
     },
 
     "automation": {
+      "suggestedLevels": "建议价位 · 仅供分析",
+      "analysisNote": "分析提示（{{code}}）。",
+      "analysisReason": {
+        "COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED": "建议价位未能对应本次快照中可用于执行的价格，未启动监控。",
+        "COPILOT_OUTPUT_PLAN_INVALID": "建议的交易计划未能启用。",
+        "COPILOT_OUTPUT_PLAN_QUALITY": "建议计划未达到已配置的最低收益风险比。",
+        "COPILOT_AUTOMATION_WATCH_INVALID": "建议的价格观察条件未能启用。"
+      },
       "monitoring_plan": "计划监控中 · AI 复评已暂停",
       "waiting_plan_outcome": "等待上一笔委托结果",
       "monitor_suggested": "仅生成建议 · 当时未授权自动执行",
