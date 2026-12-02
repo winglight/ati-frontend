@@ -15,6 +15,8 @@ const paths: Record<string,string> = {
   arrow:'M19 12H5m6-6-6 6 6 6',
   account:'m3 8 9-6 9 6M4 9h16v12H4zM8 12v5M12 12v5M16 12v5',
   warning:'m12 3 10 18H2zM12 9v5M12 17h.01',
+  circleCheck:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM7 12l3 3 7-7',
+  circleMinus:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM7 12h10',
   activity:'M2 12h5l3-8 4 16 3-8h5',
   ai:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4M10 10h4v4h-4z',
   market:'M5 3v18M2 7h6v8H2zM17 3v18M14 9h6v8h-6z',

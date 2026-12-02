@@ -442,7 +442,7 @@ function MarketMonitorPanel({
   const builtinIndicatorVisibility = builtinPreference.visibility;
   const builtinIndicatorSettings = builtinPreference.settings;
 
-  const [newsVisible, setNewsVisible] = useState(false);
+  const [newsVisible, setNewsVisible] = useState(true);
   const selectedInstrument = symbols.find(item => item.symbol === selectedSymbol);
   const newsSymbol = selectedInstrument?.secType === 'FUT'
     ? extractRootSymbol(selectedSymbol)
@@ -780,6 +780,7 @@ function MarketMonitorPanel({
                 </div>
                 {workspaceControls}
                 <IndicatorControls
+                  triggerClassName={styles.actionButton}
                   token={authToken}
                   bars={renderableBars}
                   symbol={selectedSymbol}

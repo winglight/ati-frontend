@@ -24,6 +24,7 @@ import { useTopModalDismiss } from '@utils/modalDismiss';
 import styles from './IndicatorControls.module.css';
 
 interface IndicatorControlsProps {
+  triggerClassName?: string;
   token?: string | null;
   bars: MarketBar[];
   symbol: string;
@@ -90,6 +91,7 @@ const trapDialogFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
 };
 
 export default function IndicatorControls({
+  triggerClassName = '',
   token,
   bars,
   symbol,
@@ -714,17 +716,14 @@ export default function IndicatorControls({
         <button
           ref={indicatorsButtonRef}
           type="button"
-          className={styles.indicatorsButton}
+          className={`${styles.indicatorsButton} ${triggerClassName}`.trim()}
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
           aria-label={t('indicators.button')}
           title={t('indicators.button')}
           onClick={() => setPickerOpen((open) => !open)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M4 17.5 8.5 13l3 3L20 7.5" />
-            <path d="M4 7h4M16 17h4" />
-          </svg>
+          I
           {active.length + enabledBuiltinCount ? (
             <span className={styles.badge}>{active.length + enabledBuiltinCount}</span>
           ) : null}

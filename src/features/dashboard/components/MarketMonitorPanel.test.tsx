@@ -209,6 +209,7 @@ const renderPanel = (
 
   return renderToString(
     <MarketMonitorPanel
+      authToken="fixture"
       symbols={baseSymbols}
       selectedSymbol="ES"
       timeframes={baseTimeframes}
@@ -252,8 +253,8 @@ const renderPanel = (
   assert(markup.includes('data-field="volume" data-value="1500"'), 'OHLCV legend should include latest-bar volume');
   assert(markup.includes('data-field="change" data-value="4"'), 'OHLCV legend should include close minus open');
   assert(markup.includes('data-field="change-percent"'), 'OHLCV legend should include percent change from open');
-  assert(/aria-pressed="false" aria-label="(?:Show news|显示新闻列表)"[^>]*>N<\/button>/.test(markup),
-    'the news toggle is available and the sidebar starts closed');
+  assert(/aria-pressed="true" aria-label="(?:Hide news|关闭新闻列表)"[^>]*>N<\/button>/.test(markup),
+    'the authenticated chart starts with the news sidebar open');
   assert(
     markup.includes('aria-label="全屏"') || markup.includes('aria-label="Full screen"'),
     'chart toolbar should expose a full-screen toggle'

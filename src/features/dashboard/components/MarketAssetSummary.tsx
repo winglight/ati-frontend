@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@i18n';
+import WorkspaceIcon from '@features/workbench/WorkspaceIcon';
 import { fetchMarketAssetQuote, fetchMarketHistorical, type MarketAssetQuote } from '@services/marketApi';
 import type { MarketSubscriptionMetadata, MarketTickerSnapshot, SymbolInfo } from '../types';
 import styles from './MarketNewsPanel.module.css';
@@ -129,6 +130,8 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
     (opened, change) => Date.parse(change.at) <= sessionTime ? change.is_open : opened,
     marketSession.is_open
   );
+  const marketStatusLabel = marketOpen === undefined ? undefined
+    : t(marketOpen ? 'dashboard.news.marketOpen' : 'dashboard.news.marketClosed');
   const sessionOpenPrice = quoteBelongsToSession && finite(quote?.open) ? quote.open : null;
   const bid = liveIsNewer && finite(live?.bid) ? live.bid : quote?.bid;
   const ask = liveIsNewer && finite(live?.ask) ? live.ask : quote?.ask;
@@ -151,32 +154,39 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
   });
 
   return <section className={styles.asset} aria-label={t('dashboard.news.asset')}>
-    {hasDescription && <h3 className={styles.assetName}>{description}</h3>}
-    <div className={styles.assetPrice} data-tone={tone}>
-      <strong>{last === null ? '—' : number.format(last)}</strong>
-      <div className={styles.assetIdentity}>
-        <b>{exchange && exchange !== '—' ? `${symbol}/${exchange}` : symbol}</b>
-        {currency && <span>{currency}</span>}
+    <div className={styles.assetHeader}>
+      <div>
+        {hasDescription && <h3 className={styles.assetName}>{description}</h3>}
+        <div className={styles.assetPrice} data-tone={tone}>
+          <strong>{last === null ? '—' : number.format(last)}</strong>
+          <div className={styles.assetIdentity}>
+            <b>{exchange && exchange !== '—' ? `${symbol}/${exchange}` : symbol}</b>
+            {currency && <span>{currency}</span>}
+          </div>
+        </div>
+        {change !== null && <div className={styles.assetChange} data-tone={tone}>
+          <span>{signed.format(change)}</span>
+          {close !== null && close !== 0 && <span>{percent.format(change / Math.abs(close))}</span>}
+        </div>}
+        {Number.isFinite(asOf) && <p className={styles.quoteTime}>{t('dashboard.news.quoteTime', {
+          time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(asOf)
+        })}</p>}
       </div>
+      {(marketStatusLabel || finite(bid) || finite(ask)) && <div className={styles.marketDetails}>
+        {marketStatusLabel && <span className={styles.marketStatus} role="img" aria-label={marketStatusLabel}
+          title={marketStatusLabel} data-tone={marketOpen ? 'up' : 'down'}>
+          <WorkspaceIcon name={marketOpen ? 'circleCheck' : 'circleMinus'} />
+        </span>}
+        {(finite(bid) || finite(ask)) && <div className={styles.quoteSides}>
+          {finite(bid) && <span className={styles.bid} title={t('dashboard.news.bid')}>
+            {number.format(bid)}{finite(bidSize) && bidSize > 0 ? ` × ${bidSize}` : ''}
+          </span>}
+          {finite(ask) && <span className={styles.ask} title={t('dashboard.news.ask')}>
+            {number.format(ask)}{finite(askSize) && askSize > 0 ? ` × ${askSize}` : ''}
+          </span>}
+        </div>}
+      </div>}
     </div>
-    {change !== null && <div className={styles.assetChange} data-tone={tone}>
-      <span>{signed.format(change)}</span>
-      {close !== null && close !== 0 && <span>{percent.format(change / Math.abs(close))}</span>}
-    </div>}
-    {marketOpen !== undefined && <p className={styles.marketStatus} data-tone={marketOpen ? 'up' : 'down'}>
-      {t(marketOpen ? 'dashboard.news.marketOpen' : 'dashboard.news.marketClosed')}
-    </p>}
-    {Number.isFinite(asOf) && <p className={styles.quoteTime}>{t('dashboard.news.quoteTime', {
-      time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(asOf)
-    })}</p>}
-    {(finite(bid) || finite(ask)) && <div className={styles.quoteSides}>
-      {finite(bid) && <span className={styles.bid} title={t('dashboard.news.bid')}>
-        {number.format(bid)}{finite(bidSize) && bidSize > 0 ? ` × ${bidSize}` : ''}
-      </span>}
-      {finite(ask) && <span className={styles.ask} title={t('dashboard.news.ask')}>
-        {number.format(ask)}{finite(askSize) && askSize > 0 ? ` × ${askSize}` : ''}
-      </span>}
-    </div>}
     {range && <PriceRangeRow label={t('dashboard.news.dayRange')} range={range}
       last={last} open={sessionOpenPrice} format={number.format} />}
     {longRange && <PriceRangeRow label={t('dashboard.news.yearRange')} range={longRange}

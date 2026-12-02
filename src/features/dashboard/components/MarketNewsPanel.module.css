@@ -19,6 +19,21 @@
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
+.assetHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  align-items: start;
+}
+
+.marketDetails {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  min-width: 0;
+  margin-inline-start: 0.65rem;
+}
+
 .assetName {
   margin: 0;
   color: var(--color-text-primary);
@@ -35,7 +50,8 @@
 .assetPrice {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.65rem;
   margin-top: 0.65rem;
   color: var(--color-text-primary);
 }
@@ -65,24 +81,12 @@
 }
 
 .marketStatus {
-  margin: 0.45rem 0 0;
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-.marketStatus::before {
-  display: inline-block;
-  width: 0.45em;
-  height: 0.45em;
-  margin-inline-end: 0.45em;
-  border-radius: 50%;
-  background: currentColor;
-  vertical-align: 0.12em;
-  content: '';
+  display: inline-flex;
 }
 
 .assetChange {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.25rem;
   font-size: 0.9rem;
@@ -102,8 +106,8 @@
 .quoteSides {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.4rem;
-  margin-top: 0.8rem;
   font-size: 0.79rem;
 }
 

@@ -46,7 +46,12 @@ const {chromium} = require('@playwright/test');
     await page.goto('http://workspace.test/');
     await page.locator('[data-chart-frame] canvas').first().waitFor();
     const indicator = page.getByRole('button', {name:'indicators.button',exact:true});
-    assert.equal(await indicator.evaluate(button=>getComputedStyle(button).borderTopWidth),'0px');
+    const hideNews = page.getByRole('button',{name:'dashboard.news.hide',exact:true});
+    const showNews = page.getByRole('button',{name:'dashboard.news.show',exact:true});
+    assert.equal(await indicator.evaluate(button=>button.firstChild.textContent.trim()),'I');
+    assert.equal(await hideNews.getAttribute('aria-pressed'),'true');
+    assert.notEqual(await hideNews.evaluate(button=>getComputedStyle(button).backgroundColor),
+      await indicator.evaluate(button=>getComputedStyle(button).backgroundColor));
     assert.equal(await page.getByRole('button', {name:'dashboard.kline.controls.hide_aria',exact:true}).count(),0);
     async function fits(news){
       await page.waitForFunction(()=>{
@@ -73,19 +78,40 @@ const {chromium} = require('@playwright/test');
         assert(bounds.summary.bottom<=bounds.list.top,'instrument summary must be above the news');
       }
     }
+    await page.getByRole('complementary').locator('li').first().waitFor();
+    await fits(true);
+    await hideNews.click();
     await fits(false);
     for(const size of [[1440,900],[1180,560],[1000,740],[600,700]]){
       await page.setViewportSize({width:size[0],height:size[1]});
-      await page.getByRole('button',{name:'dashboard.news.show',exact:true}).click();
+      await showNews.click();
+      const buttonSize = await indicator.boundingBox();
+      const newsButtonSize = await hideNews.boundingBox();
+      assert.equal(buttonSize.width,buttonSize.height);
+      assert.equal(buttonSize.width,newsButtonSize.width);
+      assert.equal(await indicator.evaluate(button=>getComputedStyle(button).borderTopWidth),'1px');
       const news = page.getByRole('complementary');
       await news.locator('li').first().waitFor();
       await news.getByText('679.12',{exact:true}).waitFor();
       await news.getByRole('group',{name:'dashboard.news.dayRange'}).waitFor();
       await news.getByRole('group',{name:'dashboard.news.yearRange'}).waitFor();
-      assert.equal(await news.getByText('dashboard.news.marketOpen',{exact:true}).evaluate(x=>getComputedStyle(x).color),'rgb(8, 121, 101)');
+      const marketOpen = news.getByRole('img',{name:'dashboard.news.marketOpen'});
+      await marketOpen.waitFor();
+      assert.equal(await marketOpen.evaluate(x=>getComputedStyle(x).color),'rgb(8, 121, 101)');
+      assert.equal(await marketOpen.textContent(),'');
+      const statusBounds = await marketOpen.boundingBox();
+      const summaryBounds = await news.getByRole('region',{name:'dashboard.news.asset'}).boundingBox();
+      assert(Math.abs(statusBounds.x+statusBounds.width-summaryBounds.x-summaryBounds.width)<1);
+      assert(Math.abs(statusBounds.y-summaryBounds.y)<1);
+      for(const side of ['bid','ask']){
+        const quote = await news.getByTitle('dashboard.news.'+side).boundingBox();
+        assert(quote.y>=statusBounds.y+statusBounds.height && quote.x>=summaryBounds.x+summaryBounds.width*0.6-1);
+      }
+      const openGlyph = await marketOpen.locator('path').getAttribute('d');
       const priceBounds = await news.getByText('679.12',{exact:true}).boundingBox();
       const identityBounds = await news.getByText('QQQ/NASDAQ',{exact:true}).boundingBox();
-      assert(identityBounds.x >= priceBounds.x + priceBounds.width, 'symbol and exchange must sit to the right of the price');
+      assert(identityBounds.x >= priceBounds.x + priceBounds.width || identityBounds.y >= priceBounds.y + priceBounds.height-1,
+        'the instrument identity must not overlap the price');
       const fills = news.locator('[class*="rangeFill"]');
       assert.equal(await fills.count(),2);
       assert.deepEqual(await fills.evaluateAll(rows=>rows.map(x=>getComputedStyle(x).backgroundColor)),['rgb(188, 42, 69)','rgb(188, 42, 69)']);
@@ -100,18 +126,20 @@ const {chromium} = require('@playwright/test');
         await page.mouse.up();
         assert.equal(Math.round((await news.boundingBox()).width),Math.round(before)+80);
         await page.reload();
-        await page.getByRole('button',{name:'dashboard.news.show',exact:true}).click();
+        await hideNews.waitFor();
         await news.getByText('679.12',{exact:true}).waitFor();
         assert.equal(Math.round((await news.boundingBox()).width),Math.round(before)+80,'stored width must survive reload');
       }
       await page.getByRole('button',{name:'Full screen',exact:true}).click();await fits(true);
       await page.keyboard.press('Escape');await fits(true);
       await page.evaluate(()=>window.setLayoutFixture('SPY','1m',false));await fits(true);
-      assert.equal(await news.getByText('dashboard.news.marketClosed',{exact:true}).evaluate(x=>getComputedStyle(x).color),'rgb(188, 42, 69)');
+      const marketClosed = news.getByRole('img',{name:'dashboard.news.marketClosed'});
+      assert.equal(await marketClosed.evaluate(x=>getComputedStyle(x).color),'rgb(188, 42, 69)');
+      assert.notEqual(await marketClosed.locator('path').getAttribute('d'),openGlyph);
       assert.deepEqual(await fills.evaluateAll(rows=>rows.map(x=>getComputedStyle(x).backgroundColor)),['rgb(8, 121, 101)','rgb(8, 121, 101)']);
       await page.evaluate(()=>window.setLayoutFixture('QQQ','5m',true));await fits(true);
       if(size[0]===1440)await page.screenshot({path:'/private/tmp/ati-asset-news-layout.png'});
-      await page.getByRole('button',{name:'dashboard.news.hide',exact:true}).click();await fits(false);
+      await hideNews.click();await fits(false);
     }
     assert.deepEqual(errors,[]);
     console.log('PASS real chart/news bounds, scrolling, repeated toggles, resize, narrow rows, fullscreen/Escape, symbol/timeframe/indicator changes');
