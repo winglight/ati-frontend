@@ -41,6 +41,9 @@ assert.deepEqual(tradePlanPresentation('plan.prepare',{...oldBoth,recommendation
 assert.equal(tradePlanPresentation('chat',{...oldBoth,recommendation:'HOLD'}).allowImmediate,false);
 assert.equal(decodeConditionalReceipt({...armed,conditionalPlan:{...planContract,
   session:{timezone:'America/New_York',start:'09:30',end:'11:30'}}},plan).status,'waiting_breakout');
+const lastBarEnd='2026-12-03T10:20:00+00:00';
+assert.equal(decodeConditionalReceipt({...armed,lastBarEnd},plan).lastBarEnd,lastBarEnd);
+assert.equal(decodeConditionalReceipt({...armed,lastBarEnd:'invalid',lastBarClosePrice:'25886.50'},plan).lastBarClosePrice,undefined);
 
 try{
   setLanguage('en');
@@ -92,17 +95,22 @@ try{
   assert.equal(view.queryByRole('dialog'),null,'An admitted order automatically closes the activation dialog');
   assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>[c.path,c.body?.quantity,c.body?.targetIndex,c.body?.previewBinding,Object.keys(c.body||{}).sort()]),
     [[path,1,0,firstBinding,['expiresAt','previewBinding','quantity','targetIndex']]]);
-  get=()=>send({...armed,status:'waiting_retest',revision:2,barsWaited:1});
+  get=()=>send({...armed,firstEligibleBarStart:'2026-12-03T10:15:00Z'});
   fireEvent.click(trigger);
+  await waitFor(()=>assert(view.getByText('ATI has yet to check an eligible 5-minute close.')));
+  const retestReceipt={...armed,status:'waiting_retest',revision:2,barsWaited:1,lastBarEnd,lastBarClosePrice:'25887.50'};
+  get=()=>send(retestReceipt);
+  fireEvent.click(view.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(view.getAllByText(/Waiting for a later retest close/).length));
   assert(view.getByRole('dialog',{name:'Conditional order status'}));
   assert(view.getByText(/Completed retest candles: 1/));
+  assert(view.getByText('Last 5-minute close checked by ATI · 2026-12-03 10:20 UTC · 25887.50'));
   get=()=>send(armed);
   fireEvent.click(view.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(view.getByRole('alert').textContent?.includes('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN')));
   assert(view.getAllByText(/Waiting for a later retest close/).length,'Out-of-order read cannot regress display');
   assert(disabled(view.getByRole('button',{name:'Cancel conditional plan'})));
-  get=()=>send({...armed,status:'waiting_retest',revision:2,barsWaited:1});
+  get=()=>send(retestReceipt);
   fireEvent.click(view.getByRole('button',{name:'Refresh verified status'}));
   await waitFor(()=>assert(!disabled(view.getByRole('button',{name:'Cancel conditional plan'}))));
   fireEvent.click(view.getByRole('button',{name:'Cancel conditional plan'}));

@@ -277,6 +277,11 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
           {receipt.expiresAt&&' · '+tt('expires',{time:formatExpiry(receipt.expiresAt)})}</p>}
         {receipt?.firstEligibleBarStart&&<p className={ticket.hint}>{tt('firstBar',{time:formatExpiry(Date.parse(receipt.firstEligibleBarStart)/1000)})}</p>}
         {receipt?.lastEligibleCloseAt&&<p className={ticket.hint}>{tt('lastEligibleClose',{time:formatExpiry(receipt.lastEligibleCloseAt)})}</p>}
+        {receipt?.lastBarEnd ? <p className={ticket.hint}>
+          {tt(receipt.lastBarClosePrice ? 'lastCheckedCloseWithPrice' : 'lastCheckedClose', {
+            time: formatExpiry(Date.parse(receipt.lastBarEnd)/1000), price: receipt.lastBarClosePrice,
+          })}
+        </p> : receipt?.firstEligibleBarStart && <p className={ticket.hint}>{tt('noCheckedClose')}</p>}
         {receipt?.canArm!==true&&!monitoringOnly&&receipt?.conditionalRolloutEnabled!==false&&notStarted(status)&&!receipt?.reason&&<p className={ticket.hint}>{tt('notReady')}</p>}
         {receipt?.setupConfirmed&&<p className={ticket.hint}>{tt(monitoringOnly?'historicalSetup':needsRetest?'standardRetestConfirmed':'standardBreakConfirmed')}</p>}
         {receipt?.reason&&<p className={ticket.hint}>{tt('reason.'+reasonKey(receipt.reason),{defaultValue:tt('failure',{code:receipt.reason})})}</p>}

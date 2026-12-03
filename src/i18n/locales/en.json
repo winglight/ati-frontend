@@ -2288,6 +2288,9 @@
     "conditional": {
       "firstBar": "First eligible bar opens {{time}}",
       "lastEligibleClose": "Last eligible bar closes {{time}}",
+      "lastCheckedClose": "Last 5-minute close checked by ATI · {{time}}",
+      "lastCheckedCloseWithPrice": "Last 5-minute close checked by ATI · {{time}} · {{price}}",
+      "noCheckedClose": "ATI has yet to check an eligible 5-minute close.",
       "notReady": "The monitoring service is not ready. Activation is disabled.",
       "reason": {
         "COPILOT_CONDITIONAL_BAR_GAP": "A completed candle was missing. Monitoring stopped; no order was sent.",

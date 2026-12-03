@@ -51,6 +51,8 @@ export interface ConditionalReceipt {
   revision: number;
   setupConfirmed?: boolean;
   firstEligibleBarStart?: string;
+  lastBarEnd?: string;
+  lastBarClosePrice?: string;
   observedClosePrice?: string;
   observedTradePrice?: string;
   releasePriceSource?: 'finalized_trade_bar_close' | 'realtime_trade';
@@ -192,6 +194,8 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
       (raw.canArm === true && (raw.status !== 'not_started' || raw.conditionalRolloutEnabled===false || !plan || !binding(raw.previewBinding)))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
+  const firstEligibleBarStart = readBarTimestamp(raw.firstEligibleBarStart);
+  const lastBarEnd = readBarTimestamp(raw.lastBarEnd);
   return {
     executionMode: 'conditional', dispatchMode: raw.dispatchMode, brokerSubmitted: raw.brokerSubmitted, observedOrderId,
     status: raw.status as ConditionalStatus, operationId: label(raw.operationId) ? raw.operationId : undefined,
@@ -200,9 +204,8 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     setupConfirmed: raw.setupConfirmed === true,
     ...(observedClose&&price(raw.observedClosePrice)?{observedClosePrice:raw.observedClosePrice,releasePriceSource:'finalized_trade_bar_close' as const}:{}),
     ...(observedTrade&&price(raw.observedTradePrice)?{observedTradePrice:raw.observedTradePrice,releasePriceSource:'realtime_trade' as const}:{}),
-    firstEligibleBarStart: typeof raw.firstEligibleBarStart === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw.firstEligibleBarStart) &&
-      Number.isFinite(Date.parse(raw.firstEligibleBarStart)) ? raw.firstEligibleBarStart : undefined,
+    firstEligibleBarStart, lastBarEnd,
+    lastBarClosePrice: lastBarEnd && price(raw.lastBarClosePrice) ? raw.lastBarClosePrice : undefined,
     canArm: typeof raw.canArm === 'boolean' ? raw.canArm&&raw.dispatchMode==='standard' : undefined,
     conditionalRolloutEnabled: typeof raw.conditionalRolloutEnabled==='boolean'?raw.conditionalRolloutEnabled:undefined,
     previewBinding: binding(raw.previewBinding) ? raw.previewBinding : undefined,
@@ -210,6 +213,12 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     monitoringPolicy:validMonitoringPolicy(raw.monitoringPolicy)?raw.monitoringPolicy:undefined,
     reason: safeCode(raw.reason) ? raw.reason : undefined,
   };
+}
+
+function readBarTimestamp(value: unknown) {
+  return typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value)) ? value : undefined;
 }
 
 async function requestConditional(

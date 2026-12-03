@@ -2288,6 +2288,9 @@
     "conditional": {
       "firstBar": "首根可用 K 线开盘：{{time}}",
       "lastEligibleClose": "最后一根可用 K 线收盘 {{time}}",
+      "lastCheckedClose": "ATI 最近核对的 5 分钟 K 线收盘 · {{time}}",
+      "lastCheckedCloseWithPrice": "ATI 最近核对的 5 分钟 K 线收盘 · {{time}} · {{price}}",
+      "noCheckedClose": "ATI 尚未核对任何符合时间窗的 5 分钟 K 线收盘。",
       "notReady": "监控服务未就绪，不能启用。",
       "reason": {
         "COPILOT_CONDITIONAL_BAR_GAP": "缺少完整的收盘 K 线。监控停止，未送券商。",
