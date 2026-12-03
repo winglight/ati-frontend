@@ -653,7 +653,7 @@
       "sl_last_recorded_short": "订单记录止损",
       "sl_broker_confirmed": "券商已确认止损",
       "sl_saved_pending": "止损已保存，券商状态未核实",
-      "sl_pending_short": "未核实",
+      "sl_saved_pending_price": "{{price}}（已保存，券商未确认）",
       "sl_risk_trigger": "Risk 管理的止损触发价",
       "tp_risk_trigger": "Risk 管理的止盈触发价",
       "protection_refresh": "刷新持仓止损止盈",

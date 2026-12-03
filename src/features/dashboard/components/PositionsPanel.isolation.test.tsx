@@ -5,6 +5,7 @@ import PositionsPanel from './PositionsPanel';
 import type { PositionItem } from '../types';
 import type { StrategyPositionExitSummary } from '@services/riskApi';
 import { mergeExitOverlayItems } from '@pages/dashboardExitTargets';
+import i18n from '@i18n';
 
 const position: PositionItem = {
   id: 'fixture-position', symbol: 'MNQ', localSymbol: 'MNQZ6', contractId: 815824267,
@@ -74,6 +75,48 @@ test('compact positions retain costs, quote, ATR and verified protection without
     onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);
   assert(!wrongContract.includes('35.75'));
   assert(!wrongContract.includes('27,828.50'));
+});
+
+test('compact SL shows a saved stop without an empty-price prefix or confirmed-stop coloring', async () => {
+  const renderStopCell = (current: number | null, recorded: number | null, saved: number | null) => {
+    const owner = {
+      ...allocations[0], stop_loss_price: current, take_profit_price: 27422.75,
+      confirmed_protection: {
+        stop_loss_price: current, stop_loss_source: current == null ? null : 'broker_stp' as const,
+        take_profit_price: 27422.75, take_profit_source: 'risk_trigger' as const,
+        last_recorded_stop_loss_price: recorded, saved_unconfirmed_stop_loss_price: saved,
+      },
+    };
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(<PositionsPanel compact exactExitTargets
+      positions={[{ ...position, quantity: 1 }]}
+      exitTargets={{ 'POSITION:fixture-position': { sl: current, tp: 27422.75, strategyPositions: [owner] } }}
+      onSelectSymbol={() => {}} onConfigureRiskRule={() => {}} />);
+    const stopColumn = [...panel.querySelectorAll('th')].findIndex(heading => heading.textContent === 'SL');
+    return panel.querySelectorAll<HTMLTableCellElement>('tbody td')[stopColumn];
+  };
+
+  const originalLanguage = i18n.language;
+  try {
+    await i18n.changeLanguage('en');
+    const savedOnly = renderStopCell(null, null, 27176.25);
+    const pendingText = '27,176.25 (saved, no broker confirmation)';
+    assert.equal(savedOnly.textContent, pendingText);
+    assert.equal(savedOnly.style.color, '');
+    assert.equal(renderStopCell(null, null, null).textContent, '—');
+    const currentAndSaved = renderStopCell(27165, null, 27176.25);
+    assert.equal(currentAndSaved.firstChild?.textContent, '27,165.00');
+    assert.equal(currentAndSaved.lastElementChild?.textContent, pendingText);
+    const recordedAndSaved = renderStopCell(null, 27150, 27176.25);
+    assert.equal(recordedAndSaved.firstChild?.textContent, '27,150.00');
+    assert.equal(recordedAndSaved.querySelector('span')?.textContent?.trim(), '· Last recorded stop');
+    assert.equal(recordedAndSaved.lastElementChild?.textContent, pendingText);
+
+    await i18n.changeLanguage('zh');
+    assert.equal(renderStopCell(null, null, 27176.25).textContent, '27,176.25（已保存，券商未确认）');
+  } finally {
+    await i18n.changeLanguage(originalLanguage);
+  }
 });
 
 
