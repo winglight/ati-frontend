@@ -100,7 +100,7 @@ test('compact SL shows a saved stop without an empty-price prefix or confirmed-s
   try {
     await i18n.changeLanguage('en');
     const savedOnly = renderStopCell(null, null, 27176.25);
-    const pendingText = '27,176.25 (saved, no broker confirmation)';
+    const pendingText = '27,176.25 (saved, broker status not verified)';
     assert.equal(savedOnly.textContent, pendingText);
     assert.equal(savedOnly.style.color, '');
     assert.equal(renderStopCell(null, null, null).textContent, '—');
@@ -113,7 +113,7 @@ test('compact SL shows a saved stop without an empty-price prefix or confirmed-s
     assert.equal(recordedAndSaved.lastElementChild?.textContent, pendingText);
 
     await i18n.changeLanguage('zh');
-    assert.equal(renderStopCell(null, null, 27176.25).textContent, '27,176.25（已保存，券商未确认）');
+    assert.equal(renderStopCell(null, null, 27176.25).textContent, '27,176.25（已保存，系统未核实券商状态）');
   } finally {
     await i18n.changeLanguage(originalLanguage);
   }
