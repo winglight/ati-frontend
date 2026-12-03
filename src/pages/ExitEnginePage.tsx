@@ -840,6 +840,8 @@ function ExitEnginePage() {
   const [logPageNumber, setLogPageNumber] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [summaryUnavailableAt, setSummaryUnavailableAt] = useState<string | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [savingAsset, setSavingAsset] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
@@ -927,6 +929,7 @@ function ExitEnginePage() {
   const refreshOverview = useCallback(async (): Promise<void> => {
     if (!token) return;
     setSummary(await fetchExitPageOverview(token, currentLocalDayRange()));
+    setOverviewError(null);
   }, [token]);
 
   const refreshAll = useCallback(
@@ -938,6 +941,7 @@ function ExitEnginePage() {
         setLoading(true);
       }
       setError(null);
+      setOverviewError(null);
       try {
         const range = currentLocalDayRange();
         const [summaryData, templateData] = await Promise.all([
@@ -949,7 +953,7 @@ function ExitEnginePage() {
         setTemplates(templateData);
         if (viewRef.current === 'logs') await Promise.all([loadLogPage(1), loadOrderPage(1)]);
       } catch (err) {
-      setError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载退出引擎数据失败'));
+      setOverviewError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载退出引擎数据失败'));
       } finally {
         if (withLoading) {
           setLoading(false);
@@ -973,6 +977,7 @@ function ExitEnginePage() {
     if (!token) {
       return;
     }
+    setSummaryUnavailableAt(null);
     let handle: WebSocketSubscription | null = null;
     handle = subscribeWebSocket({
       name: 'ws',
@@ -985,8 +990,15 @@ function ExitEnginePage() {
       },
       onMessage: (raw) => {
         try {
-          const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
+          const envelope = JSON.parse(raw) as {
+            type?: string; event?: string; payload?: unknown; code?: string; topic?: string; timestamp?: string;
+          };
+          if (envelope.type === 'error' && envelope.topic === 'risk.exit.summary'
+              && envelope.code === 'risk_exit_summary_unavailable' && envelope.timestamp) {
+            setSummaryUnavailableAt(envelope.timestamp);
+          }
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
+            setSummaryUnavailableAt(null);
             void refreshOverview().catch(() => undefined);
             if (viewRef.current === 'logs') void Promise.all([loadLogPage(1), loadOrderPage(1)]).catch(() => undefined);
             return;
@@ -1710,8 +1722,9 @@ function ExitEnginePage() {
   if (loading) {
     return <LoadingIndicator message={l('Loading Exit Engine status...', '正在加载退出引擎状态...')} />;
   }
-  if (error && summary.items.length === 0) {
-    return <RouteError status={500} message={error} />;
+  const initialError = overviewError ?? error;
+  if (initialError && summary.items.length === 0 && !summaryUnavailableAt) {
+    return <RouteError status={500} message={initialError} />;
   }
 
   return (
@@ -1741,13 +1754,18 @@ function ExitEnginePage() {
       <div className={styles.syncStatus}>
         {l('Push channel:', '推送通道：')} {wsConnected ? l('WebSocket Online', 'WebSocket 在线') : l('WebSocket Offline', 'WebSocket 离线')} · {l('Data range: today only', '数据范围：仅当天')}
       </div>
+      {summaryUnavailableAt && (
+        <div className={styles.error} role="status">
+          {l('Exit summary unavailable', '退出摘要暂不可用')} · {new Date(summaryUnavailableAt).toLocaleTimeString()}
+        </div>
+      )}
 
-      <div className={styles.cards}>
+      {(!summaryUnavailableAt || summary.timestamp) && <div className={styles.cards}>
         <article className={styles.card}><h3>{l('Asset applications', '资产应用')}</h3><strong>{summary.items.length}</strong></article>
         <article className={styles.card}><h3>{l('Exit templates', '退出模板')}</h3><strong>{templates.length}</strong></article>
         <article className={styles.card}><h3>{l('Assets with positions', '有持仓资产')}</h3><strong>{summary.items.filter(item => (item.runtime.position_qty ?? 0) !== 0).length}</strong></article>
         <article className={styles.card}><h3>{l('Triggered today', '今日触发')}</h3><strong>{aggregate.triggeredOrders}</strong></article>
-      </div>
+      </div>}
       <div className={styles.viewTabs} role="tablist" aria-label={l('Exit Engine sections', '退出引擎分区')}>
         {(['applications', 'templates', 'runtime', 'logs'] as const).map((id, index) => <button type="button" role="tab" key={id} aria-selected={view === id} onClick={() => setView(id)}>{[l('Asset applications', '资产应用'), l('Exit templates', '退出模板'), l('Runtime', '运行状态'), l('Logs & orders', '日志与订单')][index]}</button>)}
       </div>
@@ -2731,7 +2749,7 @@ function ExitEnginePage() {
         </div>
       ) : null}
 
-      {error ? <div className={styles.error}>{error}</div> : null}
+      {initialError ? <div className={styles.error}>{initialError}</div> : null}
     </div>
   );
 }

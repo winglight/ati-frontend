@@ -142,6 +142,7 @@ function ExitEngineCompactPanel({
   const [summary, setSummary] = useState<ExitEngineSummaryResponse>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [summaryUnavailableAt, setSummaryUnavailableAt] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
   const queuedRefresh = useRef(false);
@@ -153,6 +154,7 @@ function ExitEngineCompactPanel({
     queuedRefresh.current = false;
     latestSummaryTime.current = Number.NEGATIVE_INFINITY;
     setSummary(EMPTY_SUMMARY);
+    setSummaryUnavailableAt(null);
     return () => { activeRef.current = false; requestRevision.current += 1; activeRequest.current?.abort(); activeRequest.current = null; };
   }, [scopeKey]);
 
@@ -321,10 +323,17 @@ function ExitEngineCompactPanel({
       onMessage: (raw) => {
         if (!active || !getToken()) return;
         try {
-          const envelope = JSON.parse(raw) as { type?: string; event?: string; payload?: unknown };
+          const envelope = JSON.parse(raw) as {
+            type?: string; event?: string; payload?: unknown; code?: string; topic?: string; timestamp?: string;
+          };
+          if (envelope.type === 'error' && envelope.topic === 'risk.exit.summary'
+              && envelope.code === 'risk_exit_summary_unavailable' && envelope.timestamp) {
+            setSummaryUnavailableAt(envelope.timestamp);
+          }
           if (envelope.type === 'event' && envelope.event === 'risk.exit.summary' && envelope.payload) {
             pushRevision.current += 1;
             setError(null);
+            setSummaryUnavailableAt(null);
             applySummary(envelope.payload);
           }
         } catch (_error) {
@@ -366,7 +375,12 @@ function ExitEngineCompactPanel({
           </button>
         </div>
       </div>
-      <div className={styles.stats}>
+      {summaryUnavailableAt && (
+        <div className={styles.error} role="status">
+          {l('Exit summary unavailable', '退出摘要暂不可用')} · {formatLocalHourMinute(summaryUnavailableAt)}
+        </div>
+      )}
+      {(!summaryUnavailableAt || summary.timestamp) && <div className={styles.stats}>
         <div className={styles.stat}>
           <span>{l('Assets', '资产')}</span>
           <span className={styles.value}>{summary.items.length}</span>
@@ -385,7 +399,7 @@ function ExitEngineCompactPanel({
             {aggregate.triggered}/{aggregate.intercepted}
           </span>
         </div>
-      </div>
+      </div>}
       <div className={styles.meta}>
         {l('Stream:', '推送：')}{wsConnected ? l('WebSocket Online', 'WebSocket 在线') : l('WebSocket Offline', 'WebSocket 离线')} · {l('Updated At:', '更新时间：')}{formatLocalHourMinute(summary.timestamp)}
       </div>

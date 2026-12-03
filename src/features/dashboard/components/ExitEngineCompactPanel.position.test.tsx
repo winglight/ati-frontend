@@ -24,7 +24,10 @@ class TestSocket extends window.EventTarget {
     this.dispatchEvent(new window.CloseEvent('close',{code,reason,wasClean:code===1000}));
   }
   summary(payload:unknown) {
-    this.dispatchEvent(new window.MessageEvent('message',{data:JSON.stringify({type:'event',event:'risk.exit.summary',payload})}));
+    this.message({type:'event',event:'risk.exit.summary',payload});
+  }
+  message(envelope:unknown) {
+    this.dispatchEvent(new window.MessageEvent('message',{data:JSON.stringify(envelope)}));
   }
 }
 const snapshot=(time:string,level:number)=>({timestamp:'2026-11-23T'+time+'Z',items:[{
@@ -88,7 +91,24 @@ try {
   await act(async()=>rest[3].reply(snapshot('14:36:00',26084)));
   assert.equal(latest,26084);
   assert.equal(rest.length,4);
-  console.log('Position protection summary: bootstrap, push, refresh, reconnect and scope isolation pass.');
+
+  view.unmount();
+  view=render(<ExitEngineCompactPanel token={token()} tokenProvider={token} sessionScope="visible"
+    onOpenDetails={onOpenDetails}/>);
+  const visibleSocket=TestSocket.instances[TestSocket.instances.length-1];
+  assert(visibleSocket);
+  await act(async()=>{
+    visibleSocket.open();
+    visibleSocket.message({type:'error',topic:'risk.exit.summary',
+      code:'risk_exit_summary_unavailable',timestamp:'2026-11-23T14:37:00Z'});
+  });
+  assert.match(view.getByRole('status').textContent ?? '', /unavailable|暂不可用/);
+  assert.equal(view.queryByText(/^Assets$|^资产$/),null);
+  await act(async()=>visibleSocket.summary(snapshot('14:37:01',26085)));
+  assert.equal(view.queryByRole('status'),null);
+  assert(view.getByRole('button',{name:'MNQ'}));
+  assert.equal(rest.length,4,'The existing push subscription supplies the recovered snapshot');
+  console.log('Position protection summary: bootstrap, readiness recovery, push, refresh, reconnect and scope isolation pass.');
 } finally {
   view?.unmount();
   globalThis.fetch=originalFetch;
