@@ -194,9 +194,20 @@ export function CopilotConversation({scope,active=true,mobile=false,embedded=fal
       if(liveKey.current===atKey)setError(error instanceof CopilotApiError?error.code:'COPILOT_REQUEST_OUTCOME_UNKNOWN');
     }finally{inFlight.current=false;if(liveKey.current===atKey){setSending(false);setPendingVersion(value=>value+1);}}
   };
-  const submit=(text:string,feature:PendingRequest['payload']['feature']='chat',sourceTurnId?:string)=>sendRequest({text,feature,
+  const submitOriginal=(text:string,feature:PendingRequest['payload']['feature']='chat',sourceTurnId?:string)=>sendRequest({text,feature,
     constraints:{contextReferences:analysisScope,...(feature==='strategy.generate'?{strategyUsage}: {}),...(sourceTurnId?{sourceTurnId}:{})},
     ...(analysisContext&&feature!=='plan.prepare'?{analysisContext}:{})}, {clearDraft:feature==='chat'});
+  const submit=async(text:string,feature:PendingRequest['payload']['feature']='chat',sourceTurnId?:string)=>{
+    if(feature!=='chat'||!text.includes('<ATI_TRADING_PROMPT>'))return submitOriginal(text,feature,sourceTurnId);
+    if(!token)return;
+    try {
+      const next=await copilotRequest<{context:{instrument:string;timeframe:string}}>('trading-prompt/validate',token,{method:'POST',body:JSON.stringify({text})});
+      if(!window.confirm(`本次使用 ATI 原生行情分析 ${next.context.instrument} · ${next.context.timeframe}？`))return;
+      await sendRequest({text,feature,analysisContext:next.context,constraints:{}},{clearDraft:true});
+    } catch(error) {
+      setError(error instanceof CopilotApiError?error.code:'COPILOT_UNAVAILABLE');
+    }
+  };
   const resendTurn=({feature,input}:CopilotTurn)=>{
     void sendRequest({text:input.text,feature,constraints:input.constraints??{},
       ...(input.analysis_context?{analysisContext:input.analysis_context}:{})});
