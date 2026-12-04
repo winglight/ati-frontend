@@ -9,6 +9,7 @@ import {
 } from './fetchGuard';
 import { store } from '@store/index';
 import { clearToasts } from '@store/slices/toastSlice';
+import { getIndicator, IndicatorApiError, OPTIONAL_INDICATOR_RESTORE_HEADER, restoreActiveIndicator } from '@features/indicators/services/indicatorApi';
 
 const assertEqual = (actual: unknown, expected: unknown, message: string): void => {
   if (actual !== expected) {
@@ -129,6 +130,13 @@ const mockedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promis
   if (url.includes('/market/bar/latest')) {
     assertEqual(new Headers(init?.headers).has(OPTIONAL_LATEST_BAR_HEADER), false, 'Client-only marker must not reach transport or CORS preflight');
     return new Response(JSON.stringify({ detail: url.includes('unrelated') ? 'Route not found' : url.includes('outage') ? 'Market data streaming service unavailable' : 'No bar data available for symbol' }), { status: url.includes('outage') ? 503 : 404 });
+  }
+  if (url.includes('/api/indicators/')) {
+    assertEqual(new Headers(init?.headers).has(OPTIONAL_INDICATOR_RESTORE_HEADER), false, 'Indicator restore marker stays in the browser');
+    if (url.includes('/available?')) return new Response(JSON.stringify({ id: 'available' }), { status: 200 });
+    const code = url.includes('/outage?') ? 'indicator_database_unavailable'
+      : url.includes('/missing-route?') ? 'route_not_found' : 'indicator_not_found';
+    return new Response(JSON.stringify({ detail: { code } }), { status: code === 'indicator_database_unavailable' ? 503 : 404 });
   }
 
   if (url.includes('/orders/spec-daily-metrics')) {
@@ -288,6 +296,22 @@ for (const [query, optional, status] of [
   assertEqual(toast?.title, 'API request result', 'English UI uses English toast title');
   assertEqual(toast?.debug?.expected, 'API returns 200', 'English diagnostic expectation is localized');
   assertEqual(/[\u4e00-\u9fff]/.test(`${toast?.message} ${toast?.debug?.result}`), false, 'English failure wrappers contain no hardcoded Chinese');
+}
+store.dispatch(clearToasts());
+assertEqual((await restoreActiveIndicator(recoveredToken, 'available')).id, 'available', 'Saved indicators still load as usual');
+for (let attempt = 0; attempt < 4; attempt += 1) {
+  await restoreActiveIndicator(recoveredToken, 'removed').then(
+    () => { throw new Error('Missing indicator must remain missing for the chart'); },
+    (error: unknown) => assertEqual(error instanceof IndicatorApiError && error.response.status, 404, 'Optional restore keeps the original response')
+  );
+  assertEqual(store.getState().toast.items.length, 0, 'Missing chart selections do not notify or throttle');
+}
+for (const [read, id, status] of [
+  [getIndicator, 'removed', 404], [restoreActiveIndicator, 'missing-route', 404], [restoreActiveIndicator, 'outage', 503]
+] as const) {
+  store.dispatch(clearToasts());
+  await read(recoveredToken, id, true).catch(() => undefined);
+  assertEqual(store.getState().toast.items[0]?.statusCode, status, 'Explicit reads and unexpected restore errors stay visible');
 }
 await i18n.changeLanguage('zh');
 store.dispatch(clearToasts());

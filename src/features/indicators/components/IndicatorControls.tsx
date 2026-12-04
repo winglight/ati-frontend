@@ -11,7 +11,7 @@ import {
 } from '@features/dashboard/components/PineEnabledMarketChart';
 import type { BuiltInIndicatorSnapshot } from '@services/marketApi';
 import { useTranslation } from '@i18n';
-import { createIndicator, deleteIndicator, getIndicator, listIndicators, updateIndicator } from '../services/indicatorApi';
+import { createIndicator, deleteIndicator, getIndicator, listIndicators, restoreActiveIndicator, updateIndicator } from '../services/indicatorApi';
 import { toResinOhlcvData } from '../resin/toResinOhlcvData';
 import type { ChartIndicatorInstance, IndicatorDefinition, IndicatorSummary, PineVersion, ResinCompileResult } from '../types';
 import { PineRuntimeRegistry } from '../runtime/PineRuntimeRegistry';
@@ -225,7 +225,7 @@ export default function IndicatorControls({
       } catch { /* Invalid or unavailable storage is equivalent to an empty chart selection. */ }
       const restoredResults: Array<ChartIndicatorInstance | null> = await Promise.all(saved.map(async (item): Promise<ChartIndicatorInstance | null> => {
         try {
-          const definition = await getIndicator(token, item.definitionId, true);
+          const definition = await restoreActiveIndicator(token, item.definitionId);
           return {
             instanceId: crypto.randomUUID(), definition, visible: item.visible !== false,
             inputs: item.inputs && typeof item.inputs === 'object' ? item.inputs : { ...definition.defaultInputs },

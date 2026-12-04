@@ -1,6 +1,8 @@
 import { resolveRequestUrl } from '@services/config';
 import type { IndicatorDefinition, IndicatorSummary, IndicatorWriteInput } from '../types';
 
+export const OPTIONAL_INDICATOR_RESTORE_HEADER = 'X-ATI-Optional-Indicator-Restore';
+
 export class IndicatorApiError extends Error {
   constructor(public readonly response: { status: number; data: unknown }) {
     super(`Indicator request failed (HTTP ${response.status})`);
@@ -35,6 +37,11 @@ export const listIndicators = async (token: string | null | undefined, query = '
 
 export const getIndicator = (token: string | null | undefined, id: string, markLoaded = false): Promise<IndicatorDefinition> =>
   request(`/api/indicators/${encodeURIComponent(id)}?markLoaded=${markLoaded}`, token);
+
+export const restoreActiveIndicator = (token: string | null | undefined, id: string): Promise<IndicatorDefinition> =>
+  request(`/api/indicators/${encodeURIComponent(id)}?markLoaded=true`, token, {
+    headers: { [OPTIONAL_INDICATOR_RESTORE_HEADER]: 'true' }
+  });
 
 export const createIndicator = (token: string | null | undefined, value: IndicatorWriteInput): Promise<IndicatorDefinition> =>
   request('/api/indicators', token, { method: 'POST', body: JSON.stringify(value) });

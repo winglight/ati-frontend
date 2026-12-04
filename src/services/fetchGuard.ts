@@ -7,6 +7,7 @@ import { browserSession, SessionSupersededError } from './browserSession';
 import type { AppStore } from '@store/index';
 import { requestMembershipPurchase } from './membershipPurchase';
 import { getApiBaseUrl } from './config';
+import { OPTIONAL_INDICATOR_RESTORE_HEADER } from '@features/indicators/services/indicatorApi';
 
 interface FailureState {
   count: number;
@@ -396,7 +397,10 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const requestBody = isAuthRequest(url) ? '[authentication request redacted]' : truncate(safeStringify(init?.body ?? ''));
     const generation = browserSession.getGeneration();
     const originalHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}|optional-price:${originalHeaders.get(OPTIONAL_LATEST_PRICE_HEADER) === 'true'}`;
+    const optionalIndicatorRestore = method === 'GET'
+      && originalHeaders.get(OPTIONAL_INDICATOR_RESTORE_HEADER) === 'true'
+      && /\/api\/indicators\/[^/?#]+(?:[?#]|$)/.test(url);
+    const key = `${toRequestKey(input, init)}|optional-latest:${originalHeaders.get(OPTIONAL_LATEST_BAR_HEADER) === 'true'}|optional-price:${originalHeaders.get(OPTIONAL_LATEST_PRICE_HEADER) === 'true'}|optional-indicator:${optionalIndicatorRestore}`;
     const authorization = originalHeaders.get('Authorization');
     const suppliedToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     const usesBrowserSession = isBrowserSessionApiRequest(url) && (!authorization
@@ -424,9 +428,11 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     // This is client-only presentation metadata, not a backend API header.
     // Strip it before transport (including auth retries) so cross-origin
     // deployments do not require a new CORS allow-header or receive UI flags.
-    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER) || requestHeaders.has(OPTIONAL_LATEST_PRICE_HEADER)) {
+    if (requestHeaders.has(OPTIONAL_LATEST_BAR_HEADER) || requestHeaders.has(OPTIONAL_LATEST_PRICE_HEADER)
+      || requestHeaders.has(OPTIONAL_INDICATOR_RESTORE_HEADER)) {
       requestHeaders.delete(OPTIONAL_LATEST_BAR_HEADER);
       requestHeaders.delete(OPTIONAL_LATEST_PRICE_HEADER);
+      requestHeaders.delete(OPTIONAL_INDICATOR_RESTORE_HEADER);
       requestInit = { ...init, headers: requestHeaders };
     }
     if (usesBrowserSession) {
@@ -485,7 +491,8 @@ export const installGlobalFetchGuard = (store: AppStore): void => {
     const errorMessage = extractErrorMessage(responsePayload);
     const errorCode = extractErrorCode(responsePayload);
     if (isOptionalLatestBarCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)
-      || isOptionalLatestPriceCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)) {
+      || isOptionalLatestPriceCacheMiss(url, method, originalHeaders, response.status, responsePayload?.detail)
+      || (optionalIndicatorRestore && response.status === 404 && errorCode === 'indicator_not_found')) {
       clearFailure(key);
       return response;
     }
