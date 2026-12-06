@@ -1759,7 +1759,7 @@ export const fetchLatestPrice = async (
     token,
     { method: 'GET', ...(options.optional ? { headers: { [OPTIONAL_LATEST_PRICE_HEADER]: 'true' } } : {}) }
   );
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || (raw.price === null && raw.reason === 'market_closed')) {
     return null;
   }
   const price =

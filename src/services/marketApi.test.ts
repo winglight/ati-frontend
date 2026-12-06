@@ -230,6 +230,18 @@ try {
   globalContext.fetch = originalFetch;
 }
 
+globalContext.fetch = (async () => new Response(JSON.stringify({
+  price: null, reason: 'market_closed'
+}), { status: 200 })) as typeof fetch;
+try {
+  assert(
+    await fetchLatestPrice('test-token', 'MNQ', { optional: true }) === null,
+    'A closed session without a quote must leave the historical chart fallback available'
+  );
+} finally {
+  globalContext.fetch = originalFetch;
+}
+
 const barRequestedUrls: string[] = [];
 globalContext.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
