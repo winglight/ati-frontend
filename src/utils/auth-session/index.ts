@@ -227,17 +227,25 @@ export class BrowserSession {
 
 
 export function createBrowserSession({endpoint, ...transport}: Omit<SessionDependencies, 'lock' | 'broadcast' | 'readIntent' | 'saveIntent'> & {endpoint: string}): BrowserSession {
-  const intentKey = `ati-browser-intent:${endpoint}`;
+  const url = typeof window === 'undefined' ? null : new URL(endpoint, window.location.origin);
+  const identity = url?.href ?? endpoint;
+  const intentKey = `ati-browser-intent:${identity}`;
+  const legacyKey = url && url.origin === window.location.origin
+    ? `ati-browser-intent:${url.pathname}${url.search}` : intentKey;
   const readIntent = (): BroadcastEvent | null => {
     try {
-      const value = JSON.parse(window.localStorage.getItem(intentKey) || 'null') as BroadcastEvent | null;
-      return value && ['login', 'logout'].includes(value.type) && Number.isFinite(value.order) ? value : null;
+      const read = (key: string) => {
+        const value = JSON.parse(window.localStorage.getItem(key) || 'null') as BroadcastEvent | null;
+        return value && ['login', 'logout'].includes(value.type) && Number.isFinite(value.order) ? value : null;
+      };
+      const current = read(intentKey), legacy = legacyKey === intentKey ? null : read(legacyKey);
+      return legacy && (!current || compareEvents(legacy, current) > 0) ? legacy : current;
     } catch { return null; }
   };
   const saveIntent = (event: BroadcastEvent): void => {
     try { window.localStorage.setItem(intentKey, JSON.stringify(event)); } catch { /* No secrets are stored. */ }
   };
-  const lockName = `ati-browser-auth:${endpoint}`;
+  const lockName = `ati-browser-auth:${identity}`;
   const withBrowserLock = async <T>(work: () => Promise<T>): Promise<T> => {
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
       return await navigator.locks.request(lockName, work);
@@ -260,7 +268,7 @@ export function createBrowserSession({endpoint, ...transport}: Omit<SessionDepen
 
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
-      if (event.key !== intentKey || !event.newValue) return;
+      if ((event.key !== intentKey && event.key !== legacyKey) || !event.newValue) return;
       try { browserSession.receive(JSON.parse(event.newValue) as BroadcastEvent); } catch { /* Ignore unrelated malformed events. */ }
     });
   }
