@@ -147,7 +147,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
   const bindWindowRef = useRef<Window | null>(null);
   const [cloudAccountSummary, setCloudAccountSummary] = useState<CloudAccountSummary | null>(null);
   const [cloudAccountLoading, setCloudAccountLoading] = useState(false);
-  const [cloudBindingActiveOverride, setCloudBindingActiveOverride] = useState<boolean | null>(null);
+  const [cloudBindingInactive, setCloudBindingInactive] = useState(false);
   const [cloudBindStatus, setCloudBindStatus] = useState<'idle' | 'waiting' | 'syncing'>('idle');
   const [bindingRequiredModalOpen, setBindingRequiredModalOpen] = useState(false);
   const bindingPromptKeyRef = useRef<string | null>(null);
@@ -180,7 +180,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
   const subscription = licenseSnapshot?.subscription;
   const cloudStudioUrl = CLOUD_STUDIO_URL;
   const snapshotCloudBound = hasCloudEnvironmentBinding(licenseSnapshot);
-  const cloudBound = cloudBindingActiveOverride ?? snapshotCloudBound;
+  const cloudBound = snapshotCloudBound && !cloudBindingInactive;
   const cloudAccountFetchable = Boolean(
     cloudBound &&
       (cloudAuthorization?.runtime_access_token_present || cloudAuthorization?.session_token_present)
@@ -437,12 +437,19 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
   }, [userMenuOpen, bindingRequiredModalOpen, feedbackOpen]);
 
   useEffect(() => {
-    if (!cloudBound) {
+    if (cloudBound) {
+      setCloudBindStatus('idle');
+      setBindingRequiredModalOpen(false);
+    }
+  }, [cloudBound]);
+
+  useEffect(() => {
+    if (!snapshotCloudBound) {
       setCloudAccountSummary(null);
+      setCloudAccountLoading(false);
+      setCloudBindingInactive(false);
       return;
     }
-    setCloudBindStatus('idle');
-    setBindingRequiredModalOpen(false);
     if ((!userMenuOpen && !preferencesOnly) || !authToken) {
       return;
     }
@@ -454,8 +461,9 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
           if (payload.license_snapshot) {
             dispatch(hydrateLicenseSnapshot(payload.license_snapshot));
           }
-          setCloudBindingActiveOverride(payload.local_environment_binding?.active ?? null);
-          setCloudAccountSummary(payload.local_environment_binding?.active === false ? null : payload);
+          const bindingInactive = payload.local_environment_binding?.active === false;
+          setCloudBindingInactive(bindingInactive);
+          setCloudAccountSummary(bindingInactive ? null : payload);
         }
       })
       .catch((error) => {
@@ -466,7 +474,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
                 if (!active) return;
                 dispatch(hydrateLicenseSnapshot(snapshot));
                 if (snapshot.activation_required || !hasCloudEnvironmentBinding(snapshot)) {
-                  setCloudBindingActiveOverride(false);
+                  setCloudBindingInactive(true);
                   setCloudAccountSummary(null);
                 }
               })
@@ -488,7 +496,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
     return () => {
       active = false;
     };
-  }, [authToken, cloudBound, dispatch, t, userMenuOpen, preferencesOnly]);
+  }, [authToken, snapshotCloudBound, dispatch, t, userMenuOpen, preferencesOnly]);
 
   useEffect(() => {
     if (!bindingRequired) {
@@ -531,7 +539,7 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
         })
       ).then((action) => {
         if (syncCloudLicenseFromCallback.fulfilled.match(action)) {
-          setCloudBindingActiveOverride(null);
+            setCloudBindingInactive(false);
           const recovery = action.payload.runtime_recovery;
           const recoveryDetail = formatRuntimeRecoveryDetail(recovery ?? null);
           const successMessage =
@@ -546,8 +554,9 @@ function TopBar({ preferencesOnly = false, onOpenData, onOpenNotifications, onOp
               if (summary.license_snapshot) {
                 dispatch(hydrateLicenseSnapshot(summary.license_snapshot));
               }
-              setCloudBindingActiveOverride(summary.local_environment_binding?.active ?? null);
-              setCloudAccountSummary(summary.local_environment_binding?.active === false ? null : summary);
+              const bindingInactive = summary.local_environment_binding?.active === false;
+              setCloudBindingInactive(bindingInactive);
+              setCloudAccountSummary(bindingInactive ? null : summary);
             })
             .catch(() => {
               setCloudAccountSummary(null);
