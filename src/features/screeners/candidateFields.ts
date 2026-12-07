@@ -11,6 +11,7 @@ export const BASE_CANDIDATE_FIELD_KEYS = [
   'industry'
 ] as const;
 
+export const NATIVE_DISCOVERY_ONLY_FIELDS = new Set(['numSharesAbove', 'numSharesBelow']);
 
 export const candidateColumns = (
   definition: ScreenerDefinition | null | undefined,
@@ -28,7 +29,7 @@ export const candidateColumns = (
   const configured = [
     ...definition.discoverySources.flatMap((source) => Object.keys(
       source.parameters && typeof source.parameters === 'object' ? source.parameters : {}
-    )),
+    ).filter((key) => !NATIVE_DISCOVERY_ONLY_FIELDS.has(key))),
     ...definition.filters.map((filter) => String(filter.fieldKey ?? ''))
   ].map((key) => ({ priceAbove: 'price', priceBelow: 'price', volumeAbove: 'volume',
     volumeBelow: 'volume', floatSharesAbove: 'float_shares', floatSharesBelow: 'float_shares'

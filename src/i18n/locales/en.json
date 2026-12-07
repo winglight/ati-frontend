@@ -1373,6 +1373,7 @@
         "minimumPrice": "Minimum price",
         "maximumPrice": "Maximum price",
         "maximumFloat": "Maximum float shares",
+        "maximumSharesOutstanding": "Maximum shares outstanding",
         "hasNews": "Has news"
       }
     },

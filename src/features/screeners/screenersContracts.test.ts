@@ -213,6 +213,9 @@ describe('Screeners frontend architecture contracts', () => {
     assert.match(preview, /field\.toFixed\(2\)/);
     assert.doesNotMatch(preview, /nativeFilterMatches/);
     assert.match(wizard, /floatSharesBelow: 'float_shares'/);
+    assert.match(wizard, /key: 'numSharesBelow', name: 'Maximum shares outstanding'/);
+    assert.match(chinese, /"maximumSharesOutstanding": "最大总股本"/);
+    assert.match(source('src/features/screeners/candidateFields.ts'), /NATIVE_DISCOVERY_ONLY_FIELDS.has\(key\)/);
     assert.match(wizard, /nativeResultFields/);
     assert.match(preview, /AddToWatchlistButton/);
     assert.match(results, /AddToWatchlistButton/);

@@ -11,6 +11,7 @@ import {
 import { useAppSelector } from '@store/hooks';
 import { useTranslation } from '@i18n';
 import type { ScreenerCapabilityProfile, ScreenerDefinition } from '../types';
+import { NATIVE_DISCOVERY_ONLY_FIELDS } from '../candidateFields';
 import { formatScreenerError } from '../errors';
 import { mergePreviewEnvelopes, previewRecoveryEnvelope, type PreviewRecoveryEnvelope } from '../previewRecovery';
 import CatalogCombobox, { type CatalogItem } from './CatalogCombobox';
@@ -69,7 +70,7 @@ interface Draft {
 const DEFAULT_FIELD_RULES: FieldRule[] = [
   { key: 'priceAbove', name: 'Minimum price', valueType: 'number', operators: ['GTE'], operator: 'GTE', value: 2, source: 'NATIVE' },
   { key: 'priceBelow', name: 'Maximum price', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20, source: 'NATIVE' },
-  { key: 'floatSharesBelow', name: 'Maximum float shares', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20_000_000, source: 'NATIVE' },
+  { key: 'numSharesBelow', name: 'Maximum shares outstanding', valueType: 'number', operators: ['LTE'], operator: 'LTE', value: 20_000_000, source: 'NATIVE' },
   { key: 'has_news', name: 'Has news', valueType: 'boolean', operators: ['EQ'], operator: 'EQ', value: true, source: 'FIELD' }
 ];
 
@@ -81,7 +82,7 @@ const RECOMMENDED_SCANNERS: Array<{ key: string; group: CatalogGroup }> = [
 const RECOMMENDED_NATIVE_FIELDS: Array<{ key: string; group: CatalogGroup; defaultOperator: Operator; defaultValue: number }> = [
   { key: 'priceAbove', group: 'DESCRIPTIVE', defaultOperator: 'GTE', defaultValue: 2 },
   { key: 'priceBelow', group: 'DESCRIPTIVE', defaultOperator: 'LTE', defaultValue: 20 },
-  { key: 'floatSharesBelow', group: 'FUNDAMENTAL', defaultOperator: 'LTE', defaultValue: 20_000_000 }
+  { key: 'numSharesBelow', group: 'FUNDAMENTAL', defaultOperator: 'LTE', defaultValue: 20_000_000 }
 ];
 
 const catalogGroupFor = (item: CatalogItem, kind: 'scanner' | 'field'): CatalogGroup => {
@@ -424,6 +425,7 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       priceAbove: 'minimumPrice',
       priceBelow: 'maximumPrice',
       floatSharesBelow: 'maximumFloat',
+      numSharesBelow: 'maximumSharesOutstanding',
       has_news: 'hasNews'
     };
     if (translationKeys[key]) return t(`screeners.wizard.common.${translationKeys[key]}`);
@@ -463,7 +465,9 @@ const ScreenerWizard = forwardRef<ScreenerWizardHandle, Props>(function Screener
       { key: 'sector', label: t('screeners.table.sector') },
       { key: 'industry', label: t('screeners.table.industry') }
     ];
-    const configured = [...draft.fieldRules, ...draft.customRules].map((rule) => {
+    const resultRules = draft.fieldRules.filter((rule) =>
+      rule.source !== 'NATIVE' || !NATIVE_DISCOVERY_ONLY_FIELDS.has(rule.key));
+    const configured = [...resultRules, ...draft.customRules].map((rule) => {
       const resultFieldKeys: Record<string, string> = {
         priceAbove: 'price',
         priceBelow: 'price',

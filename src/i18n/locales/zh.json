@@ -1373,6 +1373,7 @@
         "minimumPrice": "最低价格",
         "maximumPrice": "最高价格",
         "maximumFloat": "最大流通股数",
+        "maximumSharesOutstanding": "最大总股本",
         "hasNews": "必须有新闻"
       }
     },
