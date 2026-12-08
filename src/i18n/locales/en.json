@@ -653,6 +653,7 @@
       "sl_last_recorded_short": "Last recorded stop",
       "sl_saved_pending": "Saved stop; broker status unverified",
       "tp_risk_trigger": "Risk-managed take-profit trigger",
+      "tp_strategy_reference": "Strategy take-profit reference",
       "protection_refresh": "Refresh position protection",
       "protection_title": "Position protection",
       "protection_stop": "Stop loss",

@@ -942,6 +942,7 @@ export interface StrategyPositionExitSummary {
   initial_stop_loss_price?: number | null;
   stop_loss_price: number | null;
   take_profit_price: number | null;
+  strategy_take_profit_reference?: number | null;
   price_editable?: boolean;
   stop_loss_execution?: 'broker_stp' | 'risk_market';
   confirmed_stop_price?: number | null;

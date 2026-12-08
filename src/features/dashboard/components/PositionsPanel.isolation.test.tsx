@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import PositionsPanel from './PositionsPanel';
 import type { PositionItem } from '../types';
 import type { StrategyPositionExitSummary } from '@services/riskApi';
-import { mergeExitOverlayItems } from '@pages/dashboardExitTargets';
+import { mergeExitOverlayItems, positionExitTargetKey, resolveVerifiedPositionExitTarget } from '@pages/dashboardExitTargets';
 import i18n from '@i18n';
 
 const position: PositionItem = {
@@ -118,6 +118,71 @@ test('compact SL displays a single price without status text in either language'
   }
 });
 
+
+test('compact TP displays the verified lot strategy reference when an active trigger is absent', async () => {
+  const scope = {
+    nativeAccountId: 'fixture-native', brokerAccountId: 'fixture-account',
+    brokerProfileId: 'fixture-profile', environment: 'PAPER'
+  };
+  const holding = { ...position, quantity: 1, accountId: scope.nativeAccountId };
+  const lot: StrategyPositionExitSummary = {
+    ...allocations[0],
+    contract_id: holding.contractId,
+    local_symbol: holding.localSymbol,
+    broker_account_id: scope.brokerAccountId,
+    broker_profile_id: scope.brokerProfileId,
+    broker_environment: scope.environment,
+    take_profit_price: 28050.48,
+    confirmed_protection: {
+      stop_loss_price: null, stop_loss_source: null,
+      take_profit_price: null, take_profit_source: null,
+    }
+  };
+  const renderTakeProfit = (row: StrategyPositionExitSummary, ownershipStatus = 'verified') => {
+    const target = resolveVerifiedPositionExitTarget(holding, {
+      [`CONTRACT:${holding.contractId}`]: { sl: null, tp: 99999, strategyPositions: [row], ownershipStatus }
+    }, scope);
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(<PositionsPanel compact exactExitTargets positions={[holding]}
+      exitTargets={target ? { [positionExitTargetKey(holding)]: target } : {}}
+      onSelectSymbol={() => {}} onConfigureRiskRule={() => {}} />);
+    const column = [...panel.querySelectorAll('th')].findIndex(heading => heading.textContent === 'TP');
+    return { target, cell: panel.querySelectorAll<HTMLTableCellElement>('tbody td')[column] };
+  };
+
+  const originalLanguage = i18n.language;
+  try {
+    await i18n.changeLanguage('en');
+    const reference = renderTakeProfit(lot);
+    assert.equal(reference.target?.tp, null);
+    assert.equal(reference.cell.textContent, '28,050.50');
+    assert.equal(reference.cell.title, 'Strategy take-profit reference');
+    assert.equal(reference.cell.style.color, '');
+    const active = renderTakeProfit({
+      ...lot,
+      confirmed_protection: {
+        stop_loss_price: null, stop_loss_source: null,
+        take_profit_price: 28100, take_profit_source: 'risk_trigger',
+      }
+    });
+    assert.equal(active.target?.tp, 28100);
+    assert.equal(active.cell.textContent, '28,100.00');
+    assert.equal(active.cell.title, 'Risk-managed take-profit trigger');
+
+    for (const missing of [
+      renderTakeProfit(lot, 'unavailable'),
+      renderTakeProfit({ ...lot, broker_account_id: 'another-account' }),
+      renderTakeProfit({ ...lot, confirmed_protection: undefined }),
+      renderTakeProfit({ ...lot, deployment_id: null, owner_id: 'MANUAL' }),
+      renderTakeProfit({ ...lot, take_profit_price: null }),
+    ]) {
+      assert.equal(missing.cell.textContent, '-');
+      assert.equal(missing.cell.title, '');
+    }
+  } finally {
+    await i18n.changeLanguage(originalLanguage);
+  }
+});
 
 test('strategy scope uses verified allocations and never borrows the account net PnL or another deployment',()=>{
   const html=renderToStaticMarkup(<PositionsPanel compact deploymentId={6} positions={[position]} exitTargets={{'CONTRACT:815824267':{sl:null,tp:null,strategyPositions:allocations}}} onSelectSymbol={()=>{}} onConfigureRiskRule={()=>{}}/>);

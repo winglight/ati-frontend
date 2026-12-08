@@ -1095,6 +1095,9 @@ function PositionsPanel({
             const stop=displayedPositionStop(row.sl,exactExitTargets?row.protectiveStop:null);
             const stopPrice = row.qty !== 0 ? stop.price : null;
             const displayedStopPrice = row.qty !== 0 ? stopPrice ?? stop.pending : null;
+            const takeProfitPrice = row.qty !== 0 ? row.tp : null;
+            const takeProfitReference = exactExitTargets && row.qty !== 0 && takeProfitPrice == null
+              ? row.protectiveStop?.strategy_take_profit_reference : null;
             return <tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
             <td className={tableStyles.numeric}>{row.qty}</td>
@@ -1103,8 +1106,11 @@ function PositionsPanel({
             <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', stopPrice)}>
               {displayedStopPrice == null ? '—' : price(displayedStopPrice)}
             </td>
-            <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
-              title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>
+            <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', takeProfitPrice)}
+              title={takeProfitReference != null ? t('dashboard.positions.tp_strategy_reference') :
+                exactExitTargets && takeProfitPrice != null ? t('dashboard.positions.tp_risk_trigger') : undefined}>
+              {row.qty !== 0 ? price(takeProfitPrice ?? takeProfitReference) : '—'}
+            </td>
             <td className={`${tableStyles.numeric} ${row.pnl!=null&&row.pnl>0?tableStyles.positive:row.pnl!=null&&row.pnl<0?tableStyles.negative:''}`}>{row.pnl==null||!Number.isFinite(row.pnl)?'—':`${row.pnl>0?'+':''}${row.pnl.toFixed(2)}`}</td>
             <td>
               <button type="button" onClick={()=>{setDetailPositionId(position.id);onOpenPositionDetail?.();}}>{wt("详情")}</button>

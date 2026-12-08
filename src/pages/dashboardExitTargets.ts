@@ -103,8 +103,11 @@ export function resolveVerifiedPositionExitTarget(
     const tp = proof?.take_profit_source==='risk_trigger' ? amount(proof.take_profit_price) : null;
     const desired = amount(proof?.saved_unconfirmed_stop_loss_price);
     const last = amount(proof?.last_recorded_stop_loss_price);
-    // Do not promote legacy effective/preview prices or detached stop receipts.
+    const strategyTakeProfitReference = proof && tp == null && row.deployment_id != null &&
+      row.owner_id === `spec-deployment:${row.deployment_id}` ? amount(row.take_profit_price) : null;
+    // Keep the strategy's per-lot preview separate from the active Risk trigger.
     return {...row, stop_loss_price: sl, take_profit_price: tp,
+      strategy_take_profit_reference: strategyTakeProfitReference,
       confirmed_stop_price: proof?.stop_loss_source==='broker_stp' ? sl : null,
       confirmed_protection: proof ? {...proof,last_recorded_stop_loss_price:last,saved_unconfirmed_stop_loss_price: desired!==sl ? desired : null} : undefined};
   });
