@@ -1,4 +1,3 @@
-import {SessionRecoveryNotice} from '@components/auth/SessionRecovery';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GlobalHaltDiagnosticsResponse } from '@services/riskApi';
@@ -7,9 +6,11 @@ import { storedHaltState } from '@utils/globalHalt';
 import { buildGlobalHaltLocalizedContent } from '@utils/notificationLocalization';
 import styles from '@pages/DashboardPage.module.css';
 
-export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope, tokenProvider, withSessionNotice = false }: {
+// Allow the shared socket's 5/10/20-second session recovery backoff to complete.
+const HALT_SNAPSHOT_GRACE_MS = 45000;
+
+export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope, tokenProvider }: {
   token: string | null; brokerAccountId: string | null;
-  withSessionNotice?: boolean;
   sessionScope?: string | null; tokenProvider?: () => string | null;
 }) {
   const { t, i18n } = useTranslation();
@@ -26,8 +27,21 @@ export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope,
     if (!scopeKey || !brokerAccountId) return;
     let disposed = false;
     let latest = -Infinity;
+    let warningTimer: number | undefined;
+    const clearWarningTimer = () => {
+      window.clearTimeout(warningTimer);
+      warningTimer = undefined;
+    };
+    const awaitSnapshot = () => {
+      if (disposed || warningTimer !== undefined) return;
+      warningTimer = window.setTimeout(() => {
+        warningTimer = undefined;
+        setError(context);
+      }, HALT_SNAPSHOT_GRACE_MS);
+    };
     const topic = `risk.global_halt.${brokerAccountId}`;
     let socket: WebSocketSubscription | null = null;
+    awaitSnapshot();
     socket = subscribeWebSocket({
       name: 'ws',
       tokenProvider: getToken,
@@ -40,22 +54,28 @@ export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope,
           const diagnostics = envelope.payload as GlobalHaltDiagnosticsResponse & {
             unavailable?: boolean; broker_account_id?: string;
           };
-          if (diagnostics.unavailable) { setError(context); return; }
+          if (diagnostics.unavailable) {
+            clearWarningTimer();
+            setError(context);
+            return;
+          }
           if (diagnostics.broker_account_id !== brokerAccountId) return;
           const timestamp = Date.parse(diagnostics.timestamp);
           if (!Number.isFinite(timestamp) || timestamp < latest || storedHaltState(diagnostics) === 'unknown') return;
           latest = timestamp;
+          clearWarningTimer();
           setResult({ context, diagnostics });
           setError(null);
         } catch {
           // Ignore frames from other shared socket consumers.
         }
       },
-      onClose: () => { if (!disposed) setError(context); },
-      onError: () => { if (!disposed) setError(context); }
+      onClose: awaitSnapshot,
+      onError: awaitSnapshot
     });
     return () => {
       disposed = true;
+      clearWarningTimer();
       socket?.send({ action: 'unsubscribe', topics: [topic] });
       socket?.dispose();
     };
@@ -63,11 +83,14 @@ export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope,
 
   const message = token && brokerAccountId && error === context
     ? t('dashboard.risk.status_unavailable', 'Unable to refresh the current account trading halt status.') : undefined;
-  const sessionNotice = withSessionNotice
-    ? <SessionRecoveryNotice message={message} onRecovered={() => setRetry(value => value + 1)}/>
-    : message ? <div className={styles.accountWarningBanner} role="status">{message}</div> : null;
+  const refreshNotice = message ? <div className={styles.accountWarningBanner}>
+    <span role="status">{message}</span>{' '}
+    <button type="button" className={styles.secondaryButton} onClick={() => setRetry(value => value + 1)}>
+      {t('dashboard.risk.retry_halt_status', 'Retry halt status')}
+    </button>
+  </div> : null;
   if (!token || !brokerAccountId || result?.context !== context ||
-      storedHaltState(result.diagnostics) !== 'active') return sessionNotice;
+      storedHaltState(result.diagnostics) !== 'active') return refreshNotice;
   const diagnostics = result.diagnostics;
   const source = diagnostics.trigger_snapshot ?? diagnostics;
   const english = i18n.language.toLowerCase().startsWith('en');
@@ -92,7 +115,7 @@ export default function GlobalHaltBanner({ token, brokerAccountId, sessionScope,
     trigger_loss_streak_days: source.triggers?.loss_streak_days ? 1 : 0
   });
   const content = localized?.[i18n.language.toLowerCase().startsWith('en') ? 'en' : 'zh'];
-  return <>{sessionNotice}<div className={styles.accountWarningBanner} role="alert">
+  return <>{refreshNotice}<div className={styles.accountWarningBanner} role="alert">
     <div>{content?.title || t('dashboard.risk.global_halt', 'Global Trading Halt')}: {content?.message}</div>
     {diagnostics.trigger_snapshot && <div>
       {l('Historical trigger', '历史触发记录')}

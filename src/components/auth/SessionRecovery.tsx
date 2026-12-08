@@ -45,7 +45,7 @@ export function SessionRecoveryScreen() {
   </>;
 }
 
-export function SessionRecoveryNotice({message, onRecovered}: {message?: string; onRecovered?: () => void} = {}) {
+export function SessionRecoveryNotice() {
   useTranslation();
   const dispatch = useAppDispatch();
   const { error, token, status } = useAppSelector((state) => state.auth);
@@ -57,21 +57,18 @@ export function SessionRecoveryNotice({message, onRecovered}: {message?: string;
     setBusy(true);
     try {
       if (logout) await dispatch(logoutSession());
-      else {
-        const result = await dispatch(loadStoredSession({ explicitRecovery: true }));
-        if (loadStoredSession.fulfilled.match(result)) onRecovered?.();
-      }
+      else await dispatch(loadStoredSession({ explicitRecovery: true }));
     }
     finally { pending.current = false; setBusy(false); }
   };
   const recoveryNotice = useSyncExternalStore(browserSession.subscribe, browserSession.getRecoveryNotice, () => null);
   const notice = recoveryNotice ?? error;
   const pendingLogout = browserSession.isLogoutPending();
-  if (!message && !pendingLogout && (!notice || !token || status !== 'authenticated')) return null;
+  if (!pendingLogout && (!notice || !token || status !== 'authenticated')) return null;
   return <section className={styles.notice} aria-label={l('Session status', '会话状态')}>
     <p role={pendingLogout ? 'alert' : 'status'}>{pendingLogout
       ? l('Signed out on this device. Server sign-out is not yet confirmed; this browser will not restore the session automatically.', '本机已退出，服务器注销尚未确认。此浏览器不会自动恢复登录。')
-      : message ?? localizeAuthError(notice)}</p>
+      : localizeAuthError(notice)}</p>
     <button type="button" className={styles.retryLink} disabled={busy} aria-busy={busy} onClick={() => void retry(pendingLogout)}>
       {busy ? l('Retrying…', '正在重试…') : pendingLogout ? l('Retry logout', '重试退出') : l('Retry session', '重试恢复会话')}
     </button>

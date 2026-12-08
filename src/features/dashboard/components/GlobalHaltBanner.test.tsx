@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { setLanguage } from '@i18n';
+import { browserSession } from '@services/browserSession';
 import GlobalHaltBanner from './GlobalHaltBanner';
 
 const state = (daily_halt: boolean) => ({ daily_halt, halt_until: null,
@@ -31,6 +32,11 @@ class HaltSocket extends EventTarget {
   }
 
   close() { this.readyState = 3; }
+
+  disconnect(code: number) {
+    this.close();
+    this.dispatchEvent(new window.CloseEvent('close', { code }));
+  }
 
   push(account: string, payload: unknown, reportedAccount = account) {
     this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
@@ -62,8 +68,9 @@ afterEach(() => {
   assert.equal(reads, 0);
 });
 
+const latestSocket = () => HaltSocket.instances[HaltSocket.instances.length - 1];
 const subscribedSocket = (account: string) => waitFor(() => {
-  const socket = HaltSocket.instances[HaltSocket.instances.length - 1];
+  const socket = latestSocket();
   assert(socket?.subscriptions.includes(`risk.global_halt.${account}`));
   return socket;
 });
@@ -92,6 +99,70 @@ it('retains a known halt when the current state is temporarily unavailable', asy
   act(() => { socket.push('a', { unavailable: true }); });
   assert(view.queryByRole('alert'));
   assert.match(view.getByRole('status').textContent ?? '', /Unable to refresh/);
+  fireEvent.click(view.getByRole('button', { name: 'Retry halt status' }));
+  const retried = await subscribedSocket('a');
+  act(() => { retried.push('a', state(false)); });
+  assert.equal(view.queryByRole('status'), null);
+  assert.equal(view.queryByRole('alert'), null);
+});
+
+it('recovers from normal access expiry without warning or clearing a known halt', async (test) => {
+  const recover = test.mock.method(browserSession, 'recover', async () => 'renewed');
+  const view = render(<GlobalHaltBanner token="token" brokerAccountId="a" />);
+  const socket = await subscribedSocket('a');
+  act(() => { socket.push('a', state(true)); });
+
+  const reconnectTimers = test.mock.method(globalThis, 'setTimeout');
+  const snapshotTimers = test.mock.method(window, 'setTimeout');
+  const clearSnapshotTimer = test.mock.method(window, 'clearTimeout');
+  await act(async () => { socket.disconnect(4401); });
+  assert.equal(recover.mock.callCount(), 1);
+  assert.equal(view.queryByRole('status'), null);
+  assert(view.queryByRole('alert'));
+
+  const reconnect = reconnectTimers.mock.calls.find(({ arguments: args }) => args[1] === 5000);
+  assert(reconnect?.result);
+  clearTimeout(reconnect.result);
+  await act(async () => { reconnect.arguments[0](); });
+  const reconnected = latestSocket();
+  assert.notEqual(reconnected, socket);
+  assert.deepEqual(reconnected.subscriptions, ['risk.global_halt.a']);
+  act(() => { reconnected.push('a', state(false)); });
+  const warning = snapshotTimers.mock.calls.find(({ arguments: args }) => args[1] === 45000);
+  assert(warning?.result);
+  assert(clearSnapshotTimer.mock.calls.some(({ arguments: args }) => args[0] === warning.result));
+  assert.equal(view.queryByRole('status'), null);
+  assert.equal(view.queryByRole('alert'), null);
+});
+
+it('warns if reconnection has not restored the halt snapshot', async (test) => {
+  const view = render(<GlobalHaltBanner token="token" brokerAccountId="a" />);
+  const socket = await subscribedSocket('a');
+  act(() => { socket.push('a', state(true)); });
+
+  const reconnectTimers = test.mock.method(globalThis, 'setTimeout');
+  const snapshotTimers = test.mock.method(window, 'setTimeout');
+  act(() => { socket.disconnect(1006); });
+  assert.equal(view.queryByRole('status'), null);
+
+  const reconnect = reconnectTimers.mock.calls.find(({ arguments: args }) => args[1] === 5000);
+  assert(reconnect?.result);
+  clearTimeout(reconnect.result);
+  await act(async () => { reconnect.arguments[0](); });
+  const reconnected = latestSocket();
+  assert.notEqual(reconnected, socket);
+  assert.equal(view.queryByRole('status'), null);
+
+  const warning = snapshotTimers.mock.calls.find(({ arguments: args }) => args[1] === 45000);
+  assert(warning?.result && typeof warning.arguments[0] === 'function');
+  window.clearTimeout(warning.result);
+  act(() => { warning.arguments[0](); });
+  assert.match(view.getByRole('status').textContent ?? '', /Unable to refresh/);
+  assert(view.queryByRole('alert'));
+
+  act(() => { reconnected.push('a', state(true)); });
+  assert.equal(view.queryByRole('status'), null);
+  assert(view.queryByRole('alert'));
 });
 
 it('discards frames addressed to previous or mismatched accounts', async () => {

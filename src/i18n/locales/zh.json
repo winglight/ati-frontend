@@ -868,7 +868,8 @@
     },
     "risk": {
       "global_halt": "全局交易暂停",
-      "status_unavailable": "无法刷新当前账户的停牌状态。"
+      "status_unavailable": "无法刷新当前账户的交易暂停状态。",
+      "retry_halt_status": "重试获取交易暂停状态"
     }
   },
   "documentation": {
