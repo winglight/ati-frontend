@@ -1094,22 +1094,14 @@ function PositionsPanel({
           return rows.map(row=>{
             const stop=displayedPositionStop(row.sl,exactExitTargets?row.protectiveStop:null);
             const stopPrice = row.qty !== 0 ? stop.price : null;
-            const savedStopPrice = row.qty !== 0 ? stop.pending : null;
+            const displayedStopPrice = row.qty !== 0 ? stopPrice ?? stop.pending : null;
             return <tr key={row.key} title={row.name??undefined}>
             <td><button type="button" className={tableStyles.symbol} onClick={()=>onSelectSymbol(position.symbol)}>{position.symbol}</button>{position.localSymbol&&position.localSymbol!==position.symbol?<span className={tableStyles.muted}> · {position.localSymbol}</span>:null}<span className={tableStyles.badge} data-tone={row.qty>0?'positive':row.qty<0?'negative':undefined}>{row.qty===0?wt("已平仓"):row.qty>0?wt("多"):wt("空")}</span></td>
             <td className={tableStyles.numeric}>{row.qty}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
-            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', stopPrice)}
-              title={stop.source==='recorded' ? t('dashboard.positions.sl_last_recorded') :
-                exactExitTargets&&row.sl!=null ? row.protectiveStop?.confirmed_protection?.stop_loss_source==='broker_stp'
-                ? t('dashboard.positions.sl_broker_confirmed') : t('dashboard.positions.sl_risk_trigger') : undefined}>
-              {(stopPrice != null || savedStopPrice == null) && (stopPrice == null ? '—' : price(stopPrice))}
-              {stopPrice!=null&&stop.source==='recorded'&&<span className={tableStyles.muted}>{' · '}{t('dashboard.positions.sl_last_recorded_short')}</span>}
-              {savedStopPrice != null
-                ? <div className={tableStyles.muted}>
-                  {t('dashboard.positions.sl_saved_pending_price', { price: price(savedStopPrice) })}
-                </div> : null}
+            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', stopPrice)}>
+              {displayedStopPrice == null ? '—' : price(displayedStopPrice)}
             </td>
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', row.qty !== 0 ? row.tp : null)}
               title={exactExitTargets&&row.tp!=null ? t('dashboard.positions.tp_risk_trigger') : undefined}>{row.qty!==0?price(row.tp):'—'}</td>

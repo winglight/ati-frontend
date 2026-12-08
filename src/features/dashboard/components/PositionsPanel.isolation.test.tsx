@@ -77,7 +77,7 @@ test('compact positions retain costs, quote, ATR and verified protection without
   assert(!wrongContract.includes('27,828.50'));
 });
 
-test('compact SL shows a saved stop without an empty-price prefix or confirmed-stop coloring', async () => {
+test('compact SL displays a single price without status text in either language', async () => {
   const renderStopCell = (current: number | null, recorded: number | null, saved: number | null) => {
     const owner = {
       ...allocations[0], stop_loss_price: current, take_profit_price: 27422.75,
@@ -98,22 +98,21 @@ test('compact SL shows a saved stop without an empty-price prefix or confirmed-s
 
   const originalLanguage = i18n.language;
   try {
-    await i18n.changeLanguage('en');
-    const savedOnly = renderStopCell(null, null, 27176.25);
-    const pendingText = '27,176.25 (saved, broker status not verified)';
-    assert.equal(savedOnly.textContent, pendingText);
-    assert.equal(savedOnly.style.color, '');
-    assert.equal(renderStopCell(null, null, null).textContent, '—');
-    const currentAndSaved = renderStopCell(27165, null, 27176.25);
-    assert.equal(currentAndSaved.firstChild?.textContent, '27,165.00');
-    assert.equal(currentAndSaved.lastElementChild?.textContent, pendingText);
-    const recordedAndSaved = renderStopCell(null, 27150, 27176.25);
-    assert.equal(recordedAndSaved.firstChild?.textContent, '27,150.00');
-    assert.equal(recordedAndSaved.querySelector('span')?.textContent?.trim(), '· Last recorded stop');
-    assert.equal(recordedAndSaved.lastElementChild?.textContent, pendingText);
-
-    await i18n.changeLanguage('zh');
-    assert.equal(renderStopCell(null, null, 27176.25).textContent, '27,176.25（已保存，系统未核实券商状态）');
+    for (const language of ['en', 'zh']) {
+      await i18n.changeLanguage(language);
+      const savedOnly = renderStopCell(null, null, 27176.25);
+      const scenarios = [
+        [savedOnly, '27,176.25'],
+        [renderStopCell(27165, 27150, 27176.25), '27,165.00'],
+        [renderStopCell(null, 27150, 27176.25), '27,150.00'],
+        [renderStopCell(null, null, null), '—'],
+      ] as const;
+      for (const [cell, expectedPrice] of scenarios) {
+        assert.equal(cell.textContent, expectedPrice);
+        assert.equal(cell.hasAttribute('title'), false);
+      }
+      assert.equal(savedOnly.style.color, '');
+    }
   } finally {
     await i18n.changeLanguage(originalLanguage);
   }
