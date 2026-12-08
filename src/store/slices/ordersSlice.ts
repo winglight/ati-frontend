@@ -1,6 +1,7 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, isAnyOf, PayloadAction } from '@reduxjs/toolkit';
 import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
 import type { OrderItem } from '@features/dashboard/types';
+import type { PositionActions } from '@features/dashboard/utils/positionActions';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import {
   cancelAllOrders,
@@ -42,10 +43,7 @@ interface OrdersState {
   cancelAllSummary: Record<string, unknown> | null;
   submitStatus: RequestStatus;
   submitError?: string;
-  positionCloseStatus: RequestStatus;
-  positionCloseError?: string;
-  positionReverseStatus: RequestStatus;
-  positionReverseError?: string;
+  positionActions: PositionActions;
   lastCreatedOrderId?: string;
   syncStatus: RequestStatus;
   syncError?: string;
@@ -72,8 +70,7 @@ const initialState: OrdersState = {
   bulkCancelStatus: 'idle',
   cancelAllSummary: null,
   submitStatus: 'idle',
-  positionCloseStatus: 'idle',
-  positionReverseStatus: 'idle',
+  positionActions: {},
   syncStatus: 'idle'
 };
 
@@ -429,33 +426,32 @@ const ordersSlice = createSlice({
         state.submitStatus = 'failed';
         state.submitError = action.error.message ?? '下单请求失败';
       })
-      .addCase(closePosition.pending, (state) => {
-        state.positionCloseStatus = 'loading';
-        state.positionCloseError = undefined;
+      .addMatcher(isAnyOf(closePosition.pending, reversePosition.pending), (state, action) => {
+        state.positionActions[action.meta.arg.positionKey] = {
+          kind: closePosition.pending.match(action) ? 'close' : 'reverse',
+          status: 'loading',
+          requestId: action.meta.requestId
+        };
       })
-      .addCase(closePosition.fulfilled, (state, action) => {
-        state.positionCloseStatus = 'succeeded';
-        state.positionCloseError = undefined;
+      .addMatcher(isAnyOf(closePosition.fulfilled, reversePosition.fulfilled), (state, action) => {
+        const key = action.meta.arg.positionKey;
+        const pending = state.positionActions[key];
+        if (pending?.status === 'loading' && pending.requestId === action.meta.requestId) {
+          delete state.positionActions[key];
+        }
         state.lastCreatedOrderId = action.payload.id;
         upsertOrderItem(state, action.payload);
       })
-      .addCase(closePosition.rejected, (state, action) => {
-        state.positionCloseStatus = 'failed';
-        state.positionCloseError = action.error.message ?? '平仓请求失败';
-      })
-      .addCase(reversePosition.pending, (state) => {
-        state.positionReverseStatus = 'loading';
-        state.positionReverseError = undefined;
-      })
-      .addCase(reversePosition.fulfilled, (state, action) => {
-        state.positionReverseStatus = 'succeeded';
-        state.positionReverseError = undefined;
-        state.lastCreatedOrderId = action.payload.id;
-        upsertOrderItem(state, action.payload);
-      })
-      .addCase(reversePosition.rejected, (state, action) => {
-        state.positionReverseStatus = 'failed';
-        state.positionReverseError = action.error.message ?? '反向下单失败';
+      .addMatcher(isAnyOf(closePosition.rejected, reversePosition.rejected), (state, action) => {
+        const key = action.meta.arg.positionKey;
+        const pending = state.positionActions[key];
+        if (pending?.status === 'loading' && pending.requestId === action.meta.requestId) {
+          state.positionActions[key] = {
+            kind: pending.kind,
+            status: 'failed',
+            error: action.error.message ?? (pending.kind === 'close' ? '平仓请求失败' : '反向下单失败')
+          };
+        }
       });
   }
 });

@@ -23,6 +23,7 @@ import type {
   WatchlistGroup
 } from '../types';
 import { formatPriceWithTick } from '../utils/priceFormatting';
+import { positionActionKey, type PositionActions } from '../utils/positionActions';
 import type { StrategyPositionExitSummary } from '@services/riskApi';
 
 type PositionExitTarget = { sl: number | null; tp: number | null; strategyPositions?: StrategyPositionExitSummary[] };
@@ -203,10 +204,7 @@ interface PositionsPanelProps {
   onConfigureRiskRule: (position: PositionItem) => void;
   onQuickClosePosition?: (symbol: string, position: PositionItem) => void;
   onQuickReversePosition?: (symbol: string, position: PositionItem) => void;
-  quickCloseStatus?: RequestStatus;
-  quickCloseError?: string | null;
-  quickReverseStatus?: RequestStatus;
-  quickReverseError?: string | null;
+  positionActions?: PositionActions;
   watchlistGroups?: WatchlistGroup[];
   watchlistStatus?: RequestStatus;
   watchlistError?: string | null;
@@ -302,7 +300,6 @@ const formatSignedValue = (value: number, text: string, signed = false): string 
 
 interface PositionCardProps {
   position: PositionItem;
-  index: number;
   symbols?: SymbolInfo[];
   target: PositionExitTarget | null;
   atrValue: number | null;
@@ -324,7 +321,6 @@ interface PositionCardProps {
 
 const PositionCard = memo(function PositionCard({
   position,
-  index,
   symbols,
   target,
   atrValue,
@@ -497,7 +493,7 @@ const PositionCard = memo(function PositionCard({
             )}
           </div>
         )}
-        {quickActionError && index === 0 ? (
+        {quickActionError ? (
           <div className={styles.quickError} role="alert">
             {quickActionError}
           </div>
@@ -525,10 +521,7 @@ function PositionsPanel({
   onConfigureRiskRule,
   onQuickClosePosition,
   onQuickReversePosition,
-  quickCloseStatus = 'idle',
-  quickCloseError,
-  quickReverseStatus = 'idle',
-  quickReverseError,
+  positionActions,
   watchlistGroups = [],
   watchlistStatus = 'idle',
   watchlistError = null,
@@ -570,14 +563,6 @@ function PositionsPanel({
   const pendingWatchlistQuotesRef = useRef<Record<string, WatchlistQuoteSnapshot>>({});
   const watchlistQuoteFlushTimerRef = useRef<number | null>(null);
   const watchlistQuotesRef = useRef<Record<string, WatchlistQuoteSnapshot>>({});
-
-  const isClosingPosition = quickCloseStatus === 'loading';
-  const isReversingPosition = quickReverseStatus === 'loading';
-  const quickActionError = quickCloseStatus === 'failed'
-    ? quickCloseError ?? null
-    : quickReverseStatus === 'failed'
-      ? quickReverseError ?? null
-      : null;
 
   const watchlistBusy = watchlistStatus === 'loading' || watchlistSaving;
 
@@ -1045,30 +1030,32 @@ function PositionsPanel({
       );
     };
 
-    const renderCard = (position: PositionItem, index: number, detailTarget?: PositionExitTarget | null) => (
-            <PositionCard
-              key={position.id}
-              position={position}
-              index={index}
-              symbols={symbols}
-              target={detailTarget===undefined ? resolvePositionTarget(position) : detailTarget}
-              atrValue={resolvePositionAtr(position)}
-              onSelectSymbol={onSelectSymbol}
-              onConfigureRiskRule={onConfigureRiskRule}
-              onQuickClosePosition={deploymentId == null ? onQuickClosePosition : undefined}
-              onQuickReversePosition={onQuickReversePosition}
-              isClosingPosition={isClosingPosition}
-              isReversingPosition={isReversingPosition}
-              quickActionError={quickActionError}
-              markPriceLabel={markPriceLabel}
-              avgPriceLabel={avgPriceLabel}
-              configureRiskLabel={configureRiskLabel}
-              quickCloseLabel={quickCloseLabel}
-              quickClosingLabel={quickClosingLabel}
-              quickReverseLabel={quickReverseLabel}
-              quickReversingLabel={quickReversingLabel}
-            />
-    );
+    const renderCard = (position: PositionItem, detailTarget?: PositionExitTarget | null) => {
+      const action = positionActions?.[positionActionKey(position)];
+      return (
+        <PositionCard
+          key={position.id}
+          position={position}
+          symbols={symbols}
+          target={detailTarget === undefined ? resolvePositionTarget(position) : detailTarget}
+          atrValue={resolvePositionAtr(position)}
+          onSelectSymbol={onSelectSymbol}
+          onConfigureRiskRule={onConfigureRiskRule}
+          onQuickClosePosition={deploymentId == null ? onQuickClosePosition : undefined}
+          onQuickReversePosition={onQuickReversePosition}
+          isClosingPosition={action?.status === 'loading' && action.kind === 'close'}
+          isReversingPosition={action?.status === 'loading' && action.kind === 'reverse'}
+          quickActionError={action?.status === 'failed' ? action.error : null}
+          markPriceLabel={markPriceLabel}
+          avgPriceLabel={avgPriceLabel}
+          configureRiskLabel={configureRiskLabel}
+          quickCloseLabel={quickCloseLabel}
+          quickClosingLabel={quickClosingLabel}
+          quickReverseLabel={quickReverseLabel}
+          quickReversingLabel={quickReversingLabel}
+        />
+      );
+    };
     const detailPosition = sortedPositions.find((position) => position.id === detailPositionId);
     const accountTarget = detailPosition ? resolvePositionTarget(detailPosition) : null;
     const strategyOwners = deploymentId == null ? undefined : accountTarget?.strategyPositions?.filter(
@@ -1084,6 +1071,8 @@ function PositionsPanel({
     return compact ? <>
       <table className={tableStyles.table} aria-label={wt("当前持仓")}><thead><tr><th>{wt("品种 / 方向")}</th><th className={tableStyles.numeric}>{wt("数量")}</th><th className={tableStyles.numeric}>{wt("平均成本")}</th><th className={tableStyles.numeric}>{wt("最新价格")}</th><th className={tableStyles.numeric}>ATR</th><th className={tableStyles.numeric}>SL</th><th className={tableStyles.numeric}>TP</th><th className={tableStyles.numeric}>{wt("浮盈亏")}</th><th>{wt("操作")}</th></tr></thead><tbody>
         {sortedPositions.flatMap(position => {
+          const action = positionActions?.[positionActionKey(position)];
+          const isClosingPosition = action?.status === 'loading' && action.kind === 'close';
           const target = resolvePositionTarget(position);
           const strategyRows = target?.strategyPositions ?? [];
           const owner = Math.abs(position.quantity)>0 && strategyRows.length===1 && strategyRows[0].position_qty===position.quantity ? strategyRows[0] : null;
@@ -1117,20 +1106,20 @@ function PositionsPanel({
               <button type="button" onClick={()=>onConfigureRiskRule(position)}>{configureRiskLabel}</button>
               {deploymentId == null && row.qty !== 0 && onQuickClosePosition && (
                 <button type="button" onClick={() => onQuickClosePosition(position.symbol, position)}
-                  disabled={isClosingPosition || isReversingPosition}>
+                  disabled={action?.status === 'loading'}>
                   {isClosingPosition ? quickClosingLabel : quickCloseLabel}
                 </button>
+              )}
+              {action?.status === 'failed' && (onQuickClosePosition || onQuickReversePosition) && (
+                <div className={styles.quickError} role="alert">{action.error}</div>
               )}
             </td>
           </tr>;});
         })}
       </tbody></table>
-      {onQuickClosePosition && quickCloseStatus === 'failed' && quickCloseError && (
-        <div className={styles.quickError} role="alert">{quickCloseError}</div>
-      )}
       {detailPosition ? <PositionDetailModal key={detailPosition.id} position={detailPosition} symbols={symbols??[]} target={detailTarget} atr={detailAtr}
-        onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,sortedPositions.indexOf(detailPosition),detailTarget)}/> : null}
-    </> : <div className={styles.cardsList}>{sortedPositions.map((position,index)=>renderCard(position,index))}</div>;
+        onClose={() => setDetailPositionId(null)} actions={renderCard(detailPosition,detailTarget)}/> : null}
+    </> : <div className={styles.cardsList}>{sortedPositions.map(position=>renderCard(position))}</div>;
   };
 
   const renderWatchlistSection = () => {

@@ -92,6 +92,7 @@ import { setRiskRules } from '@store/slices/riskSlice';
 import type { UpsertRiskRuleInput } from '@services/riskApi';
 import { computeRiskTargets } from '../utils/riskDefaults';
 import { resolveTickSize } from '@features/dashboard/utils/priceFormatting';
+import { positionActionKey } from '@features/dashboard/utils/positionActions';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
 import {useOrderDeploymentNames} from '../hooks/useOrderDeploymentNames';
 import { useAuthenticatedScope } from '../hooks/useAuthenticatedScope';
@@ -473,10 +474,6 @@ function DashboardPage() {
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
-  const positionCloseStatus = ordersState.positionCloseStatus;
-  const positionCloseError = ordersState.positionCloseError ?? null;
-  const positionReverseStatus = ordersState.positionReverseStatus;
-  const positionReverseError = ordersState.positionReverseError ?? null;
   const riskRuleSaveStatus = riskState.saveStatus;
   const riskRuleSaveError = riskState.saveError ?? null;
 
@@ -1422,6 +1419,7 @@ function DashboardPage() {
         return;
       }
       void dispatch(closePosition({
+        positionKey: positionActionKey(target),
         symbol,
         accountId: target.accountId,
         contractId: target.contractId ?? null,
@@ -1437,6 +1435,7 @@ function DashboardPage() {
         return;
       }
       void dispatch(reversePosition({
+        positionKey: positionActionKey(target),
         symbol,
         contractId: target.contractId ?? null,
         localSymbol: target.localSymbol ?? null
@@ -1568,10 +1567,7 @@ function DashboardPage() {
                 onConfigureRiskRule={handleConfigureRiskRule}
                 onQuickClosePosition={blotterScope==='account' ? handleQuickClosePosition : undefined}
                 onQuickReversePosition={handleQuickReversePosition}
-                quickCloseStatus={positionCloseStatus}
-                quickCloseError={positionCloseError}
-                quickReverseStatus={positionReverseStatus}
-                quickReverseError={positionReverseError}
+                positionActions={ordersState.positionActions}
               />
           }
           orders={<OrdersPanel compact orders={orders} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbol} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder} onCreateOrder={handleOpenOrderEntry}/>}

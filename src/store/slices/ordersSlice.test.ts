@@ -5,7 +5,7 @@ const assert = (condition: unknown, message: string): void => {
 };
 
 import reducer, { setOrdersSnapshot, setOrderPanelFilters, upsertOrder, updateOrder } from './ordersSlice.js';
-import { fetchOrders } from '../thunks/orders.js';
+import { closePosition, fetchOrders, reversePosition } from '../thunks/orders.js';
 
 const createBaseState = () => reducer(undefined, { type: '@@INIT' });
 
@@ -27,6 +27,26 @@ const baseOrder = {
 };
 
 const stateWithFilledOrder = reducer(createBaseState(), upsertOrder(baseOrder));
+
+const firstPosition = { symbol: 'AAPL', positionKey: 'first-account-position' };
+const secondPosition = { symbol: 'AAPL', positionKey: 'second-account-position' };
+const firstClose = reducer(createBaseState(), closePosition.pending('first-request', firstPosition));
+const bothPending = reducer(firstClose, reversePosition.pending('second-request', secondPosition));
+const firstRejected = reducer(bothPending, closePosition.rejected(new Error('Broker rejected close'),
+  'first-request', firstPosition));
+assert(firstRejected.positionActions[firstPosition.positionKey]?.status === 'failed',
+  'A failed close releases its position for retry');
+assert(firstRejected.positionActions[secondPosition.positionKey]?.status === 'loading',
+  'A failed close leaves another position pending');
+const firstRetried = reducer(firstRejected, closePosition.pending('retry-request', firstPosition));
+const secondCompleted = reducer(firstRetried, reversePosition.fulfilled(baseOrder,
+  'second-request', secondPosition));
+assert(secondCompleted.positionActions[secondPosition.positionKey] === undefined &&
+  secondCompleted.positionActions[firstPosition.positionKey]?.status === 'loading',
+  'A completed order clears only its own pending request');
+const staleFirstResponse = reducer(secondCompleted, closePosition.rejected(new Error('Previous failure'),
+  'first-request', firstPosition));
+assert(staleFirstResponse === secondCompleted, 'A stale response cannot clear a newer request for the same position');
 
 const cancelPendingState = reducer(
   reducer(createBaseState(), upsertOrder({ ...baseOrder, status: 'working', filled: 0 })),

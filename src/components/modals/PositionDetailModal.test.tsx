@@ -3,6 +3,7 @@ import { fireEvent, render, within } from '@testing-library/react';
 import { setLanguage } from '@i18n';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
 import type { PositionItem } from '@features/dashboard/types';
+import { positionActionKey, type PositionActions } from '@features/dashboard/utils/positionActions';
 import type { StrategyPositionExitSummary } from '@services/riskApi';
 
 setLanguage('en');
@@ -39,20 +40,36 @@ try {
   assert.deepEqual(calls, [['MNQ', position]]);
   assert.equal(opened, 0);
 
-  view.rerender(<PositionsPanel {...props} quickCloseStatus="loading" />);
-  for (const button of within(view.getByRole('table')).getAllByRole<HTMLButtonElement>('button', { name: 'Closing…' })) {
-    assert(button.disabled, 'A pending close disables the row actions across positions');
-    fireEvent.click(button);
-  }
-  assert.equal(calls.length, 1);
+  const positionActions: PositionActions = {
+    [positionActionKey(position)]: { kind: 'close', status: 'loading', requestId: 'first-close' }
+  };
+  view.rerender(<PositionsPanel {...props} positionActions={positionActions} />);
+  const pending = selectedRow.getByRole<HTMLButtonElement>('button', { name: 'Closing…' });
+  assert(pending.disabled);
+  fireEvent.click(pending);
+  assert.deepEqual(calls, [['MNQ', position]]);
+  const otherRow = within(rows.find(row => row.textContent?.includes('MNQH7'))!);
+  const otherClose = otherRow.getByRole<HTMLButtonElement>('button', { name: 'Close' });
+  assert(!otherClose.disabled, 'A second contract with the same symbol can still close');
+  fireEvent.click(otherClose);
+  assert.deepEqual(calls, [['MNQ', position], ['MNQ', otherPosition]]);
 
-  view.rerender(<PositionsPanel {...props} />);
   fireEvent.click(selectedRow.getByRole('button', { name: 'Details' }));
   assert.equal(opened, 1);
   const modal = within(view.getByRole('dialog'));
   assert(modal.getByText('Fixture Strategy'));
   assert(modal.getByText('26,081.25'));
   assert(modal.getByText('25,949.75'));
+  fireEvent.click(modal.getByRole('tab', { name: 'Risk & exits' }));
+  assert(modal.getByRole<HTMLButtonElement>('button', { name: 'Closing…' }).disabled);
+  view.rerender(<PositionsPanel {...props} positionActions={{
+    [positionActionKey(otherPosition)]: { kind: 'close', status: 'loading', requestId: 'second-close' },
+    [positionActionKey(position)]: { kind: 'close', status: 'failed', error: 'Close was rejected' }
+  }} />);
+  assert(!selectedRow.getByRole<HTMLButtonElement>('button', { name: 'Close' }).disabled);
+  assert.equal(selectedRow.getByRole('alert').textContent, 'Close was rejected');
+  assert(otherRow.getByRole<HTMLButtonElement>('button', { name: 'Closing…' }).disabled);
+  assert(!otherRow.queryByRole('alert'));
   for (const tab of modal.getAllByRole('tab')) {
     fireEvent.click(tab);
     assert(!modal.queryByRole('region', { name: 'Position protection' }));

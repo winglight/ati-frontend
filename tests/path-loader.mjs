@@ -58,7 +58,8 @@ export async function resolve(specifier, context, nextResolve) {
     const source = `import pkg from ${JSON.stringify(reduxToolkitUrl)};
 export const createSlice = pkg.createSlice;
 export const createAsyncThunk = pkg.createAsyncThunk;
-export const configureStore = pkg.configureStore;`;
+export const configureStore = pkg.configureStore;
+export const isAnyOf = pkg.isAnyOf;`;
     return {
       url: `data:text/javascript,${encodeURIComponent(source)}`,
       shortCircuit: true

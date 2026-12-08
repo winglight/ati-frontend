@@ -52,10 +52,7 @@ const createDispatch = (
       cancelAllSummary: null,
       submitStatus: 'idle',
       submitError: undefined,
-      positionCloseStatus: 'idle',
-      positionCloseError: undefined,
-      positionReverseStatus: 'idle',
-      positionReverseError: undefined,
+      positionActions: {},
       syncStatus: 'idle'
     },
     ...overrides
@@ -271,10 +268,7 @@ const setupFakeTimers = () => {
         cancelAllSummary: null,
         submitStatus: 'idle',
         submitError: undefined,
-        positionCloseStatus: 'idle',
-        positionCloseError: undefined,
-        positionReverseStatus: 'idle',
-        positionReverseError: undefined,
+        positionActions: {},
         syncStatus: 'idle'
       },
       strategies: { items: [] }
@@ -355,10 +349,7 @@ const setupFakeTimers = () => {
           cancelAllSummary: null,
           submitStatus: 'idle',
           submitError: undefined,
-          positionCloseStatus: 'idle',
-          positionCloseError: undefined,
-          positionReverseStatus: 'idle',
-          positionReverseError: undefined,
+          positionActions: {},
           syncStatus: 'idle'
         },
         strategies: { items: [] }

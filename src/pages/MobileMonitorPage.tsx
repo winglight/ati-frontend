@@ -1,5 +1,6 @@
 import {useCopilotAvailability} from '@features/copilot/useCopilotAvailability';
 import { POSITION_PRICE_COLORS } from '@utils/positionPriceColors';
+import { positionActionKey } from '@features/dashboard/utils/positionActions';
 import {wt, useWorkbenchLocale} from '@i18n/workbench';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
@@ -860,7 +861,9 @@ function MobileMonitorPage() {
       return;
     }
     void dispatch(closePosition({
+      positionKey: positionActionKey(position),
       symbol,
+      accountId: position.accountId,
       contractId: position.contractId ?? null,
       localSymbol: position.localSymbol ?? null
     }));
@@ -872,6 +875,7 @@ function MobileMonitorPage() {
       return;
     }
     void dispatch(reversePosition({
+      positionKey: positionActionKey(position),
       symbol,
       contractId: position.contractId ?? null,
       localSymbol: position.localSymbol ?? null
@@ -1022,6 +1026,8 @@ function MobileMonitorPage() {
             </div> : null}
             <div className={styles.positionList}>
               {positions.length ? (showAllPositions ? positions : [positions[positionIndex % positions.length]]).map((position) => {
+                const action = ordersState.positionActions[positionActionKey(position)];
+                const pending = action?.status === 'loading';
                 const exitTarget = resolvePositionExitTarget(position, exitOverlayTargets);
                 const allocations = exitTarget?.strategyPositions ?? [];
                 const owner = allocations.length === 1 && allocations[0].position_qty === position.quantity
@@ -1044,8 +1050,12 @@ function MobileMonitorPage() {
                       <div><span>{l('Target','策略目标')}</span><strong>{target == null ? '—' : formatNumber(target)}</strong></div>
                     </div>
                     <div className={styles.quickActions}>
-                      <button type="button" className={styles.quickAction} onClick={() => handleClosePosition(position)}>{l('Close','平仓')}</button>
-                      <button type="button" className={styles.quickAction} onClick={() => handleReversePosition(position)}>{l('Reverse','反手')}</button>
+                      <button type="button" className={styles.quickAction} disabled={pending} onClick={() => handleClosePosition(position)}>
+                        {pending && action.kind === 'close' ? l('Closing…','平仓中…') : l('Close','平仓')}
+                      </button>
+                      <button type="button" className={styles.quickAction} disabled={pending} onClick={() => handleReversePosition(position)}>
+                        {pending && action.kind === 'reverse' ? l('Reversing…','反手中…') : l('Reverse','反手')}
+                      </button>
                       <button type="button" className={styles.quickAction} onClick={() => handleOpenRisk(position.symbol)}><WorkspaceIcon name="risk" size={15}/>{l('Risk','风控')}</button>
                     </div>
                   </article>

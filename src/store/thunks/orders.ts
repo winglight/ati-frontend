@@ -49,6 +49,7 @@ export interface OrderPanelFilters {
 export interface CreateOrderArgs extends CreateOrderRequest {}
 
 export interface ClosePositionArgs {
+  positionKey: string;
   symbol: string;
   accountId?: string | null;
   contractId?: number | null;
@@ -56,10 +57,15 @@ export interface ClosePositionArgs {
 }
 
 export interface ReversePositionArgs {
+  positionKey: string;
   symbol: string;
   contractId?: number | null;
   localSymbol?: string | null;
 }
+
+const positionOrderAvailable = ({ positionKey }: ClosePositionArgs | ReversePositionArgs,
+  { getState }: { getState: () => RootState }) =>
+  getState().orders.positionActions[positionKey]?.status !== 'loading';
 
 export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs | undefined, { state: RootState }>(
   'orders/fetchOrders',
@@ -217,7 +223,8 @@ export const closePosition = createAsyncThunk<OrderItem, ClosePositionArgs, { st
       thunkAPI.dispatch(addToast({ message: 'paper/sim 账户平仓失败', variant: 'error' }));
       throw error;
     }
-  }
+  },
+  { condition: positionOrderAvailable }
 );
 
 export const reversePosition = createAsyncThunk<OrderItem, ReversePositionArgs, { state: RootState }>(
@@ -238,5 +245,6 @@ export const reversePosition = createAsyncThunk<OrderItem, ReversePositionArgs, 
       thunkAPI.dispatch(addToast({ message: 'paper/sim 账户反向持仓失败', variant: 'error' }));
       throw error;
     }
-  }
+  },
+  { condition: positionOrderAvailable }
 );
