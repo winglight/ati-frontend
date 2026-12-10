@@ -64,6 +64,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
   useEffect(() => {
     const reads = new Map<string, AbortController>();
     let opened = false;
+    let subscribed = false;
     let initial: ReturnType<typeof setTimeout> | undefined;
     let taskUpdate: ReturnType<typeof setTimeout> | undefined;
     async function read<T>(path: string, apply: (value: T) => void, fail: (error: string) => void) {
@@ -87,8 +88,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
       earlier.current?.abort();
       earlier.current = null;
       // A pushed run may have arrived before the initial or reconnect read.
-      setRuns(previous => mergeRuns(previous.filter(run => value.items.some(item => item.id === run.id)
-        || Boolean(value.items[0] && run.createdAt >= value.items[0].createdAt)), value.items));
+      setRuns(previous => mergeRuns(previous.filter(run => !value.items[0] || value.items.some(item => item.id === run.id)
+        || run.createdAt >= value.items[0].createdAt), value.items));
       setNextCursor(value.nextCursor);
       setFirstPage(true);
       setRunError('');
@@ -102,18 +103,28 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
     const socket = subscribeWebSocket({
       name: 'copilot-trading:' + ownerKey, path: '/ws/events', tokenProvider: getToken,
       onOpen: () => {
-        socket.send({action: 'subscribe', topics: [topic]});
-        setConnection('connected');
-        setTaskStatuses({});
-        clearTimeout(initial);
-        sync();
         opened = true;
+        subscribed = false;
+        socket.send({action: 'subscribe', topics: [topic]});
       },
-      onClose: () => setConnection(opened ? 'disconnected' : 'connecting'),
+      onClose: () => {
+        subscribed = false;
+        setConnection(opened ? 'disconnected' : 'connecting');
+      },
       onError: () => setConnection('disconnected'),
       onMessage: raw => {
         try {
           const message = JSON.parse(raw);
+          if (message.type === 'ack' && message.action === 'subscribe' && message.topics?.includes(topic)) {
+            if (!subscribed) {
+              subscribed = true;
+              setConnection('connected');
+              setTaskStatuses({});
+              clearTimeout(initial);
+              sync();
+            }
+            return;
+          }
           if (message.type !== 'event' || message.event !== topic || message.payload?.automation !== true) return;
           const runId = message.payload.runId;
           if (typeof runId === 'string' && /^[0-9a-f]{32}$/.test(runId)) {
@@ -121,6 +132,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               setRuns(previous => mergeRuns(previous, [run]));
               setRunError('');
             }, setRunError);
+          } else if (message.payload.resync === true) {
+            sync();
           } else if (message.payload.taskChanged === true) {
             clearTimeout(taskUpdate);
             taskUpdate = setTimeout(() => refreshTasks.current(), 120);

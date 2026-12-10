@@ -17,11 +17,19 @@ class Socket extends EventTarget {
     Socket.instance = this;
     queueMicrotask(() => {this.readyState = Socket.OPEN; this.dispatchEvent(new Event('open'));});
   }
-  send() {}
+  send(data: string) {
+    const message = JSON.parse(data);
+    if (message.action === 'subscribe') {
+      queueMicrotask(() => this.receive({type: 'ack', action: 'subscribe', topics: message.topics}));
+    }
+  }
   close() { this.readyState = 3; }
   push(payload: unknown) {
+    this.receive({type: 'event', event: 'copilot.conditional.changed', payload});
+  }
+  private receive(message: unknown) {
     const event = new Event('message');
-    Object.assign(event, {data: JSON.stringify({type: 'event', event: 'copilot.conditional.changed', payload})});
+    Object.assign(event, {data: JSON.stringify(message)});
     this.dispatchEvent(event);
   }
 }
@@ -193,6 +201,8 @@ try {
   fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.ok(history.getByText('模拟任务的分析结果。'), 'Deleting a task retains its historical output');
+  await act(async () => {Socket.instance.push({automation: true, resync: true});});
+  await waitFor(() => assert.equal(historyReads, 2, 'Recovery pushes trigger one history read'));
   fireEvent.click(view.getByRole('tab', {name: '普通对话'}));
   assert.ok(view.getByRole('tabpanel', {name: '普通对话'}));
 } finally {
