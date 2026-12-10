@@ -25,11 +25,12 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
     name: 'MNQ', symbol: 'MNQ', timeframe: '5m', session: 'ETH', timezone: DEFAULT_MARKET_TIMEZONE,
     start: null, end: null, interval: 15, mode: 'hybrid', prompt: t('copilot.chartPrompt'), autoExecute: false, quantity: 1,
   });
+  const [enabled, setEnabled] = useState(task?.enabled ?? false);
   const [requestId] = useState(() => task ? undefined : crypto.randomUUID().replace(/-/g, ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const invalidWindow = Boolean(config.start) !== Boolean(config.end) || Boolean(config.start && config.start === config.end);
-  const unchanged = task && JSON.stringify(task.config) === JSON.stringify(config);
+  const unchanged = task && enabled === task.enabled && JSON.stringify(task.config) === JSON.stringify(config);
 
   function change<K extends keyof TaskConfig>(key: K, value: TaskConfig[K]) {
     setConfig(previous => ({...previous, [key]: value}));
@@ -41,7 +42,7 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
       const path = task ? '/tasks/' + encodeURIComponent(task.id) : '/tasks';
       onSave(await automationRequest<TradingTask>(
         getToken, path + '?accountId=' + encodeURIComponent(account.accountId),
-        task ? 'PUT' : 'POST', {revision: task?.revision ?? 0, config, requestId},
+        task ? 'PUT' : 'POST', {revision: task?.revision ?? 0, config, enabled, requestId},
       ));
     } catch (error) {
       setError((error as Error).message);
@@ -89,6 +90,7 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
         </label>
       </div>
       {invalidWindow && <p className={styles.error} role="status">{label('invalidWindow')}</p>}
+      {config.start && config.end && config.end < config.start && <p className={styles.muted}>{label('endsNextDay')}</p>}
       <label className={buttons.field}>{label('prompt')}
         <textarea required rows={4} maxLength={6000} value={config.prompt} onChange={event => change('prompt', event.target.value)}/>
       </label>
@@ -101,7 +103,11 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
         <input type="number" required min={1} max={100} value={config.quantity}
           onChange={event => change('quantity', Number(event.target.value))}/>
       </label>}
-      <p className={styles.muted}>{label('savePaused')}</p>
+      <label className={buttons.toggle}>
+        <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>
+        {label('enableSchedule')}
+      </label>
+      <p className={styles.muted}>{label('enableScheduleHelp')}</p>
       <div className={buttons.actions}>
         <button type="button" className={buttons.secondaryButton} disabled={busy} onClick={onClose}>{t('modals.common.cancel')}</button>
         <button type="submit" className={buttons.primaryButton}

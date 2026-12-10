@@ -52,7 +52,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname.endsWith('/automation/tasks') || url.pathname.endsWith('/automation/tasks/' + run.taskId)) {
     if (init?.method === 'POST' || init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
-      task = {...account, id: run.taskId, revision: body.revision + 1, enabled: init.method === 'POST', config: body.config};
+      task = {...account, id: run.taskId, revision: body.revision + 1, enabled: body.enabled, config: body.config};
       return json(task);
     }
     if (init?.method === 'DELETE') {
@@ -110,14 +110,20 @@ try {
   assert.equal((modal.getByLabelText('K 线周期') as HTMLSelectElement).value, '5m');
   const zone = modal.getByRole('combobox', {name: /市场时区/}) as HTMLSelectElement;
   assert.equal(zone.value, 'America/New_York');
-  fireEvent.change(zone, {target: {value: 'Asia/Shanghai'}});
-  fireEvent.change(modal.getByLabelText('开始时间'), {target: {value: '09:30'}});
-  fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '16:00'}});
+  fireEvent.change(modal.getByLabelText('开始时间'), {target: {value: '07:30'}});
+  fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '05:00'}});
+  assert.ok(modal.getByText('结束时间为次日。'));
+  fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '17:00'}});
+  assert.equal(modal.queryByText('结束时间为次日。'), null);
   fireEvent.change(modal.getByLabelText('最长复评间隔（分钟）'), {target: {value: '30'}});
+  fireEvent.click(modal.getByRole('checkbox', {name: '启用定时任务'}));
   fireEvent.submit(modal.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
-  assert.equal(task?.config.timezone, 'Asia/Shanghai');
+  assert.equal(task?.config.timezone, 'America/New_York');
+  assert.equal(task?.config.start, '07:30');
+  assert.equal(task?.config.end, '17:00');
   assert.equal(task?.config.interval, 30);
+  assert.equal(task?.enabled, true);
   await waitFor(() => assert(panel.getByRole('button', {name: '编辑'})));
 
   const afterWrite = taskReads;
@@ -182,6 +188,7 @@ try {
   fireEvent.submit(edit.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.equal(task?.config.name, '改名后');
+  assert.equal(task?.enabled, true, 'Editing an enabled schedule keeps it enabled');
   fireEvent.click(panel.getByRole('button', {name: '删除'}));
   fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
