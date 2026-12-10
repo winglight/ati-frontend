@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@i18n';
-import { wt } from '@i18n/workbench';
-import NavigationHint from './NavigationHint';
 import styles from './ThemeMenu.module.css';
 
 export const themeColors = [
@@ -51,8 +49,7 @@ export default function ThemeMenu() {
   const closeAndFocus = () => { setOpen(false); trigger.current?.focus(); };
   const label = en ? 'Theme color' : '主题颜色';
   return <>
-    <NavigationHint text={wt('更改界面的主题颜色。')} disabled={open}>
-    <button ref={trigger} className={styles.trigger} type="button" aria-label={label}
+    <button ref={trigger} className={styles.trigger} type="button" aria-label={label} title={label}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? 'theme-color-menu' : undefined}
       onClick={() => {
         setTop(Math.max(8, Math.min(trigger.current?.getBoundingClientRect().top ?? 8, window.innerHeight - 205)));
@@ -60,7 +57,6 @@ export default function ThemeMenu() {
       }}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.6 1.6 0 0 1 .8-3H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3Z"/><circle cx="8" cy="9" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="9" r="1"/></svg>
     </button>
-    </NavigationHint>
     {open ? createPortal(<div ref={menu} id="theme-color-menu" role="menu" aria-label={label} className={styles.menu} style={{top}}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); closeAndFocus(); }
@@ -71,11 +67,10 @@ export default function ThemeMenu() {
         if (next >= 0) { event.preventDefault(); items[next]?.focus(); }
       }}>
       <strong>{label}</strong>
-      {themeColors.map(theme => <NavigationHint key={theme.id} text={wt('使用{{color}}作为界面的主题颜色。', {color: en ? theme.en : theme.zh})}>
-      <button type="button" role="menuitemradio" aria-checked={color === theme.id} tabIndex={-1}
+      {themeColors.map(theme => <button key={theme.id} type="button" title={en ? theme.en : theme.zh} role="menuitemradio" aria-checked={color === theme.id} tabIndex={-1}
         onClick={() => { setColor(theme.id); closeAndFocus(); }}>
         <span className={styles.swatch} style={{background: theme.primary}}/>{en ? theme.en : theme.zh}<span aria-hidden="true">{color === theme.id ? '✓' : ''}</span>
-      </button></NavigationHint>)}
+      </button>)}
     </div>, document.body) : null}
   </>;
 }
