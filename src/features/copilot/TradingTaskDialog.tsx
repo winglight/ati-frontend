@@ -91,6 +91,9 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
       </div>
       {invalidWindow && <p className={styles.error} role="status">{label('invalidWindow')}</p>}
       {config.start && config.end && config.end < config.start && <p className={styles.muted}>{label('endsNextDay')}</p>}
+      {config.interval > 0 && config.interval % 5 !== 0 && <p className={styles.muted}>
+        {t('copilot.automation.roundedInterval', {minutes: Math.ceil(config.interval / 5) * 5})}
+      </p>}
       <label className={buttons.field}>{label('prompt')}
         <textarea required rows={4} maxLength={6000} value={config.prompt} onChange={event => change('prompt', event.target.value)}/>
       </label>

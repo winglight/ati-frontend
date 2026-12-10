@@ -37,8 +37,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
   const label = (key: string) => t('copilot.automation.' + key);
   const conclusion = (decision?: string | null) => decision && conclusions.has(decision)
     ? t('copilot.recommendation.' + decision) : label('noConclusion');
-  const dateTime = (seconds: number, timeZone?: string) => {
-    const options = {dateStyle: 'short', timeStyle: 'short'} as const;
+  const dateTime = (seconds: number, timeZone?: string, timeStyle: 'short' | 'medium' = 'short') => {
+    const options = {dateStyle: 'short', timeStyle} as const;
     try {
       return new Intl.DateTimeFormat(i18n.resolvedLanguage, {...options, timeZone}).format(seconds * 1000);
     } catch {
@@ -254,7 +254,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
           <div className={styles.taskSchedule}>
             <p className={styles.muted}>{label(task.config.session)} · {task.config.timezone}
               {task.config.start && ' · ' + task.config.start + '–' + task.config.end}</p>
-            {task.enabled && task.nextAt && <p className={styles.muted}>{label('nextRun')} {dateTime(task.nextAt, task.config.timezone)}</p>}
+            {task.enabled && task.nextAt && <p className={styles.muted}>{label('nextRun')} {dateTime(task.nextAt, task.config.timezone, 'medium')}</p>}
             {task.enabled && (task.planState || status.startsWith('COPILOT_')) && <p className={styles.muted}>
               {[task.planState && monitorState(task.planState),
                 task.planExpiresAt && monitorExpiry(task.planExpiresAt, task.config.timezone),
@@ -308,8 +308,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               {conclusion(run.state === 'completed' ? run.recommendation : null)}
             </strong>
             <span className={styles.muted}>{run.symbol} · {run.timeframe} · {run.environment} · {label(run.cause)}</span>
-            <span className={styles.status} data-state={run.state}>{t('copilot.states.' + run.state, {defaultValue: run.state})}</span>
-            <time className={styles.muted} dateTime={new Date(run.createdAt * 1000).toISOString()}>{dateTime(run.createdAt)}</time>
+            {failure && <span className={styles.status} data-state="error">{label('runErrorBadge')}</span>}
+            <time className={styles.muted} dateTime={new Date(run.createdAt * 1000).toISOString()}>{dateTime(run.createdAt, undefined, 'medium')}</time>
             {failure && <span className={`${styles.error} ${styles.runFailure}`}>{failure}</span>}
             {monitor && <span className={`${styles.muted} ${styles.runFailure}`}>
               {[monitorState(monitor.status), monitorReason,

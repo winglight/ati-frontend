@@ -59,11 +59,11 @@
   color: var(--color-text-secondary);
   font-size: 11px;
 }
-.status[data-enabled='true'], .status[data-state='running'], .status[data-state='completed'] {
+.status[data-enabled='true'] {
   background: var(--color-primary-soft);
   color: var(--color-primary);
 }
-.status[data-state='failed'], .status[data-state='outcome_unknown'] { color: var(--color-danger); }
+.status[data-state='error'] { color: var(--color-danger); }
 .connection { display: inline-flex; align-items: center; gap: 5px; }
 .connection::before {
   content: '';

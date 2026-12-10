@@ -40,8 +40,8 @@ globalThis.WebSocket = Socket as unknown as typeof WebSocket;
 setLanguage('zh');
 const account = {accountId: 'fixture-paper', environment: 'PAPER'};
 const run: TradingRun = {id: 'b'.repeat(32), taskId: 'a'.repeat(32), revision: 2, cause: 'scheduled', name: 'MNQ',
-  symbol: 'MNQ', timeframe: '5m', environment: 'PAPER', state: 'completed', createdAt: 1795791600,
-  updatedAt: 1795791601, answer: '模拟任务的分析结果。',
+  symbol: 'MNQ', timeframe: '5m', environment: 'PAPER', state: 'completed', createdAt: 1795791605,
+  updatedAt: 1795791606, answer: '模拟任务的分析结果。',
   planMonitor: {status: 'waiting_breakout', expiresAt: 1795793400, revision: 1}};
 const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT_REQUEST_FAILED', 'COPILOT_TEST_FAILURE'].map((errorCode, index) => ({
   ...run, id: String(index).repeat(32), name: '失败任务', state: 'failed', answer: undefined, planMonitor: undefined, errorCode,
@@ -123,14 +123,16 @@ try {
   assert.ok(modal.getByText('结束时间为次日。'));
   fireEvent.change(modal.getByLabelText('结束时间'), {target: {value: '17:00'}});
   assert.equal(modal.queryByText('结束时间为次日。'), null);
-  fireEvent.change(modal.getByLabelText('最长复评间隔（分钟）'), {target: {value: '30'}});
+  fireEvent.change(modal.getByLabelText('定时复评间隔（分钟）'), {target: {value: '7'}});
+  assert.ok(modal.getByText('按五分钟刻度对齐后，定时分析每 10 分钟执行一次。'));
+  fireEvent.change(modal.getByLabelText('定时复评间隔（分钟）'), {target: {value: '10'}});
   fireEvent.click(modal.getByRole('checkbox', {name: '启用定时任务'}));
   fireEvent.submit(modal.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.equal(task?.config.timezone, 'America/New_York');
   assert.equal(task?.config.start, '07:30');
   assert.equal(task?.config.end, '17:00');
-  assert.equal(task?.config.interval, 30);
+  assert.equal(task?.config.interval, 10);
   assert.equal(task?.enabled, true);
   await waitFor(() => assert(panel.getByRole('button', {name: '编辑'})));
 
@@ -157,6 +159,10 @@ try {
   const history = within(panel.getByRole('region', {name: '执行记录'}));
   const observationTitle = history.getByText('行情观察', {selector: 'summary strong'});
   assert.equal(observationTitle.getAttribute('title'), '行情分析示例');
+  const observationRow = observationTitle.closest('summary')!;
+  assert.equal(observationRow.querySelector('[data-state]'), null);
+  assert.match(observationRow.querySelector('time')?.textContent ?? '', /:05/);
+  assert.equal(history.getAllByText('错误', {selector: '[data-state="error"]'}).length, failures.length);
   fireEvent.click(observationTitle);
   assert.ok(history.getByText('最新成交为 100。'));
   assert.ok(history.getByText(/^建议价位 · 仅供分析/));
