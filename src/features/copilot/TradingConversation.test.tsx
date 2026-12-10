@@ -134,14 +134,16 @@ try {
   assert.equal(historyReads, 1, 'Run pushes only read the changed record');
   assert.equal(pushedReads, 1);
   assert.ok(panel.getByText('分析中'));
-  assert.ok(panel.getByText('观望'));
+  assert.ok(panel.getByText('观望', {selector: 'strong'}));
   for (const name of ['编辑', '暂停', '删除']) {
     const action = panel.getByRole('button', {name});
     assert.equal(action.textContent, '');
     assert.ok(action.querySelector('svg'));
   }
   const history = within(panel.getByRole('region', {name: '执行记录'}));
-  fireEvent.click(history.getByText('行情分析示例', {selector: 'strong'}));
+  const observationTitle = history.getByText('行情观察', {selector: 'summary strong'});
+  assert.equal(observationTitle.getAttribute('title'), '行情分析示例');
+  fireEvent.click(observationTitle);
   assert.ok(history.getByText('最新成交为 100。'));
   assert.ok(history.getByText(/^建议价位 · 仅供分析/));
   assert.ok(history.getByText('建议价位未能对应本次快照中可用于执行的价格，未启动监控。'));
@@ -168,7 +170,10 @@ try {
   assert.equal(historyReads, 1);
   assert.equal(taskReads, afterWrite);
   assert.equal(pushedReads, 2);
-  fireEvent.click(history.getByText('MNQ', {selector: 'strong'}));
+  const pendingConclusion = history.getByText(/^等待.*回踩/).closest('summary')!;
+  assert.equal(pendingConclusion.querySelector('strong')?.textContent?.trim(), '暂无结论');
+  assert.match(pendingConclusion.textContent ?? '', /MNQ · 5m · PAPER/);
+  fireEvent.click(pendingConclusion);
   assert.ok(history.getByText('模拟任务的分析结果。'));
 
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));

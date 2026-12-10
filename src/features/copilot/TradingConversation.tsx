@@ -13,6 +13,7 @@ import TradingTaskDialog from './TradingTaskDialog';
 import styles from './TradingConversation.module.css';
 
 const topic = 'copilot.conditional.changed';
+const conclusions = new Set(['OBSERVATION', 'HOLD', 'CONDITIONAL', 'IMMEDIATE']);
 type TaskList = {items: TradingTask[]; account: TradingAccount | null};
 type Dialog = {kind: 'create'} | {kind: 'edit' | 'delete'; task: TradingTask};
 type TaskStatus = Pick<TradingTask, 'status' | 'nextAt' | 'decision' | 'planState' | 'planExpiresAt'>;
@@ -34,6 +35,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
 }) {
   const {t, i18n} = useTranslation();
   const label = (key: string) => t('copilot.automation.' + key);
+  const conclusion = (decision?: string | null) => decision && conclusions.has(decision)
+    ? t('copilot.recommendation.' + decision) : label('noConclusion');
   const dateTime = (seconds: number, timeZone?: string) => {
     const options = {dateStyle: 'short', timeStyle: 'short'} as const;
     try {
@@ -225,14 +228,13 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         const toggleLabel = label(task.enabled ? 'pause' : 'enable');
         return <li key={task.id} className={styles.task}>
           <div className={styles.identity}>
-            <strong>{task.config.name}</strong>
+            <strong title={task.config.name !== task.config.symbol ? task.config.name : undefined}>
+              {conclusion(task.enabled ? task.decision : null)}
+            </strong>
             <span className={styles.status} data-enabled={task.enabled}>
               {label(status.startsWith('COPILOT_') ? 'taskUnavailable' : status)}
             </span>
           </div>
-          {task.enabled && task.decision && <span className={`${styles.status} ${styles.decision}`}>
-            {t('copilot.recommendation.' + task.decision, {defaultValue: task.decision})}
-          </span>}
           <div className={`${styles.muted} ${styles.taskConfig}`}>
             {task.config.symbol} · {task.config.timeframe} · {task.environment} · {label(task.config.mode)} · {task.config.interval} {label('minutes')}
           </div>
@@ -289,7 +291,9 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         return <li key={run.id} className={styles.run}>
         <details>
           <summary>
-            <strong>{run.name}</strong>
+            <strong title={run.name !== run.symbol ? run.name : undefined}>
+              {conclusion(run.state === 'completed' ? run.recommendation : null)}
+            </strong>
             <span className={styles.muted}>{run.symbol} · {run.timeframe} · {run.environment} · {label(run.cause)}</span>
             <span className={styles.status} data-state={run.state}>{t('copilot.states.' + run.state, {defaultValue: run.state})}</span>
             <time className={styles.muted} dateTime={new Date(run.createdAt * 1000).toISOString()}>{dateTime(run.createdAt)}</time>
@@ -302,7 +306,6 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
           </summary>
           <div className={styles.output}>
             <p className={styles.muted}>{label('revision')} {run.revision}</p>
-            {run.recommendation && <strong>{t('copilot.recommendation.' + run.recommendation, {defaultValue: run.recommendation})}</strong>}
             {monitor?.lastBarEnd && <p className={styles.muted}>
               {t('copilot.automation.monitorLastClose', {time: dateTime(Date.parse(monitor.lastBarEnd) / 1000)})}
             </p>}
