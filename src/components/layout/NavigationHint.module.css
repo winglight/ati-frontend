@@ -1,0 +1,23 @@
+.anchor {
+  display: block;
+  flex: none;
+}
+
+.overlay {
+  position: fixed;
+  z-index: 550;
+  transform: translateY(-50%);
+  padding-inline-start: 8px;
+}
+
+.bubble {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #25334a;
+  color: #fff;
+  box-shadow: 0 3px 12px #0f172a38;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
