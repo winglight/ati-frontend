@@ -2515,6 +2515,7 @@
       "taskList": "Trading tasks",
       "runList": "Execution history",
       "noTasks": "No trading tasks yet.",
+      "noConclusion": "No conclusion",
       "noRuns": "No execution records yet.",
       "newTask": "New task",
       "editTask": "Edit trading task",

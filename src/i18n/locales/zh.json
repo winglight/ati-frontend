@@ -2515,6 +2515,7 @@
       "taskList": "交易任务",
       "runList": "执行记录",
       "noTasks": "暂无交易任务。",
+      "noConclusion": "暂无结论",
       "noRuns": "暂无执行记录。",
       "newTask": "新建任务",
       "editTask": "编辑交易任务",
