@@ -52,7 +52,7 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
     if(!token)return;let active=true;let opened=false;
     let pending: ReturnType<typeof setTimeout> | undefined;
     let pendingCopilot: ReturnType<typeof setTimeout> | undefined;
-    const accountTopics = ['strategy_spec.metrics', 'orders.fill', 'orders.sync', 'strategy_spec.reports'];
+    const accountTopics = ['strategy_spec.metrics', 'orders.fill', 'strategy_spec.reports'];
     const detailTopics = copilotDetails ? ['orders.status', 'copilot.conditional.changed'] : [];
     const topics = [...accountTopics, ...detailTopics];
     const subscription=subscribeWebSocket({name:'report-performance',path:'/ws/events',tokenProvider:()=>token,

@@ -19,7 +19,6 @@ import {
   closePosition,
   fetchOrders,
   reversePosition,
-  syncOrdersWithBroker,
   submitOrder
 } from '@store/thunks/orders';
 import { loadServiceStatuses } from '@store/thunks/system';
@@ -552,7 +551,7 @@ function MobileMonitorPage() {
   useEffect(() => {
     if (moreLoaded && servicesStatus === 'idle') void dispatch(loadServiceStatuses());
   }, [moreLoaded, servicesStatus, dispatch]);
-  const pushedLedgerRevision = useVisibleRefresh(accountLoaded || chartsLoaded || sheet?.type === 'equityCurve', ['orders.fill', 'orders.sync']);
+  const pushedLedgerRevision = useVisibleRefresh(accountLoaded || chartsLoaded || sheet?.type === 'equityCurve', ['orders.fill']);
   const ledgerRevision = pushedLedgerRevision + manualRevision;
   const applyWatchlist = useWatchlistRealtime({scopeKey: accountLoaded ? scopeKey : null, getToken, onSnapshot: (groups) => {setWatchlistGroups(groups); setWatchlistStatus('succeeded');}});
 
@@ -851,10 +850,6 @@ function MobileMonitorPage() {
     setCalendarAnchor((current) => shiftMonthAnchor(current, dx < 0 ? 1 : -1));
   };
 
-  const handleSyncOrders = () => {
-    void dispatch(syncOrdersWithBroker());
-  };
-
   const handleClosePosition = (position: PositionItem) => {
     const symbol = position.symbol;
     if (!window.confirm(l(`Submit a close-position instruction for ${symbol}?`, `确认提交 ${symbol} 平仓指令？`))) {
@@ -1082,9 +1077,6 @@ function MobileMonitorPage() {
                 <button type="button" className={styles.iconButton} onClick={openFilterSheet} aria-label={l('Filter', '筛选')}>
                   <WorkspaceIcon name="filter"/>{activeOrderFilterCount ? <sup>{activeOrderFilterCount}</sup> : null}
                 </button>
-                <button type="button" className={styles.iconButton} onClick={handleSyncOrders} disabled={ordersState.syncStatus === 'loading'} aria-label={ordersState.syncStatus === 'loading' ? l('Syncing', '同步中') : l('Sync', '同步')}>
-                  <WorkspaceIcon name="refresh"/>
-                </button>
                 <button type="button" className={styles.iconButton} aria-label={l('New Order', '新建订单')} onClick={() => setOrderEntryOpen(true)}><WorkspaceIcon name="plus"/></button>
               </div>
             </div>
@@ -1096,7 +1088,7 @@ function MobileMonitorPage() {
             <div className={styles.compactStats}>
               <span>• {l('Working (page)', '本页待成交')} <strong>{activeOrders.length}</strong></span>
               <span>• {l('Rejected (page)', '本页拒单')} <strong>{rejectedOrders.length}</strong></span>
-              <span>{ordersState.syncStatus === 'failed' ? l('Sync failed', '同步失败') : ordersState.lastUpdated ? formatTime(ordersState.lastUpdated) : '—'}</span>
+              <span>{ordersState.lastUpdated ? formatTime(ordersState.lastUpdated) : '—'}</span>
             </div>
             <div className={styles.listStack}>
               {ordersState.error ? <div role="alert" className={styles.negative}>{ordersState.error}<button type="button" className={styles.ghostButton} onClick={() => void dispatch(fetchOrders({ page: ordersState.page, pageSize: MOBILE_ORDERS_PAGE_SIZE }))}>{l('Retry', '重试')}</button></div> : null}

@@ -158,22 +158,6 @@ export interface CancelAllOrdersResponse {
   [key: string]: unknown;
 }
 
-export interface SyncOrdersResponsePayload {
-  accepted?: boolean | null;
-  job_id?: string | null;
-  started?: boolean | null;
-  status?: string | null;
-  received_at?: string | null;
-}
-
-export interface SyncOrdersResult {
-  accepted: boolean;
-  jobId: string;
-  started: boolean;
-  status: string;
-  receivedAt: string;
-}
-
 export class OrdersApiError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
@@ -1077,27 +1061,6 @@ export const cancelAllOrders = async (
     init.body = JSON.stringify({ reason: options.reason });
   }
   return requestJson<CancelAllOrdersResponse>('/orders/cancel_all', token, init);
-};
-
-export const syncOrders = async (token: string): Promise<SyncOrdersResult> => {
-  const payload = await requestJson<SyncOrdersResponsePayload>(
-    '/orders/sync',
-    token,
-    { method: 'POST' },
-    { errorMessage: '同步订单状态失败' }
-  );
-  const accepted = payload.accepted !== false;
-  const jobIdRaw = typeof payload.job_id === 'string' ? payload.job_id.trim() : '';
-  const statusRaw = typeof payload.status === 'string' ? payload.status.trim() : '';
-  const receivedAt =
-    typeof payload.received_at === 'string' ? payload.received_at : new Date().toISOString();
-  return {
-    accepted,
-    jobId: jobIdRaw || `orders-sync-${Date.now()}`,
-    started: payload.started !== false,
-    status: statusRaw || (payload.started === false ? 'already_running' : 'running'),
-    receivedAt
-  };
 };
 
 export const createOrder = async (

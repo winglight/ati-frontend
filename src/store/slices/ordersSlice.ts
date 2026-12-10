@@ -9,8 +9,7 @@ import {
   closePosition,
   fetchOrders,
   reversePosition,
-  submitOrder,
-  syncOrdersWithBroker
+  submitOrder
 } from '@store/thunks/orders';
 import type { FetchOrdersResult, OrderPanelFilters } from '@store/thunks/orders';
 
@@ -45,8 +44,6 @@ interface OrdersState {
   submitError?: string;
   positionActions: PositionActions;
   lastCreatedOrderId?: string;
-  syncStatus: RequestStatus;
-  syncError?: string;
 }
 
 const createInitialFilters = (): OrdersFilters => ({
@@ -70,8 +67,7 @@ const initialState: OrdersState = {
   bulkCancelStatus: 'idle',
   cancelAllSummary: null,
   submitStatus: 'idle',
-  positionActions: {},
-  syncStatus: 'idle'
+  positionActions: {}
 };
 
 const mergeRawPayload = (
@@ -372,19 +368,6 @@ const ordersSlice = createSlice({
         state.activeFetchRequestId = undefined;
         state.status = 'failed';
         state.error = action.error.message ?? '订单列表加载失败';
-      })
-      .addCase(syncOrdersWithBroker.pending, (state) => {
-        state.syncStatus = 'loading';
-        state.syncError = undefined;
-      })
-      .addCase(syncOrdersWithBroker.fulfilled, (state, action) => {
-        state.syncStatus = 'succeeded';
-        state.syncError = undefined;
-        state.lastUpdated = action.payload.receivedAt;
-      })
-      .addCase(syncOrdersWithBroker.rejected, (state, action) => {
-        state.syncStatus = 'failed';
-        state.syncError = action.error.message ?? '同步订单失败';
       })
       .addCase(cancelOrderById.pending, (state, action) => {
         if (!state.cancellingIds.includes(action.meta.arg.id)) {

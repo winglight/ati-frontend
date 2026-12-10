@@ -36,7 +36,6 @@ const auditToolLabel = (tool: AuditToolDefinition, field: 'title' | 'description
   const english: Record<string, {title: string; description: string}> = {
     services_healthz_check: {title: 'Service health check', description: 'Check managed service health and core functional endpoints.'},
     spec_strategy_signal_check: {title: 'SPEC strategy signal check', description: 'Inspect subscriptions, processing, signals, risk and orders to identify why a deployment has not traded.'},
-    orders_sync_reconcile: {title: 'Order sync and consistency repair', description: 'Request the native order backfill and verify order, fill and position consistency.'}
   };
   return l(english[tool.id]?.[field] ?? tool[field], tool[field]);
 };
