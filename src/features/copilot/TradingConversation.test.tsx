@@ -49,7 +49,7 @@ const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT
 const observation: TradingRun = {...run, id: 'c'.repeat(32), name: '行情分析示例', planMonitor: undefined,
   recommendation: 'OBSERVATION', answer: '最新成交为 100。',
   suggestedPlan: {side: 'buy', entryPrice: '100', stopLossPrice: '98', takeProfitPrices: ['110']},
-  analysisNotes: ['COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED']};
+  analysisNotes: ['COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED', 'COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED']};
 let task: TradingTask | undefined;
 let taskReads = 0;
 let historyReads = 0;
@@ -167,6 +167,7 @@ try {
   assert.ok(history.getByText('最新成交为 100。'));
   assert.ok(history.getByText(/^建议价位 · 仅供分析/));
   assert.ok(history.getByText('建议价位未能对应本次快照中可用于执行的价格，未启动监控。'));
+  assert.ok(history.getByText('价格已触及计划止损，未启动监控。'));
   for (const message of [
     'AI 推理未在本轮分析时限内完成。',
     '本次执行失败，原记录未保存具体原因。',

@@ -2297,6 +2297,9 @@
         "COPILOT_CONDITIONAL_BAR_CLOCK_UNKNOWN": "The original candle schedule could not be verified.",
         "COPILOT_CONDITIONAL_RETEST_FAILED": "The later candle did not hold the breakout level.",
         "COPILOT_CONDITIONAL_EXIT_LEVEL_ALREADY_TOUCHED": "A protection or exit level was reached before entry.",
+        "COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED": "Price has already reached the proposed stop loss. Monitoring did not start.",
+        "COPILOT_CONDITIONAL_PRE_ARM_TARGET_TOUCHED": "Price has already reached the proposed take profit. Monitoring did not start.",
+        "COPILOT_CONDITIONAL_PRE_ARM_TRADE_UNAVAILABLE": "A recent trade could not be verified for this contract. Monitoring did not start.",
         "COPILOT_CONDITIONAL_RETEST_TIMEOUT": "No qualifying retest arrived within the allowed candles.",
         "COPILOT_CONDITIONAL_EXPIRED": "The monitoring period ended.",
         "COPILOT_CONDITIONAL_ADVICE_EXPIRED": "The suggestion expired before confirmation. Request a fresh chart plan.",
@@ -2498,6 +2501,7 @@
         "COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED": "The suggested levels could not be linked to eligible prices in this snapshot. Monitoring was not started.",
         "COPILOT_OUTPUT_PLAN_INVALID": "The suggested plan could not be enabled.",
         "COPILOT_OUTPUT_PLAN_QUALITY": "The suggested plan fell below the configured reward-to-risk minimum.",
+        "COPILOT_ADVICE_STOP_TOO_CLOSE_FOR_VOLATILITY": "The stop distance was smaller than the recent median five-minute true range. Monitoring did not start.",
         "COPILOT_AUTOMATION_WATCH_INVALID": "The suggested price watches could not be enabled."
       },
       "monitoring_plan": "Monitoring plan · AI review paused",

@@ -2297,6 +2297,9 @@
         "COPILOT_CONDITIONAL_BAR_CLOCK_UNKNOWN": "无法核实首次可用 K 线的时点。",
         "COPILOT_CONDITIONAL_RETEST_FAILED": "后续收盘未守住突破价位。",
         "COPILOT_CONDITIONAL_EXIT_LEVEL_ALREADY_TOUCHED": "入场前已触及止损或止盈价位。",
+        "COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED": "价格已触及计划止损，未启动监控。",
+        "COPILOT_CONDITIONAL_PRE_ARM_TARGET_TOUCHED": "价格已触及计划止盈，未启动监控。",
+        "COPILOT_CONDITIONAL_PRE_ARM_TRADE_UNAVAILABLE": "未能核实该合约的最新成交，未启动监控。",
         "COPILOT_CONDITIONAL_RETEST_TIMEOUT": "在限定根数内没有满足回踩条件。",
         "COPILOT_CONDITIONAL_EXPIRED": "监控有效期已结束。",
         "COPILOT_CONDITIONAL_ADVICE_EXPIRED": "推荐在确认前已过期，请重新分析图表生成计划。",
@@ -2498,6 +2501,7 @@
         "COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED": "建议价位未能对应本次快照中可用于执行的价格，未启动监控。",
         "COPILOT_OUTPUT_PLAN_INVALID": "建议的交易计划未能启用。",
         "COPILOT_OUTPUT_PLAN_QUALITY": "建议计划未达到已配置的最低收益风险比。",
+        "COPILOT_ADVICE_STOP_TOO_CLOSE_FOR_VOLATILITY": "止损距离小于近期五分钟真实波幅中位数，未启动监控。",
         "COPILOT_AUTOMATION_WATCH_INVALID": "建议的价格观察条件未能启用。"
       },
       "monitoring_plan": "计划监控中 · AI 复评已暂停",

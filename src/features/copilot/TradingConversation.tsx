@@ -329,7 +329,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               {' · '}{label('entryPrice')} {suggestion.entryPrice} · {label('stopLoss')} {suggestion.stopLossPrice} · {label('takeProfit')} {suggestion.takeProfitPrices.join(' / ')}
             </p>}
             {run.analysisNotes?.map(code => <p key={code} className={styles.muted}>
-              {t(['copilot.automation.analysisReason.' + code, 'copilot.errors.' + code], {
+              {t(['copilot.automation.analysisReason.' + code, 'copilot.conditional.reason.' + code, 'copilot.errors.' + code], {
                 defaultValue: t('copilot.automation.analysisNote', {code}),
               })}
             </p>)}

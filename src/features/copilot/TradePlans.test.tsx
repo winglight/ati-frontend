@@ -376,6 +376,20 @@ try{
     firstEligibleBarStart:'2026-11-26T05:35:00Z',lastEligibleCloseAt,expiresAt:lastEligibleCloseAt+60};
   get=()=>send({...base,conditionalPlan:preparedShort,previewBinding:protectedBinding,
     monitoringPolicy:{minMinutes:15,maxMinutes:60,stepMinutes:5,defaultMinutes:30}});
+  post=()=>send({detail:{code:'COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED'}},409);
+  const stopReached=fixture(false,[short]);
+  fireEvent.click(stopReached.getByRole('button',{name:'Short'}));
+  const confirmStopReached=await stopReached.findByRole('button',{name:'Confirm conditional entry'});
+  await waitFor(()=>assert(!disabled(confirmStopReached)));
+  fireEvent.click(confirmStopReached);
+  await waitFor(()=>assert(stopReached.getByText('Price has already reached the proposed stop loss. Monitoring did not start.')));
+  assert.equal(stopReached.getAllByRole('alert').length,1,'A known pre-admission rejection has no unresolved write');
+  assert(disabled(confirmStopReached));
+  fireEvent.click(stopReached.getByRole('button',{name:'Refresh verified status'}));
+  await waitFor(()=>assert(!disabled(confirmStopReached)));
+  assert.deepEqual(calls.map(c=>c.method),['GET','POST','GET']);
+
+  cleanup();clearSessionCaches();calls.length=0;
   post=()=>send(activeShort);
   let pushed:Parameters<typeof conditionalTransport.subscribe>[0]['onMessage'];
   conditionalTransport.subscribe=options=>{pushed=options.onMessage;return socket as ReturnType<typeof conditionalTransport.subscribe>;};
