@@ -2502,6 +2502,7 @@
         "COPILOT_OUTPUT_PLAN_INVALID": "建议的交易计划未能启用。",
         "COPILOT_OUTPUT_PLAN_QUALITY": "建议计划未达到已配置的最低收益风险比。",
         "COPILOT_ADVICE_STOP_TOO_CLOSE_FOR_VOLATILITY": "止损距离小于近期五分钟真实波幅中位数，未启动监控。",
+        "COPILOT_ADVICE_ATR_LEVELS_UNAVAILABLE": "按 ATR、合约跳动单位和收益风险比，无法计算有效的保护价。",
         "COPILOT_AUTOMATION_WATCH_INVALID": "建议的价格观察条件未能启用。"
       },
       "monitoring_plan": "计划监控中 · AI 复评已暂停",

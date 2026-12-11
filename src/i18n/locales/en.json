@@ -2502,6 +2502,7 @@
         "COPILOT_OUTPUT_PLAN_INVALID": "The suggested plan could not be enabled.",
         "COPILOT_OUTPUT_PLAN_QUALITY": "The suggested plan fell below the configured reward-to-risk minimum.",
         "COPILOT_ADVICE_STOP_TOO_CLOSE_FOR_VOLATILITY": "The stop distance was smaller than the recent median five-minute true range. Monitoring did not start.",
+        "COPILOT_ADVICE_ATR_LEVELS_UNAVAILABLE": "ATR, tick size and the reward/risk requirement could not produce valid protection prices.",
         "COPILOT_AUTOMATION_WATCH_INVALID": "The suggested price watches could not be enabled."
       },
       "monitoring_plan": "Monitoring plan · AI review paused",
