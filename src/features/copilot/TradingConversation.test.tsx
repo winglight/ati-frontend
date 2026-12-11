@@ -206,6 +206,11 @@ try {
   await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
   await waitFor(() => assert.ok(history.getByText(/下一次复核时，成交价仍在入场价或其下方/)));
 
+  run.planMonitor = {status: 'waiting_data_review', reason: 'COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED',
+    reviewAt: 1796934605, revision: 5};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/等待本轮计划复核.*逐笔成交记录有未能核验的缺口/)));
+
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));
   const edit = within(view.getByRole('dialog', {name: '编辑交易任务'}));
   fireEvent.change(edit.getByLabelText('任务名称'), {target: {value: '改名后'}});

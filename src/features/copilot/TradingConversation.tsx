@@ -313,7 +313,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             {failure && <span className={`${styles.error} ${styles.runFailure}`}>{failure}</span>}
             {monitor && <span className={`${styles.muted} ${styles.runFailure}`}>
               {[monitorState(monitor.status), monitorReason,
-                monitor.reviewAt && monitor.status === 'waiting_review'
+                monitor.reviewAt && ['waiting_review', 'waiting_data_review'].includes(monitor.status)
                   && t('copilot.automation.monitorNextReview', {time: dateTime(monitor.reviewAt)}),
                 monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry', 'waiting_touch'].includes(monitor.status)
                   && monitorExpiry(monitor.expiresAt)].filter(Boolean).join(' · ')}
