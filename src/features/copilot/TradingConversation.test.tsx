@@ -197,6 +197,15 @@ try {
   fireEvent.click(pendingConclusion);
   assert.ok(history.getByText('模拟任务的分析结果。'));
 
+  run.planMonitor = {status: 'waiting_review', touchAt: '2026-12-10T20:24:59Z',
+    reviewAt: 1796934605, expiresAt: 1796934608, revision: 3};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/^已触及入场价.*下次复核/)));
+  assert.ok(history.getByText(/^首次触及入场价/));
+  run.planMonitor = {status: 'invalidated', reason: 'COPILOT_CONDITIONAL_TOUCH_REVIEW_NO_REBOUND', revision: 4};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/下一次复核时，成交价仍在入场价或其下方/)));
+
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));
   const edit = within(view.getByRole('dialog', {name: '编辑交易任务'}));
   fireEvent.change(edit.getByLabelText('任务名称'), {target: {value: '改名后'}});

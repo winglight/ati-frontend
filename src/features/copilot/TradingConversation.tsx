@@ -313,7 +313,9 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             {failure && <span className={`${styles.error} ${styles.runFailure}`}>{failure}</span>}
             {monitor && <span className={`${styles.muted} ${styles.runFailure}`}>
               {[monitorState(monitor.status), monitorReason,
-                monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry'].includes(monitor.status)
+                monitor.reviewAt && monitor.status === 'waiting_review'
+                  && t('copilot.automation.monitorNextReview', {time: dateTime(monitor.reviewAt)}),
+                monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry', 'waiting_touch'].includes(monitor.status)
                   && monitorExpiry(monitor.expiresAt)].filter(Boolean).join(' · ')}
             </span>}
           </summary>
@@ -321,6 +323,9 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             <p className={styles.muted}>{label('revision')} {run.revision}</p>
             {monitor?.lastBarEnd && <p className={styles.muted}>
               {t('copilot.automation.monitorLastClose', {time: dateTime(Date.parse(monitor.lastBarEnd) / 1000)})}
+            </p>}
+            {monitor?.touchAt && <p className={styles.muted}>
+              {t('copilot.automation.monitorFirstTouch', {time: dateTime(Date.parse(monitor.touchAt) / 1000)})}
             </p>}
             {monitor && run.answer && <p className={styles.muted}>{label('originalAnalysis')}</p>}
             {run.answer && <CopilotMarkdown plans={plans}>{run.answer}</CopilotMarkdown>}

@@ -26,7 +26,10 @@ export type TradingRun = {
   watches?: PriceWatch[];
   suggestedPlan?: Pick<TradePlan, 'side' | 'entryPrice' | 'stopLossPrice' | 'takeProfitPrices'>;
   analysisNotes?: string[];
-  planMonitor?: {status: string; reason?: string | null; expiresAt?: number; lastBarEnd?: string; revision?: number};
+  planMonitor?: {
+    status: string; reason?: string | null; expiresAt?: number; lastBarEnd?: string; revision?: number;
+    touchAt?: string; reviewAt?: number;
+  };
 };
 export type TradingRunPage = {items: TradingRun[]; nextCursor: string | null};
 
