@@ -202,8 +202,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
   }
 
   const errorText = (error: string) => t('copilot.errors.' + error, {defaultValue: label('requestError')});
-  const monitorState = (state: string) => t('copilot.conditional.status.' + state, {
-    defaultValue: t('copilot.automation.monitor_' + state, {defaultValue: state}),
+  const monitorState = (state: string) => t(['copilot.conditional.status.' + state, 'copilot.automation.monitor_' + state], {
+    defaultValue: label('monitorStatusUnavailable'),
   });
   const monitorExpiry = (expiry: number, zone?: string) => t('copilot.conditional.expires', {time: dateTime(expiry, zone)});
   const account = tasks?.account;
@@ -294,13 +294,15 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         const runErrorCode = recordedError || (run.state === 'outcome_unknown' ? 'COPILOT_OUTCOME_UNKNOWN'
           : run.state === 'failed' ? 'COPILOT_AUTOMATION_FAILURE_UNRECORDED' : null);
         const failure = runErrorCode && t('copilot.errors.' + runErrorCode, {
-          defaultValue: t('copilot.automation.runFailedWithCode', {code: runErrorCode}),
+          defaultValue: label('runFailureUnavailable'),
         });
         const monitor = run.planMonitor;
         const suggestion = run.suggestedPlan;
-        const monitorReason = monitor?.reason && t(['copilot.conditional.reason.' + monitor.reason, 'copilot.errors.' + monitor.reason], {
-          defaultValue: t('copilot.automation.monitorReason', {code: monitor.reason}),
-        });
+        const monitorReason = monitor?.reason && t([
+          'copilot.conditional.reason.' + monitor.reason + '_' + monitor.status,
+          'copilot.conditional.reason.' + monitor.reason,
+          'copilot.errors.' + monitor.reason,
+        ], {defaultValue: label('monitorReasonUnavailable')});
         return <li key={run.id} className={styles.run}>
         <details>
           <summary>
@@ -335,7 +337,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             </p>}
             {run.analysisNotes?.map(code => <p key={code} className={styles.muted}>
               {t(['copilot.automation.analysisReason.' + code, 'copilot.conditional.reason.' + code, 'copilot.errors.' + code], {
-                defaultValue: t('copilot.automation.analysisNote', {code}),
+                defaultValue: label('analysisNoteUnavailable'),
               })}
             </p>)}
             {plans.map(plan => <p key={plan.id}>

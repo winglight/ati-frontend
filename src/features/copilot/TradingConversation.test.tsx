@@ -49,7 +49,7 @@ const failures: TradingRun[] = ['COPILOT_AUTOMATION_INFERENCE_TIMEOUT', 'COPILOT
 const observation: TradingRun = {...run, id: 'c'.repeat(32), name: '行情分析示例', planMonitor: undefined,
   recommendation: 'OBSERVATION', answer: '最新成交为 100。',
   suggestedPlan: {side: 'buy', entryPrice: '100', stopLossPrice: '98', takeProfitPrices: ['110']},
-  analysisNotes: ['COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED', 'COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED']};
+  analysisNotes: ['COPILOT_AUTOMATION_PLAN_PRICE_UNSUPPORTED', 'COPILOT_CONDITIONAL_PRE_ARM_STOP_TOUCHED', 'COPILOT_TEST_NOTE']};
 let task: TradingTask | undefined;
 let taskReads = 0;
 let historyReads = 0;
@@ -168,10 +168,12 @@ try {
   assert.ok(history.getByText(/^建议价位 · 仅供分析/));
   assert.ok(history.getByText('建议价位未能对应本次快照中可用于执行的价格，未启动监控。'));
   assert.ok(history.getByText('价格已触及计划止损，未启动监控。'));
+  assert.ok(history.getByText('这条分析提示的详情暂不可用。'));
+  assert.ok(!history.queryByText(/COPILOT_TEST_NOTE|COPILOT_TEST_FAILURE/));
   for (const message of [
     'AI 推理未在本轮分析时限内完成。',
     '本次执行失败，原记录未保存具体原因。',
-    '执行失败（COPILOT_TEST_FAILURE）。',
+    '本次执行失败，具体原因暂不可用。',
   ]) {
     const explanation = history.getByText(message);
     assert.ok(explanation.closest('summary'));
@@ -209,7 +211,18 @@ try {
   run.planMonitor = {status: 'waiting_data_review', reason: 'COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED',
     reviewAt: 1796934605, revision: 5};
   await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
-  await waitFor(() => assert.ok(history.getByText(/等待本轮计划复核.*逐笔成交记录有未能核验的缺口/)));
+  await waitFor(() => assert.ok(history.getByText(/等待本轮计划复核.*部分逐笔成交无法核验/)));
+
+  await act(async () => {setLanguage('en');});
+  await waitFor(() => assert.ok(history.getByText(/Waiting for the scheduled review.*Some trades could not be verified/)));
+  run.planMonitor = {status: 'expired', reason: 'COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED', revision: 6};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/Monitoring expired.*no entry order was sent/)));
+  run.planMonitor = {status: 'unknown_future_state', reason: 'COPILOT_UNKNOWN_FUTURE_REASON', revision: 7};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/Monitoring status unavailable.*Details about this monitoring status are unavailable/)));
+  assert.ok(!history.queryByText(/waiting_data_review|COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED|unknown_future_state|COPILOT_UNKNOWN_FUTURE_REASON/));
+  await act(async () => {setLanguage('zh');});
 
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));
   const edit = within(view.getByRole('dialog', {name: '编辑交易任务'}));
