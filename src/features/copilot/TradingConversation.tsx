@@ -317,7 +317,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
               {[monitorState(monitor.status), monitorReason,
                 monitor.reviewAt && ['waiting_review', 'waiting_data_review'].includes(monitor.status)
                   && t('copilot.automation.monitorNextReview', {time: dateTime(monitor.reviewAt)}),
-                monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry', 'waiting_touch'].includes(monitor.status)
+                monitor.expiresAt && ['waiting_breakout', 'waiting_retest', 'waiting_entry', 'waiting_touch', 'waiting_price'].includes(monitor.status)
                   && monitorExpiry(monitor.expiresAt)].filter(Boolean).join(' · ')}
             </span>}
           </summary>
