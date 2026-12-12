@@ -221,7 +221,10 @@ try {
   run.planMonitor = {status: 'waiting_price', expiresAt: 1796934700, revision: 7};
   await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
   await waitFor(() => assert.ok(history.getByText(/Waiting for the latest price/)));
-  run.planMonitor = {status: 'unknown_future_state', reason: 'COPILOT_UNKNOWN_FUTURE_REASON', revision: 8};
+  run.planMonitor = {status: 'cancelled', reason: 'COPILOT_AUTOMATION_LIMIT_EXPIRED', revision: 8};
+  await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
+  await waitFor(() => assert.ok(history.getByText(/the unfilled quantity was cancelled/)));
+  run.planMonitor = {status: 'unknown_future_state', reason: 'COPILOT_UNKNOWN_FUTURE_REASON', revision: 9};
   await act(async () => {Socket.instance.push({automation: true, runId: run.id});});
   await waitFor(() => assert.ok(history.getByText(/Monitoring status unavailable.*Details about this monitoring status are unavailable/)));
   assert.ok(!history.queryByText(/waiting_data_review|COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED|unknown_future_state|COPILOT_UNKNOWN_FUTURE_REASON/));

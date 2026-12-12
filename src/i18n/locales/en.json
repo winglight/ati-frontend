@@ -2307,6 +2307,7 @@
         "COPILOT_CONDITIONAL_ENTRY_NOT_TOUCHED": "No trade reached the entry level before monitoring ended.",
         "COPILOT_AUTOMATION_ENTRY_PRICE_NOT_REACHED": "The subscribed price did not reach the entry level before monitoring ended.",
         "COPILOT_AUTOMATION_ENTRY_QUOTE_EXPIRED": "The review ended before an entry order could be submitted using the latest price.",
+        "COPILOT_AUTOMATION_LIMIT_EXPIRED": "The entry deadline passed and the unfilled quantity was cancelled.",
         "COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED": "Some trades could not be verified. Entry is blocked for this review.",
         "COPILOT_CONDITIONAL_TRADE_GAP_UNVERIFIED_expired": "Some trades could not be verified before the review ended, so no entry order was sent.",
         "COPILOT_CONDITIONAL_TOUCH_REVIEW_EXPIRED": "The entry signal expired without a current trade at the next scheduled review.",
