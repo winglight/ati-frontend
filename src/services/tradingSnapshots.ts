@@ -15,15 +15,17 @@ export function readTradingSnapshot<T>(scope: string, name: string, load: () => 
   const values = catalog(scope);
   let entry = values.get(name) as Snapshot<T> | undefined;
   if (!entry) { entry = { revision: 0 }; values.set(name, entry); }
-  if (entry.pending) return entry.pending;
+  if (!refresh && entry.pending) return entry.pending;
   if (!refresh && entry.value !== undefined) return Promise.resolve(entry.value);
   const target = entry;
+  if (refresh) target.revision += 1;
   const revision = target.revision;
-  target.pending = load().then(result => {
+  const pending = load().then(result => {
     if (target.revision === revision) target.value = result;
     return result;
-  }).finally(() => { target.pending = undefined; });
-  return target.pending;
+  }).finally(() => { if (target.pending === pending) target.pending = undefined; });
+  target.pending = pending;
+  return pending;
 }
 
 export function updateTradingSnapshot<T>(scope: string, name: string, update: (previous: T | undefined) => T | undefined) {

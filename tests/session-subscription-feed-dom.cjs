@@ -56,6 +56,7 @@ globalThis.__sessionMock={
   today:()=> '2026-01-01',performanceRange:()=>({endTime:new Date(Date.now()+86400000).toISOString()}),
   describeExitSignalObservation:()=>'',instrumentDisplayLabel:(x)=>x||'TEST',
   fetchGlobalHaltDiagnostics:async()=>{diagnosticReads++;return {halt_active:false};},storedHaltState:()=> 'inactive',
+  fetchRiskRules:async()=>[],
   buildGlobalHaltLocalizedContent:()=>null,
   getWatchlistVersion:groups=>versions.get(groups),
   mapWatchlistGroups:payload=>{const groups=payload.groups;versions.set(groups,payload.watchlistVersion);return groups;},
@@ -78,6 +79,9 @@ async function load(entry){
     if(args.kind==='entry-point')return;
     if(args.path==='@utils/timezone')return {path:path.join(rootDir,'src/utils/timezone.ts')};
     if(args.path.includes('strategyCardMetrics'))return {path:path.join(rootDir,'src/features/dashboard/strategyCardMetrics.ts')};
+    if(args.path==='@services/tradingSnapshots')return {path:path.join(rootDir,'src/services/tradingSnapshots.ts')};
+    if(args.path==='./sessionCache')return {path:path.join(rootDir,'src/services/sessionCache.ts')};
+    if(args.path.includes('dashboardExitTargets'))return {path:path.join(rootDir,'src/pages/dashboardExitTargets.ts')};
     if(args.path.includes('useAuthenticatedScope'))return {path:path.join(rootDir,'src/hooks/useAuthenticatedScope.ts')};
     if(args.path.endsWith('/useWatchlistRealtime'))return {path:path.join(rootDir,'src/hooks/useWatchlistRealtime.ts')};
     if(args.path==='@services/watchlistRealtime')return {path:path.join(rootDir,'src/services/watchlistRealtime.ts')};
@@ -90,6 +94,7 @@ async function load(entry){
     if(p.endsWith('.css'))return {contents:'module.exports = {};'};
     if(p.includes('ordersRealtime'))return {contents:'module.exports = globalThis.__sessionMock.ordersRealtime;'};
     if(p.includes('WatchlistChartTabs'))return {contents:'module.exports = globalThis.__sessionMock.chartWatchlist;'};
+    if(p.includes('WorkspacePageContext'))return {contents:'module.exports = {useWorkspacePage: () => ({copilotEnabled:false,copilotOpen:false,setCopilotOpen:()=>{}}),useWorkspacePageHeader:()=>{}};'};
     if(p.includes('PositionsPanel'))return {contents:'module.exports = globalThis.__sessionMock.positions;'};
     if(p.startsWith('@components/')||p.includes('PanelCard')||p.includes('Boundary')||p.includes('Modal')||p.includes('/components/')||p.includes('/workbench/'))return {contents:'module.exports = globalThis.__sessionMock.leaf;'};
     return {contents:'module.exports = globalThis.__sessionMock;'};
@@ -125,14 +130,14 @@ async function render(Component){const node=document.createElement('div');docume
  await update(state('other','bob'));assert.equal(deploymentReads,3);assert.equal(sockets.length,2);assert.equal(sockets[0].disposed,true);
  await spec.close();assert.equal(sockets[1].disposed,true);
  // A same-user snapshot started before a push cannot roll back that pushed deployment.
- let resolveSnapshot;pendingDeployments=new Promise(resolve=>{resolveSnapshot=resolve;});await update(state());
+ let resolveSnapshot;pendingDeployments=new Promise(resolve=>{resolveSnapshot=resolve;});generation++;await update(state());
  const racingSpec=await render(Spec);const racingSocket=sockets[sockets.length-1];
  await act(async()=>racingSocket.options.onMessage(JSON.stringify({type:'event',event:'strategy_spec.runtime',payload:{deployment:{...records[0],packageName:'PUSHED_RUNTIME',name:'PUSHED_RUNTIME'}}})));
  await act(async()=>{resolveSnapshot(records);await Promise.resolve();});assert.match(racingSpec.node.textContent,/PUSHED_RUNTIME/);
  await racingSpec.close();pendingDeployments=null;
  // Reconnect B supersedes A, including stale A rejection; subscription-status
  // logs received during B must also survive B's slower initial snapshot.
- let rejectA,resolveB;pendingDeployments=new Promise((_,reject)=>{rejectA=reject;});await update(state());
+ let rejectA,resolveB;pendingDeployments=new Promise((_,reject)=>{rejectA=reject;});generation++;await update(state());
  const overlapping=await render(Spec);const overlapSocket=sockets[sockets.length-1];await act(async()=>overlapSocket.options.onOpen());
  pendingDeployments=new Promise(resolve=>{resolveB=resolve;});await act(async()=>overlapSocket.options.onOpen());
  await act(async()=>overlapSocket.options.onMessage(JSON.stringify({type:'event',event:'strategy_spec.subscription_status',payload:{deploymentId:1,runtimeLogGroups:{risk:[{payload:{status:'PUSH_LOG'},occurredAt:'2026-01-01T12:00:00Z'}]}}})));
@@ -140,19 +145,21 @@ async function render(Component){const node=document.createElement('div');docume
  assert.match(overlapping.node.textContent,/LATEST_REQUEST/);assert.match(overlapping.node.textContent,/PUSH_LOG/);assert.doesNotMatch(overlapping.node.textContent,/OLD_LOG/);
  await act(async()=>{rejectA(Error('OBSOLETE_REQUEST_ERROR'));await Promise.resolve();});assert.doesNotMatch(overlapping.node.textContent,/OBSOLETE_REQUEST_ERROR/);await overlapping.close();pendingDeployments=null;
  // A late response from the previous user cannot repopulate the new scope.
- let resolveOld;pendingDeployments=new Promise(resolve=>{resolveOld=resolve;});await update(state('one','alice'));
+ let resolveOld;pendingDeployments=new Promise(resolve=>{resolveOld=resolve;});generation++;await update(state('one','alice'));
  const delayed=await render(Spec);pendingDeployments=null;await update(state('two','bob'));
  await act(async()=>{resolveOld([{...records[0],deploymentId:99,packageName:'OLD_PRIVATE',name:'OLD_PRIVATE'}]);await Promise.resolve();});
  assert.doesNotMatch(delayed.node.textContent,/OLD_PRIVATE/);await delayed.close();
  await update(state());const Banner=(await load('src/features/dashboard/components/GlobalHaltBanner.tsx')).default;
  function Halt(){const token=require('react-redux').useSelector(s=>s.auth.token);const {scopeKey,getToken}=useAuthenticatedScope();return React.createElement(Banner,{token,sessionScope:scopeKey,tokenProvider:getToken,brokerAccountId:'example-scope',revision:''});}
- const halt=await render(Halt);assert.equal(diagnosticReads,1);await update(state('rotated'));assert.equal(diagnosticReads,1);
- await act(async()=>window.dispatchEvent(new window.Event('risk-global-halt-changed')));assert.equal(diagnosticReads,2);
- await halt.close();
+ const halt=await render(Halt);const haltSocket=sockets.at(-1);await update(state('rotated'));
+ assert.equal(sockets.at(-1),haltSocket);assert.equal(diagnosticReads,0);
+ await act(async()=>haltSocket.options.onMessage(JSON.stringify({type:'event',event:'risk.global_halt.example-scope',payload:{unavailable:true}})));
+ assert.match(halt.node.textContent,/dashboard.risk.status_unavailable/);
+ await halt.close();assert(haltSocket.disposed);
  // Legacy props-only consumers must not require a Redux Provider.
- const standaloneNode=document.createElement('div');document.body.appendChild(standaloneNode);const standaloneRoot=createRoot(standaloneNode);const beforeStandalone=diagnosticReads;
+ const standaloneNode=document.createElement('div');document.body.appendChild(standaloneNode);const standaloneRoot=createRoot(standaloneNode);const beforeStandalone=sockets.length;
  await act(async()=>standaloneRoot.render(React.createElement(Banner,{token:'legacy',brokerAccountId:'example-scope',revision:''})));
- assert.equal(diagnosticReads,beforeStandalone+1);await act(async()=>{standaloneRoot.unmount();standaloneNode.remove();});
+ assert.equal(sockets.length,beforeStandalone+1);assert.equal(diagnosticReads,0);await act(async()=>{standaloneRoot.unmount();standaloneNode.remove();});
  const Dashboard=(await load('src/pages/DashboardPage.tsx')).default;
  const dashboardState=(token='a',username='alice')=>({...state(token,username),
   system:{info:{}},account:{summary:{},positions:[],summariesByAccount:{},positionsByAccount:{},selectedAccountId:null,status:'succeeded'},

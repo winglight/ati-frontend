@@ -123,9 +123,13 @@ const store=configureStore({reducer:(s=base(),a)=>a.type==='state'?a.payload:a.t
  assert.equal(received.at(-1).payload.state,'PAUSED');
  await act(async()=>{socket.options.onConnectionChange(true);socket.options.onConnectionChange(true);});
  assert.equal(repairReads.at(-1),'first','selected-only reconnect repair');
- await render('hidden');assert(socket.disposed);
- const count=received.length;await act(async()=>socket.options.onEnvelope({event:'screener.runtime.summary',payload:{screenerId:'first'}}));
- assert.equal(received.length,count,'disposed callbacks do not mutate the next selection');
+ await render('hidden');
+ assert.equal(feedSockets.at(-1),socket,'switching selection reuses the authenticated stream');
+ await act(async()=>socket.options.onEnvelope({event:'screener.runtime.summary',sequence:4,payload:{screenerId:'first',state:'RUNNING'}}));
+ assert.equal(received.at(-1).sequence,4);
+ assert.equal(received.at(-1).payload.state,undefined,'the old selection contributes only sequence metadata');
+ await act(async()=>socket.options.onEnvelope({event:'screener.runtime.summary',sequence:5,payload:{screenerId:'hidden',state:'PAUSED'}}));
+ assert.equal(received.at(-1).payload.state,'PAUSED');
  const latest=feedSockets.at(-1);await act(async()=>root.unmount());assert(latest.disposed);assert(summaryAborts>0);
  node.remove();console.log('BUG646 selected feed: preview, scoped/global sequence, hidden filtering, reconnect and cancellation passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

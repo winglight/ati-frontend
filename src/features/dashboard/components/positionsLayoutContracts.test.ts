@@ -12,13 +12,14 @@ const mobileSource = readFileSync('src/pages/MobileMonitorPage.tsx', 'utf8');
 describe('Account, positions, and Watchlist layout contracts', () => {
   it('syncs asset ATR/SL/TP for authenticated SPEC users after legacy strategy removal', () => {
     assert.doesNotMatch(dashboardSource, /strategiesSlice|strategiesThunks|strategyRealtime|LEGACY_STRATEGY_UI_ENABLED/);
-    assert.match(dashboardSource, /\{token \? \(\s*<Suspense fallback=\{null\}>\s*<ExitEngineCompactPanel\s+hidden/);
+    assert.match(dashboardSource, /\{token && positionScopeKey && accountStatus==='succeeded' \? \(\s*<Suspense fallback=\{null\}>\s*<ExitEngineCompactPanel\s+key=\{positionScopeKey\}\s+hidden/);
     assert.doesNotMatch(dashboardSource, /exitEngineSyncReady|setExitEngineSyncReady/);
     assert.match(dashboardSource, /onItemsChange=\{handleExitItemsChange\}/);
   });
 
   it('keeps account scope above parallel position and order workspaces', () => {
-    assert.match(dashboardSource, /<AccountSummaryCard[\s\S]*<\/AccountSummaryCard>[\s\S]*<WorkbenchBlotter[\s\S]*positions=\{[\s\S]*<PositionsPanel compact[\s\S]*orders=\{<OrdersPanel compact/);
+    assert.match(dashboardSource, /useWorkspacePageHeader\(copilotScope, accountDetails\)/);
+    assert.match(dashboardSource, /<WorkbenchBlotter[\s\S]*positions=\{[\s\S]*<PositionsPanel compact[\s\S]*orders=\{<OrdersPanel compact/);
     assert.doesNotMatch(positionsSource, /<PanelCard|label:\s*['"]EE['"]/);
   });
 

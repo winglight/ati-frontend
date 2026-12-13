@@ -155,6 +155,9 @@ function ExitEngineCompactPanel({
     queuedRefresh.current = false;
     latestSummaryTime.current = Number.NEGATIVE_INFINITY;
     setSummary(EMPTY_SUMMARY);
+    setLoading(false);
+    setError(null);
+    setWsConnected(false);
     setSummaryUnavailableAt(null);
     return () => { activeRef.current = false; requestRevision.current += 1; activeRequest.current?.abort(); activeRequest.current = null; };
   }, [scopeKey]);
