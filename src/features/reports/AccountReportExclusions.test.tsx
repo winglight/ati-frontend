@@ -30,7 +30,7 @@ const snapshot: AccountSnapshot = {
   strategies: [{ ...metrics, strategyId: 'strategy-test', packageId: 1, name: '趋势策略', versions: [],
     quality: { status: 'PARTIAL', metricStatus: 'AVAILABLE' }, reportingScope: { ...scope, excludedExecutionCount: 1, exclusions: [opening] } }],
   quality: { status: 'PARTIAL', metricStatus: 'AVAILABLE', issues: [] },
-  reconciliation: { manualAndUnattributed: '0', status: 'MATCHED', brokerDelta: null },
+  attribution: { manualAndUnattributed: '0', status: 'MATCHED' },
 };
 const field = (element: HTMLElement, name: string) => within(element).getByText(name, { selector: 'dt' }).nextElementSibling?.textContent;
 const originalFetch = globalThis.fetch;

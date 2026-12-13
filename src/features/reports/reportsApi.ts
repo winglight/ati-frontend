@@ -36,7 +36,7 @@ export interface AccountSnapshot {
   contributions: Contribution[]; strategies: Strategy[];
   reportingScope?: ReportingScope;
   quality: { status: string; metricStatus?: string; issues: Array<{ code: string; fillId: string }> };
-  reconciliation: { manualAndUnattributed: string | null; status: string; brokerDelta: string | null };
+  attribution: { manualAndUnattributed: string | null; status: string };
 }
 export interface CombinationDay {
   date: string; state: string; reason: string | null; jobId?: string | null;

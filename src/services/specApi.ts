@@ -239,6 +239,7 @@ export interface SpecDeploymentSummary {
   versionLabel: string;
   runtimeProfileKey: string;
   status: string;
+  entriesPaused?: boolean;
   runId?: string | null;
   symbolOverride?: string | null;
   symbol?: string | null;
@@ -329,6 +330,7 @@ export const mapSpecDeploymentSummary = (value: unknown): SpecDeploymentSummary 
     versionLabel: asString(value.versionLabel),
     runtimeProfileKey: asString(value.runtimeProfileKey),
     status: asString(value.status),
+    entriesPaused: value.entriesPaused === true,
     runId: typeof value.runId === 'string' ? value.runId : null,
     symbolOverride: typeof value.symbolOverride === 'string' ? value.symbolOverride : null,
     symbol: typeof value.symbol === 'string' ? value.symbol : null,
@@ -1411,6 +1413,15 @@ export const startSpecDeployment = async (token: string, deploymentId: number): 
 
 export const stopSpecDeployment = async (token: string, deploymentId: number): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}/stop`, token, { method: 'POST' });
+
+export const setSpecDeploymentEntriesPaused = (
+  token: string, deployment: SpecDeploymentSummary, paused: boolean
+): Promise<SpecDeploymentSummary> => requestJson<SpecDeploymentSummary>(
+  `/specs/deployments/${deployment.deploymentId}/entries`, token, {
+    method: 'POST',
+    body: JSON.stringify({ paused, expectedDeploymentVersion: deployment.deploymentVersion })
+  }
+);
 
 export const fetchSpecRiskEESummary = async (
   token: string,

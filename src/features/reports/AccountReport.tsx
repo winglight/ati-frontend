@@ -127,11 +127,10 @@ export default function AccountReport({ snapshot, onAssess, copilot }: {
     </div>
     <div className={styles.columns}>
       <section className={styles.panel}><h3>{t('reports.account.cumulativePnl')}</h3><Curve points={reportMetricsAvailable(snapshot.quality, snapshot.reportingScope) ? snapshot.byDay : []}/></section>
-      <section className={styles.panel}><h3>{t('reports.account.rangeAndReconciliation')}</h3><dl>
+      <section className={styles.panel}><h3>{t('reports.account.rangeAndAttribution')}</h3><dl>
         <dt>{t('reports.account.dateRange')}</dt><dd>{t('reports.account.fromDate', { date: snapshot.scope.from })}</dd>
-        <dt>{t('reports.account.manualUnattributed')}</dt><dd>{money(snapshot.reconciliation.manualAndUnattributed,m.currency,locale)}</dd>
+        <dt>{t('reports.account.manualUnattributed')}</dt><dd>{money(snapshot.attribution.manualAndUnattributed,m.currency,locale)}</dd>
         <dt>{t('reports.account.attribution')}</dt><dd>{snapshot.reportingScope ? (reportMetricsAvailable(snapshot.quality, snapshot.reportingScope) ? t('reports.account.matchedAvailable') : t('reports.account.matchedUnavailable')) : snapshot.quality.status==='COMPLETE'?t('reports.account.complete'):t('reports.account.pendingReview')}</dd>
-        <dt>{t('reports.account.brokerDelta')}</dt><dd>{money(snapshot.reconciliation.brokerDelta,m.currency,locale)}</dd>
         <dt>{t('reports.account.reportTime')}</dt><dd>America/New_York</dd>
       </dl></section>
     </div>
