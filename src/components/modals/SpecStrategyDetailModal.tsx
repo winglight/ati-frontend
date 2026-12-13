@@ -9,6 +9,7 @@ import {
   fetchSpecRiskEESummary,
   mapSpecDeploymentSummary,
   mapSpecRuntimeLogGroups,
+  setSpecDeploymentEntriesPaused,
   startSpecDeployment,
   stopSpecDeployment,
   updateSpecDeployment,
@@ -1169,6 +1170,24 @@ function SpecStrategyDetailModal({
     }
   };
 
+  const handleEntriesPause = async () => {
+    if (!token || deployment?.status !== 'running' || mutationRef.current || toggleBusy) return;
+    mutationRef.current = true;
+    setBusy('entries');
+    setError(null);
+    try {
+      const updated = await setSpecDeploymentEntriesPaused(token, deployment, !deployment.entriesPaused);
+      setDeploymentDetail(updated);
+      onDeploymentUpdated(updated);
+      await refreshDeploymentViews(updated);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : l('Unable to change entry status.', '无法更新开仓状态。'));
+    } finally {
+      mutationRef.current = false;
+      setBusy(null);
+    }
+  };
+
   const runtimeMeta = useMemo(() => {
     const runtimeState = deployment?.runtimeState ?? {};
     const signalNodeIds = Array.isArray(runtimeState.signalNodeIds) ? runtimeState.signalNodeIds : [];
@@ -1258,7 +1277,8 @@ function SpecStrategyDetailModal({
   const alert = currentAlert && alertEvent ? { ...currentAlert, detail: buildEventSummary(alertEvent) } : currentAlert;
   const eventRows = useMemo(() => buildRuntimeRows(runtimeLogGroups), [runtimeLogGroups]);
   const status = liveDeployment?.status;
-  const statusLabel = status === 'running' ? l('Running', '运行中') : status === 'starting'
+  const statusLabel = status === 'running' ? (liveDeployment?.entriesPaused
+    ? l('Exits only', '仅退出') : l('Running', '运行中')) : status === 'starting'
     ? l('Starting', '启动中') : status === 'stopped' ? l('Stopped', '已停止') : status === 'error'
       ? l('Error', '异常') : status || '—';
   const latestSignal = [...runtimeLogGroups.signal].sort(newestRuntimeEventFirst).find((event) =>
@@ -1332,6 +1352,16 @@ function SpecStrategyDetailModal({
         headerActions={liveDeployment ? (
           <div className={styles.headerActions}>
             <span className={styles.stateBadge} data-tone={status === 'running' ? 'success' : status === 'error' ? 'danger' : 'neutral'}>{statusLabel}</span>
+            {status === 'running' && isAdmin ? (
+              <button type="button" className={styles.headerButton} onClick={() => void handleEntriesPause()}
+                disabled={Boolean(busy || toggleBusy)}
+                title={liveDeployment.entriesPaused
+                  ? l('Allow this running strategy to open new positions again.', '允许当前运行的策略重新开仓。')
+                  : l('Block new strategy entries. Existing orders and position exits continue.', '阻止策略提交新的开仓单，已有订单和平仓继续运行。')}>
+                {busy === 'entries' ? l('Processing…', '处理中…') : liveDeployment.entriesPaused
+                  ? l('Resume entries', '恢复开仓') : l('Pause entries', '暂停开仓')}
+              </button>
+            ) : null}
             <button type="button" className={status === 'running' ? styles.headerButton : styles.headerButtonPrimary}
               onClick={() => void handleToggle()} disabled={Boolean(busy || toggleBusy || status === 'starting')}
               title={status === 'running' ? l('Stop this strategy run', '停止当前策略运行') : l('Start this deployment with its saved configuration', '使用已保存配置启动此策略')}>

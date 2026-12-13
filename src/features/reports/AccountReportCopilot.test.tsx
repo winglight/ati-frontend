@@ -16,7 +16,7 @@ const snapshot: AccountSnapshot = {
     { ...metrics, strategyId: 'owner:copilot', packageId: null, name: 'Copilot', versions: [], quality: { status: 'COMPLETE' } },
   ],
   quality: { status: 'COMPLETE', issues: [] },
-  reconciliation: { manualAndUnattributed: '0', status: 'COMPLETE', brokerDelta: null },
+  attribution: { manualAndUnattributed: '0', status: 'COMPLETE' },
 };
 
 const requests: URL[] = [];
