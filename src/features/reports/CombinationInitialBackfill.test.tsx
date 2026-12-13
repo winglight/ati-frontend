@@ -6,7 +6,12 @@ const originalFetch=globalThis.fetch;
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
 let combination:Combination={comboId:'c',screenerId:'s',screenerName:'Momentum',packageId:1,strategyName:'Frozen',versionLabel:'v6',autoUpdate:false,autoUpdateAvailable:true,revision:3,dataState:'NEW',lifetimeBacktestDays:0,completeDays:0,targetDays:0,historyStart:null,targetDate:null,updatedAt:'2026-10-20T00:00:00Z',days:[],netRealizedPnl:null,grossRealizedPnl:null,fees:null,tradeCount:0,winRate:null,currency:'USD',profitFactor:null};
 const pending:Array<{url:string;body:Record<string,unknown>;finish:(r:Response)=>void}>=[];
+const receiptReads:string[]=[];
 globalThis.fetch=async(input,init)=>{
+  if (String(input).includes('/calculations/')) {
+    receiptReads.push(String(input));
+    return response({state:'UNKNOWN',result:null});
+  }
   if (String(input).includes('/days?')) return new Response(JSON.stringify({items:combination.days??[],page:1,pageSize:10,total:combination.days?.length??0}));
   if(init?.method==='POST')return new Promise<Response>(finish=>pending.push({url:String(input),body:JSON.parse(String(init.body)),finish}));
   return response({items:[combination]});
@@ -28,6 +33,8 @@ try{
   assert(view.queryByRole('dialog',{name:'历史计算失败'}),'Error dialog');
   fireEvent.click(view.getByRole('button',{name:'返回报告'}));
   fireEvent.click(view.getByRole('button',{name:'计算 / 更新历史'}));
+  await waitFor(()=>assert(pending.length===2,'An unknown durable receipt permits resubmission'));
+  assert(receiptReads.length===1&&receiptReads[0].endsWith(String(pending[0].body.requestId)),'Transport retry checks its original receipt');
   assert(pending[1].body.requestId===pending[0].body.requestId,'Transport retry keeps idempotency identity');
   combination={...combination,revision:4,dataState:'PENDING',targetDays:1,historyStart:'2026-10-15',targetDate:'2026-10-15',days:[{date:'2026-10-15',state:'QUEUED',reason:null,jobId:'actual-job'}]};
   await act(async()=>pending[1].finish(response({...result,combination})));

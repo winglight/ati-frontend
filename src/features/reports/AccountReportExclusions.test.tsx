@@ -88,7 +88,7 @@ try {
   await act(async () => { await i18n.changeLanguage('en'); });
   assert.ok(calendar.getByRole('dialog', { name: 'Choose date' }));
   assert.ok(calendar.getByText('Mon'));
-  assert.ok(view.getByRole('heading', { name: 'Scope and reconciliation' }));
+  assert.ok(view.getByRole('heading', { name: 'Scope and attribution' }));
   assert.ok(view.getByText('No PnL curve available'));
   assert.ok(view.getByText('View exclusion reasons'));
   assert.equal(view.getAllByText('Execution price').length, 2);
