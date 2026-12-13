@@ -146,6 +146,7 @@ function ExitEngineCompactPanel({
   const [wsConnected, setWsConnected] = useState(false);
   const refreshInFlightRef = useRef(false);
   const queuedRefresh = useRef(false);
+  const positionRevision = useRef({ scopeKey, value: positionRefreshRevision });
   const latestSummaryTime = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {
@@ -269,16 +270,17 @@ function ExitEngineCompactPanel({
     }
     refreshInFlightRef.current = true;
     const request = ++requestRevision.current;
-    const control = hidden ? new AbortController() : null;
+    const control = hidden && force ? new AbortController() : null;
     activeRequest.current = control;
     const pushedAtStart = pushRevision.current;
     const current = () => activeRef.current && request === requestRevision.current && scopeRef.current === scopeKey && Boolean(getToken());
     setLoading(true);
     setError(null);
     try {
-      const summaryPayload = hidden
-        ? await fetchExitEngineSummary(accessToken, { limit: 1, signal: control?.signal })
-        : await readTradingSnapshot(scopeKey, snapshotName, () => fetchExitEngineSummary(accessToken, { limit: 80 }), force);
+      const summaryPayload = control
+        ? await fetchExitEngineSummary(accessToken, { limit: 1, signal: control.signal })
+        : await readTradingSnapshot(scopeKey, snapshotName,
+          () => fetchExitEngineSummary(accessToken, { limit: hidden ? 1 : 80 }), force);
       // Position summaries carry a server timestamp. A push arriving while
       // the request is in flight can still predate its authoritative read.
       if (current() && (hidden || pushedAtStart === pushRevision.current)) applySummary(summaryPayload);
@@ -299,8 +301,12 @@ function ExitEngineCompactPanel({
   }, [applySummary, getToken, hidden, scopeKey, snapshotName]);
 
   useEffect(() => {
-    if (hidden) void refresh(true);
-  }, [hidden, positionRefreshRevision, refresh]);
+    if (!hidden) return;
+    const changed = positionRevision.current.scopeKey === scopeKey
+      && positionRevision.current.value !== positionRefreshRevision;
+    positionRevision.current = { scopeKey, value: positionRefreshRevision };
+    void refresh(changed);
+  }, [hidden, positionRefreshRevision, refresh, scopeKey]);
 
   useEffect(() => {
     if (!scopeKey) {

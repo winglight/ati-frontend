@@ -42,6 +42,7 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
     if(url.pathname.endsWith('/events')){signals.push(init!.signal!);return new Response(new ReadableStream({start(value){stream=value;}}));}
     if(url.pathname==='/specs/deployments')return json({items:[{deploymentId:1,packageId:1,versionId:1,packageName:'Fixture',symbol:'AAA',status:'running',subscriptionBindings:[]}]});
     if(url.pathname==='/orders/spec-daily-metrics')return json({items:[]});
+    if(url.pathname==='/risk/exit/summary')return json({items:[],logs:[],orders:[],intents:[],timestamp:new Date().toISOString()});
     assert.fail(`Unexpected endpoint ${url.pathname}`);
   };
   function Harness(){
@@ -59,7 +60,7 @@ it('chat menu, layout changes and token renewal do not refresh deployments, metr
   try{
     clearSessionCaches();setLanguage('en');
     const view=render(<Provider store={store}><MemoryRouter><Harness/></MemoryRouter></Provider>);
-    await waitFor(()=>assert.equal(relevant().length,2));
+    await waitFor(()=>assert.deepEqual([...relevant()].sort(),['/orders/spec-daily-metrics','/risk/exit/summary','/specs/deployments']));
     const before=[...relevant()];
     await act(async()=>{fireEvent.click(view.getByText('Change strategy layout'));});
     await act(async()=>{fireEvent.click(view.getByText('Change exit layout'));});
