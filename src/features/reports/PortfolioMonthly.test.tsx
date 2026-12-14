@@ -30,6 +30,9 @@ try {
   trigger.focus();
   fireEvent.click(trigger);
   await waitFor(() => view.getByText('该月份尚未冻结账户、策略版本和交易日范围。'));
+  if (!/^\/api\/portfolio\/monthly\/\d{4}-\d{2}-01\/PAPER$/.test(new URL(requests[0].url, 'https://local.test').pathname)) {
+    throw new Error('Portfolio requests must pass through the production API gateway');
+  }
   fireEvent.change(view.getByLabelText('报告账户环境'), { target: { value: 'LIVE' } });
   if (requests.some(request => request.url.endsWith('/LIVE'))) throw new Error('Draft filters must not issue requests');
   fireEvent.click(view.getByRole('button', { name: '读取月报' }));

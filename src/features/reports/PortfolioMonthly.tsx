@@ -43,7 +43,7 @@ export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER', 
 
   useEffect(() => {
     const controller = new AbortController();
-    const path = `/portfolio/monthly/${query.month}-01/${query.environment}`;
+    const path = `/api/portfolio/monthly/${query.month}-01/${query.environment}`;
     void fetch(resolveRequestUrl(path), {
       signal: controller.signal,
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
