@@ -8,6 +8,7 @@ import PeriodNavigator, { today, bounds, type Grain } from './PeriodNavigator';
 import AccountReport from './AccountReport';
 import CombinationReports from './CombinationReports';
 import OptimizationReports from './OptimizationReports';
+import PortfolioMonthly from './PortfolioMonthly';
 import { combinationFromEvent, mergeCombination } from './combinationUpdates';
 import { accountRequest, type AccountSnapshot, type Combination } from './reportsApi';
 import styles from './Reports.module.css';
@@ -16,8 +17,11 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
   const { t } = useTranslation();
   const [combinationUpdates, setCombinationUpdates] = useState<{token: string | null; items: Combination[]}>({token:null,items:[]});
   const [connectionVersion, setConnectionVersion] = useState(0);
+  const [portfolioOpen, setPortfolioOpen] = useState(false);
   const token=useAppSelector(state=>state.auth.token);
   const copilotDetails = useAppSelector(state => state.auth.user?.roles.includes('admin')) && !embeddedToday;
+  const activeEnvironment = useAppSelector(state => state.brokerRuntime?.profiles
+    .find(profile => profile.profileId === state.brokerRuntime.activeProfileId)?.environment);
   const brokerScope = useAppSelector(state => JSON.stringify([
     state.brokerRuntime?.activeProfileId,
     state.brokerRuntime?.profiles.find(profile => profile.profileId === state.brokerRuntime.activeProfileId)?.brokerAccountId,
@@ -87,7 +91,10 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
     return ()=>{active=false;subscription.send({action:'unsubscribe',topics});subscription.dispose();clearTimeout(pending);clearTimeout(pendingCopilot);};
   },[token,copilotDetails]);
   return <div className={`${styles.page} ${embeddedToday?styles.embedded:''}`}>
-    {!embeddedToday?<PageHeader title={t("reports.page.title", "研究与绩效报告")} description={t("reports.page.description", "账户结果、组合研究与优化评估。")}/>:null}
+    {!embeddedToday?<PageHeader title={t("reports.page.title", "研究与绩效报告")} description={t("reports.page.description", "账户结果、组合研究与优化评估。")}
+      actions={copilotDetails && token ? [{ label: t('reports.portfolio.title', '组合月报'), variant: 'outline', onClick: () => setPortfolioOpen(true) }] : undefined}/>:null}
+    {portfolioOpen && copilotDetails && token && <PortfolioMonthly token={token}
+      initialEnvironment={activeEnvironment === 'LIVE' ? 'LIVE' : 'PAPER'} onClose={() => setPortfolioOpen(false)}/>}
     {!embeddedToday?<div className={styles.tabs} role="tablist" aria-label={t('reports.tabs.label')}>
       {['account','combinations','optimization'].map(id=>[id,t(`reports.tabs.${id}`)]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
     </div>:null}
