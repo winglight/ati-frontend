@@ -19,8 +19,6 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
   const [connectionVersion, setConnectionVersion] = useState(0);
   const token=useAppSelector(state=>state.auth.token);
   const copilotDetails = useAppSelector(state => state.auth.user?.roles.includes('admin')) && !embeddedToday;
-  const activeEnvironment = useAppSelector(state => state.brokerRuntime?.profiles
-    .find(profile => profile.profileId === state.brokerRuntime.activeProfileId)?.environment);
   const brokerScope = useAppSelector(state => JSON.stringify([
     state.brokerRuntime?.activeProfileId,
     state.brokerRuntime?.profiles.find(profile => profile.profileId === state.brokerRuntime.activeProfileId)?.brokerAccountId,
@@ -113,7 +111,7 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
         copilot={copilotDetails && token ? {token, refreshVersion: reload + copilotReload} : undefined}
         onAssess={embeddedToday?undefined:ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
     </>:!token?<div className={styles.empty}>{t('reports.signIn')}</div>
-    :tab==='portfolio'?<PortfolioMonthly token={token} initialEnvironment={activeEnvironment === 'LIVE' ? 'LIVE' : 'PAPER'}/>
+    :tab==='portfolio'?<PortfolioMonthly token={token} brokerScope={brokerScope} connectionVersion={connectionVersion}/>
     :tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>
     :<OptimizationReports token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>}
     </div>

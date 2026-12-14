@@ -2273,9 +2273,6 @@
     "portfolio": {
       "title": "Monthly portfolio report",
       "month": "Report month",
-      "environment": "Account environment",
-      "paper": "Paper",
-      "live": "Live",
       "read": "Load report",
       "loading": "Loading monthly portfolio report…",
       "error": "The monthly portfolio report could not be loaded. Try again.",

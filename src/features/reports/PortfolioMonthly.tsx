@@ -4,7 +4,6 @@ import { resolveRequestUrl } from '@services/config';
 import { today } from './PeriodNavigator';
 import styles from './Reports.module.css';
 
-type Environment = 'PAPER' | 'LIVE';
 type PortfolioDay = {
   day: string;
   trading: { known_net: string; net: string | null };
@@ -29,33 +28,42 @@ function lastClosedMonth() {
   return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
 }
 
-export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER' }: {
+export default function PortfolioMonthly({ token, brokerScope, connectionVersion }: {
   token: string;
-  initialEnvironment?: Environment;
+  brokerScope: string;
+  connectionVersion: number;
 }) {
   const { t, i18n } = useTranslation();
   const [month, setMonth] = useState(lastClosedMonth);
-  const [environment, setEnvironment] = useState(initialEnvironment);
-  const [query, setQuery] = useState(() => ({ month, environment }));
-  const [response, setResponse] = useState<{ query: typeof query; token: string; result?: Result; error?: true }>();
+  const [query, setQuery] = useState(() => ({ month }));
+  const [response, setResponse] = useState<{
+    query: typeof query;
+    token: string;
+    brokerScope: string;
+    connectionVersion: number;
+    result?: Result;
+    error?: true;
+  }>();
 
   useEffect(() => {
     const controller = new AbortController();
-    const path = `/api/portfolio/monthly/${query.month}-01/${query.environment}`;
+    const path = `/api/portfolio/monthly/${query.month}-01`;
+    const request = { query, token, brokerScope, connectionVersion };
     void fetch(resolveRequestUrl(path), {
       signal: controller.signal,
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     }).then(async res => {
       if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) throw new Error();
       const result: Result = await res.json();
-      if (!controller.signal.aborted) setResponse({ query, token, result });
+      if (!controller.signal.aborted) setResponse({ ...request, result });
     }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ query, token, error: true });
+      if (!controller.signal.aborted) setResponse({ ...request, error: true });
     });
     return () => controller.abort();
-  }, [query, token]);
+  }, [query, token, brokerScope, connectionVersion]);
 
-  const current = response?.query === query && response.token === token ? response : undefined;
+  const current = response?.query === query && response.token === token
+    && response.brokerScope === brokerScope && response.connectionVersion === connectionVersion ? response : undefined;
   const result = current?.result;
   const report = result?.report;
   const labels = {
@@ -71,16 +79,10 @@ export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER' }
   return <section className={styles.panel}>
     <form className={`${styles.form} ${styles.portfolioFilters}`} onSubmit={event => {
       event.preventDefault();
-      setQuery({ month, environment });
+      setQuery({ month });
     }}>
       <label>{t('reports.portfolio.month', '报告月份')}
         <input type="month" value={month} required onChange={event => setMonth(event.target.value)}/>
-      </label>
-      <label>{t('reports.portfolio.environment', '报告账户环境')}
-        <select value={environment} onChange={event => setEnvironment(event.target.value === 'LIVE' ? 'LIVE' : 'PAPER')}>
-          <option value="PAPER">{t('reports.portfolio.paper', '模拟盘')}</option>
-          <option value="LIVE">{t('reports.portfolio.live', '实盘')}</option>
-        </select>
       </label>
       <button type="submit" disabled={!month}>{t('reports.portfolio.read', '读取月报')}</button>
     </form>
