@@ -11,11 +11,18 @@ const {chromium} = require('@playwright/test');
       import React,{useState} from 'react';
       import {createRoot} from 'react-dom/client';
       import Panel from './src/features/dashboard/components/MarketMonitorPanel';
+      import {normalizeTickerPayload} from './src/services/marketNormalization';
       import './src/styles/global.css';
       const bars=Array.from({length:120},(_,i)=>({timestamp:new Date(Date.UTC(2026,10,16,10,i*5)).toISOString(),open:670+i/10,high:672+i/10,low:669+i/10,close:671+i/10,volume:100}));
+      const symbols=[{symbol:'QQQ',description:'Invesco QQQ Trust',exchange:'NASDAQ'},
+        {symbol:'SPY',description:'SPDR S&P 500 ETF Trust',exchange:'NYSE Arca'},
+        {symbol:'MNQ',description:'Micro E-mini Nasdaq-100',exchange:'CME',secType:'FUT'},
+        {symbol:'MES',description:'Micro E-mini S&P 500',exchange:'CME',secType:'FUT'}];
       function App(){const [symbol,chooseSymbol]=useState('QQQ'),[timeframe,chooseTimeframe]=useState('5m'),[indicator,setIndicator]=useState(true);
+        const [liveTicker,setLiveTicker]=useState(null);
         window.setLayoutFixture=(s,t,enabled)=>{chooseSymbol(s);chooseTimeframe(t);setIndicator(enabled);};
-        return <div style={{height:'calc(100dvh - 40px)',overflow:'hidden'}}><Panel viewportHeight={600} symbols={[{symbol:'QQQ',description:'Invesco QQQ Trust',exchange:'NASDAQ'},{symbol:'SPY',description:'SPDR S&P 500 ETF Trust',exchange:'NYSE Arca'}]} selectedSymbol={symbol} selectedTimeframe={timeframe} timeframes={[{value:'5m',label:'5m'},{value:'1m',label:'1m'}]} bars={bars} ticker={{symbol,last:679.12,updatedAt:new Date(Date.now()+1000).toISOString()}} availability={null} position={null} riskRule={null} riskRuleSaving={false} subscription={{status:'ready'}} connectionStatus="connected" authToken="fixture" onSymbolChange={chooseSymbol} onTimeframeChange={chooseTimeframe} onRefresh={()=>{}} onSaveRiskRule={()=>{}} onToggleRiskRule={()=>{}} onRetryConnection={()=>{}} builtinIndicators={indicator?{series:[{id:'rsi14',title:'RSI',points:bars.map((b,i)=>({time:Date.parse(b.timestamp)/1000,value:40+i%30}))}]}:null}/></div>;
+        window.pushTickerFixture=payload=>setLiveTicker(normalizeTickerPayload(payload));
+        return <div style={{height:'calc(100dvh - 40px)',overflow:'hidden'}}><Panel viewportHeight={600} symbols={symbols} selectedSymbol={symbol} selectedTimeframe={timeframe} timeframes={[{value:'5m',label:'5m'},{value:'1m',label:'1m'}]} bars={bars} ticker={liveTicker??{symbol,last:679.12,updatedAt:new Date(Date.now()+1000).toISOString()}} availability={null} position={null} riskRule={null} riskRuleSaving={false} subscription={{status:'ready'}} connectionStatus="connected" authToken="fixture" onSymbolChange={chooseSymbol} onTimeframeChange={chooseTimeframe} onRefresh={()=>{}} onSaveRiskRule={()=>{}} onToggleRiskRule={()=>{}} onRetryConnection={()=>{}} builtinIndicators={indicator?{series:[{id:'rsi14',title:'RSI',points:bars.map((b,i)=>({time:Date.parse(b.timestamp)/1000,value:40+i%30}))}]}:null}/></div>;
       }createRoot(document.getElementById('app')).render(<App/>);`},
     bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', write: false,
     outdir: '/private/tmp/ati-news-layout-build', define: {'process.env.NODE_ENV':'"production"'},
@@ -26,7 +33,7 @@ const {chromium} = require('@playwright/test');
         `const t=(key,fallback)=>typeof fallback==='string'?fallback:key;const i18n={resolvedLanguage:'en',language:'en',t};export default i18n;export const useTranslation=()=>({t,i18n});`:
         a.path==='market'?`
           export function resolveAggregationWindow(){return {intervalSeconds:300};}
-          export async function fetchMarketAssetQuote(_,symbol){return {symbol,status:'ok',timestamp:new Date().toISOString(),last:678.91,close:682.91,open:symbol==='QQQ'?681.45:677.50,currency:'USD',bid:678.89,bid_size:3,ask:678.92,ask_size:6,low:675.35,high:683.08,market_session:{is_open:symbol==='QQQ',transitions:[]}};}
+          export async function fetchMarketAssetQuote(_,symbol){return {symbol,status:'ok',timestamp:new Date().toISOString(),last:678.91,close:682.91,open:symbol==='QQQ'?681.45:677.50,currency:'USD',local_symbol:symbol==='MNQ'?'MNQZ6':null,bid:678.89,bid_size:3,ask:678.92,ask_size:6,low:675.35,high:683.08,market_session:{is_open:symbol==='QQQ',transitions:[]}};}
           export async function fetchMarketHistorical(_,{symbol,start,scheduleBackfill}){if(scheduleBackfill!==false)throw Error('Expected cache-only history');return {symbol,items:Array.from({length:52},(_,i)=>({timestamp:new Date(Date.parse(start)+(7*i+1)*86400000).toISOString(),low:498.36+i,high:645.53+i}))};}
           export async function fetchMarketNews(){return {items:Array.from({length:10},(_,i)=>({article_id:String(i),published_at:new Date(Date.now()-23*60000).toISOString(),source:'fixture',title:'Long news headline that wraps across several lines '+i}))};}
           export async function fetchMarketNewsArticle(){return {content:'fixture'};}
@@ -141,7 +148,21 @@ const {chromium} = require('@playwright/test');
       if(size[0]===1440)await page.screenshot({path:'/private/tmp/ati-asset-news-layout.png'});
       await hideNews.click();await fits(false);
     }
+    await page.setViewportSize({width:1440,height:900});
+    await showNews.click();
+    const asset = page.getByRole('region',{name:'dashboard.news.asset'});
+    await page.evaluate(()=>window.setLayoutFixture('MNQ','5m',false));
+    await asset.getByText('MNQZ6/CME',{exact:true}).waitFor();
+    await page.evaluate(()=>window.pushTickerFixture({
+      symbol:'MNQ',sec_type:'FUT',localSymbol:'MNQH7',last:26991.25,
+      timestamp:new Date(Date.now()+1000).toISOString()
+    }));
+    await asset.getByText('MNQH7/CME',{exact:true}).waitFor();
+    await asset.getByText('26,991.25',{exact:true}).waitFor();
+    await page.evaluate(()=>window.setLayoutFixture('MES','5m',false));
+    await asset.getByText('MES/CME',{exact:true}).waitFor();
+    assert.equal(await asset.getByText('MNQH7/CME',{exact:true}).count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS real chart/news bounds, scrolling, repeated toggles, resize, narrow rows, fullscreen/Escape, symbol/timeframe/indicator changes');
+    console.log('PASS chart/news layout, controls, and futures snapshot, rollover, and missing contract labels');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

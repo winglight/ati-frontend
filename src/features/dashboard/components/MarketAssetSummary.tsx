@@ -144,6 +144,15 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
   } : yearRange;
   const exchange = quote?.exchange || contract?.exchange || instrument?.exchange;
   const currency = quote?.currency || contract?.currency;
+  const secType = instrument?.secType || contract?.secType || live?.secType || quote?.sec_type;
+  const liveSuppliesLast = finite(live?.last) && (liveIsNewer || !finite(quote?.last));
+  const preferLiveIdentity = liveSuppliesLast || (last === null && liveIsNewer);
+  const quoteSymbol = quote?.local_symbol?.trim() || quote?.localSymbol?.trim();
+  const liveSymbol = live?.localSymbol?.trim();
+  const contractCodes = preferLiveIdentity ? [liveSymbol, quoteSymbol] : [quoteSymbol, liveSymbol];
+  const displaySymbol = secType?.toUpperCase() === 'FUT'
+    ? [...contractCodes, contract?.localSymbol?.trim()].find(code => code && code.toUpperCase() !== symbol.toUpperCase()) ?? symbol
+    : symbol;
   const description = instrument?.description?.trim();
   const hasDescription = description && description.toUpperCase() !== symbol.toUpperCase();
   const locale = i18n.resolvedLanguage;
@@ -160,7 +169,7 @@ export default function MarketAssetSummary({ token, symbol, instrument, ticker, 
         <div className={styles.assetPrice} data-tone={tone}>
           <strong>{last === null ? '—' : number.format(last)}</strong>
           <div className={styles.assetIdentity}>
-            <b>{exchange && exchange !== '—' ? `${symbol}/${exchange}` : symbol}</b>
+            <b>{exchange && exchange !== '—' ? `${displaySymbol}/${exchange}` : displaySymbol}</b>
             {currency && <span>{currency}</span>}
           </div>
         </div>

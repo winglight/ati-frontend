@@ -187,6 +187,8 @@ const tickerSnapshotsEqual = (
   }
   return (
     left.symbol === right.symbol &&
+    left.secType === right.secType &&
+    left.localSymbol === right.localSymbol &&
     left.updatedAt === right.updatedAt &&
     left.last === right.last &&
     left.lastSize === right.lastSize &&

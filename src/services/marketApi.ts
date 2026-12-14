@@ -201,6 +201,9 @@ export interface MarketNewsArticle extends MarketNewsHeadline {
 
 export interface MarketAssetQuote {
   symbol: string;
+  sec_type?: string | null;
+  local_symbol?: string | null;
+  localSymbol?: string | null;
   status: string;
   reason?: string | null;
   timestamp?: string | null;

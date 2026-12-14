@@ -628,6 +628,8 @@ export interface MarketAvailability {
 
 export interface MarketTickerSnapshot {
   symbol: string;
+  secType?: string | null;
+  localSymbol?: string | null;
   bid?: number | null;
   ask?: number | null;
   last?: number | null;

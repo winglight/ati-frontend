@@ -43,6 +43,9 @@ interface DepthEventPayload {
 
 interface TickerEventPayload {
   symbol?: string;
+  sec_type?: string | null;
+  local_symbol?: string | null;
+  localSymbol?: string | null;
   bid?: NullableNumber;
   bid_price?: NullableNumber;
   bidPrice?: NullableNumber;
@@ -339,8 +342,14 @@ export const normalizeTickerPayload = (
   const source = payload.price_source ?? payload.priceSource;
   const priceSource = typeof source === 'string' ? source.trim().toLowerCase() : null;
   const isBarClose = priceSource?.startsWith('bar_close');
+  const secType = typeof payload.sec_type === 'string' ? payload.sec_type.trim() : null;
+  const localSymbol = [payload.local_symbol, payload.localSymbol].find(
+    value => typeof value === 'string' && value.trim()
+  )?.trim();
   return {
     symbol: resolvedSymbol,
+    ...(secType ? { secType } : {}),
+    ...(localSymbol ? { localSymbol } : {}),
     bid,
     ask,
     last,
