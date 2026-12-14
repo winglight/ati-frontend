@@ -155,7 +155,7 @@
       "safety": {
         "title": "Perpetual safety",
         "environment": "Environment",
-        "reconciliation": "Reconciliation",
+        "reconciliation": "Broker callbacks",
         "ready": "Ready",
         "blocked": "Blocked",
         "policy": "Execution policy",

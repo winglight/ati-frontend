@@ -155,7 +155,7 @@
       "safety": {
         "title": "永续合约安全状态",
         "environment": "环境",
-        "reconciliation": "对账状态",
+        "reconciliation": "券商回报",
         "ready": "就绪",
         "blocked": "已阻断",
         "policy": "执行策略",
