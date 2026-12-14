@@ -23,19 +23,14 @@ type PortfolioReport = {
 };
 type Result = { status: 'SCOPE_REQUIRED' | 'PENDING' | 'READY'; report: PortfolioReport | null };
 
-function lastClosedMonth() {
-  const [year, month] = today().split('-').map(Number);
-  return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
-}
-
 export default function PortfolioMonthly({ token, brokerScope, connectionVersion }: {
   token: string;
   brokerScope: string;
   connectionVersion: number;
 }) {
   const { t, i18n } = useTranslation();
-  const [month, setMonth] = useState(lastClosedMonth);
-  const [query, setQuery] = useState(() => ({ month }));
+  const [query, setQuery] = useState(() => ({ month: today().slice(0, 7) }));
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month);
   const [response, setResponse] = useState<{
     query: typeof query;
     token: string;
@@ -46,6 +41,7 @@ export default function PortfolioMonthly({ token, brokerScope, connectionVersion
   }>();
 
   useEffect(() => {
+    if (!validMonth) return;
     const controller = new AbortController();
     const path = `/api/portfolio/monthly/${query.month}-01`;
     const request = { query, token, brokerScope, connectionVersion };
@@ -60,7 +56,7 @@ export default function PortfolioMonthly({ token, brokerScope, connectionVersion
       if (!controller.signal.aborted) setResponse({ ...request, error: true });
     });
     return () => controller.abort();
-  }, [query, token, brokerScope, connectionVersion]);
+  }, [validMonth, query, token, brokerScope, connectionVersion]);
 
   const current = response?.query === query && response.token === token
     && response.brokerScope === brokerScope && response.connectionVersion === connectionVersion ? response : undefined;
@@ -77,17 +73,16 @@ export default function PortfolioMonthly({ token, brokerScope, connectionVersion
   const money = (value: string | null) => value === null ? labels.unknown : format.format(Number(value));
 
   return <section className={styles.panel}>
-    <form className={`${styles.form} ${styles.portfolioFilters}`} onSubmit={event => {
-      event.preventDefault();
-      setQuery({ month });
-    }}>
+    <div className={`${styles.form} ${styles.portfolioFilters}`}>
       <label>{t('reports.portfolio.month', '报告月份')}
-        <input type="month" value={month} required onChange={event => setMonth(event.target.value)}/>
+        <input type="month" value={query.month} onChange={event => {
+          const month = event.currentTarget.value;
+          setQuery(current => current.month === month ? current : { month });
+        }}/>
       </label>
-      <button type="submit" disabled={!month}>{t('reports.portfolio.read', '读取月报')}</button>
-    </form>
-    {!current && <p role="status">{t('reports.portfolio.loading', '正在读取组合月报…')}</p>}
-    {current?.error && <p role="alert">{t('reports.portfolio.error', '组合月报读取失败，请重试。')}</p>}
+    </div>
+    {validMonth && !current && <p role="status">{t('reports.portfolio.loading', '正在读取组合月报…')}</p>}
+    {current?.error && <p role="alert">{t('reports.portfolio.error', '组合月报读取失败。请重新选择月份或刷新页面。')}</p>}
     {result?.status === 'SCOPE_REQUIRED' && <p role="status">{t('reports.portfolio.scopeRequired', '该月份尚未冻结账户、策略版本和交易日范围。')}</p>}
     {result?.status === 'PENDING' && <p role="status">{t('reports.portfolio.pending', '范围已冻结，等待月度任务生成报告。')}</p>}
     {report && <>

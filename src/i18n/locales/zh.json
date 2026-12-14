@@ -2273,9 +2273,8 @@
     "portfolio": {
       "title": "组合月报",
       "month": "报告月份",
-      "read": "读取月报",
       "loading": "正在读取组合月报…",
-      "error": "组合月报读取失败，请重试。",
+      "error": "组合月报读取失败。请重新选择月份或刷新页面。",
       "scopeRequired": "该月份尚未冻结账户、策略版本和交易日范围。",
       "pending": "范围已冻结，等待月度任务生成报告。",
       "coverage": "修订 {{revision}} · 计划 {{days}} 日 · 交易证据不足 {{trading}} 日 · 经营成本缺失 {{costs}} 日",
