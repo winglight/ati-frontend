@@ -98,6 +98,18 @@ const formatLocalSpecRequestError = (error: unknown, fallback: string): string =
       '当前云平台账号无权检查该 SPEC 的更新。'
     );
   }
+  if (detail === 'strategy_deployment_version_has_unsettled_execution') {
+    return l(
+      'The current version has open positions or orders awaiting a final result. Pause entries and let the current version manage its exits before updating.',
+      '当前版本仍有持仓或等待最终回报的订单。请暂停新开仓，并让当前版本完成退出后再更新。'
+    );
+  }
+  if (detail === 'strategy_deployment_target_hash_conflict' || detail === 'strategy_deployment_revision_conflict') {
+    return l(
+      'The deployment or selected version changed. Refresh its details before updating.',
+      '部署或所选版本已变化。请刷新详情后再更新。'
+    );
+  }
   if (detail === 'one_shot_waiting_for_symbol') {
     return l(
       'This one-shot deployment is waiting for the screener to assign a symbol and cannot be started manually yet.',
@@ -707,7 +719,8 @@ function StrategyManagementPage() {
     [packages, selectedPackageId]
   );
   const selectedVersionLabel = packageDetail?.package.latestVersionLabel ?? selectedPackage?.latestVersionLabel ?? null;
-  const latestPackageVersionId = packageDetail?.package.latestVersionId ?? selectedPackage?.latestVersionId ?? null;
+  const latestPackage = packageDetail?.package.latestVersionId ? packageDetail.package : selectedPackage;
+  const latestPackageVersionId = latestPackage?.latestVersionId ?? null;
   const deploymentNeedsUpdate = Boolean(
     deploymentDetail
     && (
@@ -1250,15 +1263,20 @@ function StrategyManagementPage() {
     try {
       const updated = await updateSpecDeployment(token, deploymentDetail.deploymentId, {
         versionId: latestPackageVersionId,
+        expectedSpecHash: latestPackage?.latestSpecHash ?? undefined,
+        expectedDeploymentVersion: deploymentDetail.deploymentVersion,
         runtimeProfileKey: deploymentDetail.runtimeProfileKey,
         symbolOverride: deploymentDetail.symbolOverride ?? null,
-        ...(deploymentDetail.packageType === 'ML_STRATEGY_PACKAGE'
-          ? { expectedDeploymentVersion: deploymentDetail.deploymentVersion }
-          : { runtimeOverride: deploymentDetail.runtimeOverride ?? {} })
+        ...(deploymentDetail.packageType !== 'ML_STRATEGY_PACKAGE'
+          ? { runtimeOverride: deploymentDetail.runtimeOverride ?? {} }
+          : {})
       });
       setDeploymentDetail(updated);
       setSelectedDeploymentId(updated.deploymentId);
-      setFeedback(`已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}。`);
+      setFeedback(updated.entriesPaused && deploymentDetail.versionId !== updated.versionId
+        ? l(`Updated ${formatDeploymentLabel(updated)} to ${updated.versionLabel}. New entries are paused.`,
+          `已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}，新开仓已暂停。`)
+        : `已更新 ${formatDeploymentLabel(updated)} 到 ${updated.versionLabel}。`);
       setDeployments((current) => current.map((item) => (
         item.deploymentId === updated.deploymentId ? updated : item
       )));

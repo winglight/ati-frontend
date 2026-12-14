@@ -1367,6 +1367,7 @@ export const updateSpecDeployment = async (
     symbolOverride?: string | null;
     runtimeOverride?: Record<string, unknown> | null;
     expectedDeploymentVersion?: number | null;
+    expectedSpecHash?: string | null;
   }
 ): Promise<SpecDeploymentSummary> =>
   requestJson<SpecDeploymentSummary>(`/specs/deployments/${deploymentId}`, token, {
