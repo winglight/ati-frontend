@@ -23,19 +23,20 @@ type PortfolioReport = {
 };
 type Result = { status: 'SCOPE_REQUIRED' | 'PENDING' | 'READY'; report: PortfolioReport | null };
 
-export default function PortfolioMonthly({ token, brokerScope, connectionVersion }: {
+export default function PortfolioMonthly({ token, brokerScope, connectionVersion, monthUpdates }: {
   token: string;
   brokerScope: string;
   connectionVersion: number;
+  monthUpdates?: Record<string, number>;
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState(() => ({ month: today().slice(0, 7) }));
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month);
+  const monthRevision = monthUpdates?.[query.month] ?? 0;
   const [response, setResponse] = useState<{
     query: typeof query;
     token: string;
     brokerScope: string;
-    connectionVersion: number;
     result?: Result;
     error?: true;
   }>();
@@ -44,7 +45,7 @@ export default function PortfolioMonthly({ token, brokerScope, connectionVersion
     if (!validMonth) return;
     const controller = new AbortController();
     const path = `/api/portfolio/monthly/${query.month}-01`;
-    const request = { query, token, brokerScope, connectionVersion };
+    const request = { query, token, brokerScope };
     void fetch(resolveRequestUrl(path), {
       signal: controller.signal,
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
@@ -53,13 +54,16 @@ export default function PortfolioMonthly({ token, brokerScope, connectionVersion
       const result: Result = await res.json();
       if (!controller.signal.aborted) setResponse({ ...request, result });
     }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ ...request, error: true });
+      if (!controller.signal.aborted) setResponse(previous => ({ ...request, error: true,
+        result: previous?.query === query && previous.token === token && previous.brokerScope === brokerScope
+          ? previous.result : undefined,
+      }));
     });
     return () => controller.abort();
-  }, [validMonth, query, token, brokerScope, connectionVersion]);
+  }, [validMonth, query, token, brokerScope, connectionVersion, monthRevision]);
 
   const current = response?.query === query && response.token === token
-    && response.brokerScope === brokerScope && response.connectionVersion === connectionVersion ? response : undefined;
+    && response.brokerScope === brokerScope ? response : undefined;
   const result = current?.result;
   const report = result?.report;
   const labels = {

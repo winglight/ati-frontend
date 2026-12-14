@@ -32,12 +32,24 @@ const harness = (initialEntry = '/reports') => (
 
 const requests: Array<{ url: string; signal?: AbortSignal | null }> = [];
 let finishOldRequest: (() => void) | undefined;
+let revision = 2;
 const originalFetch = globalThis.fetch;
 const originalSocket = globalThis.WebSocket;
-globalThis.WebSocket = class extends EventTarget {
+const sockets: ReportSocket[] = [];
+class ReportSocket extends EventTarget {
+  static CONNECTING = 0;
+  static OPEN = 1;
   readyState = 0;
+  constructor() { super(); sockets.push(this); }
+  open() { this.readyState = ReportSocket.OPEN; this.dispatchEvent(new Event('open')); }
+  send() { /* capture subscriptions in the real hub */ }
+  publish(month: string) {
+    const data = JSON.stringify({type:'event', event:'strategy_spec.reports', payload:{reportType:'portfolio-monthly', month}});
+    this.dispatchEvent(Object.assign(new Event('message'), { data }));
+  }
   close() { this.readyState = 3; }
-} as unknown as typeof WebSocket;
+}
+globalThis.WebSocket = ReportSocket as unknown as typeof WebSocket;
 globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (!url.includes('/portfolio/monthly/')) return Response.json({ detail: 'Fixture account unavailable' }, { status: 503 });
@@ -47,7 +59,7 @@ globalThis.fetch = async (input, init) => {
     await new Promise<void>(resolve => { finishOldRequest = resolve; });
   }
   const data = url.endsWith('/2001-10-01') && brokerAccount === 'first-account' ? { status: 'READY', report: {
-    revision: 2, planned_days: 1, incomplete_days: 1, missing_operating_cost_days: 1,
+    revision, planned_days: 1, incomplete_days: 1, missing_operating_cost_days: 1,
     known_net: '125', average_net: null, average_after_all_costs: null, meets_target: null,
     days: [{ day: '2001-10-31', trading: { known_net: '125', net: null }, operating_cost: null, after_all_costs: null }],
   } } : { status: 'SCOPE_REQUIRED', report: null };
@@ -84,8 +96,18 @@ try {
   if (!view.getAllByText('待定').length || !view.getByText(/已知交易净额.*125/)) {
     throw new Error('Partial evidence must keep its subtotal and leave full amounts pending');
   }
+  const socket = sockets[sockets.length - 1];
+  if (!socket) throw new Error('Reports must use the existing WebSocket hub');
+  act(() => { socket.open(); socket.publish('2001-11-01'); });
+  if (requests.length !== 3) throw new Error('A revision for another month must not cause a read');
+  revision = 3;
+  act(() => { socket.publish('2001-10-01'); socket.publish('2001-10-01'); });
+  await view.findByText(/修订 3/);
+  if (Number(requests.length) !== 4 || requests[3].url !== requests[2].url) {
+    throw new Error('A burst of revision notices refreshes only the selected month once');
+  }
   fireEvent.change(month, { target: { value: '' } });
-  if (Number(requests.length) !== 3 || view.queryByText('正在读取组合月报…') ||
+  if (Number(requests.length) !== 4 || view.queryByText('正在读取组合月报…') ||
       view.queryByRole('table', { name: '逐日损益' })) {
     throw new Error('Clearing the month must hide the old report without making a request');
   }
@@ -93,14 +115,14 @@ try {
   await view.findByRole('table', { name: '逐日损益' });
   act(() => { store.dispatch({ type: 'switch-account' }); });
   await view.findByText('该月份尚未冻结账户、策略版本和交易日范围。');
-  if (view.queryByRole('table', { name: '逐日损益' }) || requests[4].url !== requests[3].url) {
+  if (view.queryByRole('table', { name: '逐日损益' }) || requests[5].url !== requests[4].url) {
     throw new Error('Changing the current account reloads the month and removes the previous account report');
   }
   fireEvent.click(tabs[0]);
   await waitFor(() => {
     if (view.queryByRole('table', { name: '逐日损益' })) throw new Error('Leaving the report must remove its content');
   });
-  if (Number(requests.length) !== 5 || requests.some(request => !request.signal?.aborted)) {
+  if (Number(requests.length) !== 6 || requests.some(request => !request.signal?.aborted)) {
     throw new Error('Portfolio requests must follow the month or active broker and abort when superseded');
   }
   view.unmount();

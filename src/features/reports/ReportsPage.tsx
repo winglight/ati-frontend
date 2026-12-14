@@ -16,6 +16,7 @@ import styles from './Reports.module.css';
 export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolean}={}) {
   const { t } = useTranslation();
   const [combinationUpdates, setCombinationUpdates] = useState<{token: string | null; items: Combination[]}>({token:null,items:[]});
+  const [portfolioUpdates, setPortfolioUpdates] = useState<{token: string; months: Record<string, number>} | null>(null);
   const [connectionVersion, setConnectionVersion] = useState(0);
   const token=useAppSelector(state=>state.auth.token);
   const copilotDetails = useAppSelector(state => state.auth.user?.roles.includes('admin')) && !embeddedToday;
@@ -68,6 +69,17 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
         if(!active)return;
         try {
           const message=JSON.parse(raw);
+          if (message.type === 'event' && message.event === 'strategy_spec.reports' && message.payload?.reportType === 'portfolio-monthly') {
+            const value = message.payload.month;
+            if (copilotDetails && typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])-01$/.test(value)) {
+              const month = value.slice(0, 7);
+              setPortfolioUpdates(current => {
+                const months = current?.token === token ? current.months : {};
+                return { token, months: { ...months, [month]: (months[month] ?? 0) + 1 } };
+              });
+            }
+            return;
+          }
           const combination=combinationFromEvent(message);
           if(combination){
             setCombinationUpdates(current=>({token,items:mergeCombination(current.token===token?current.items:[],combination)}));
@@ -111,7 +123,8 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
         copilot={copilotDetails && token ? {token, refreshVersion: reload + copilotReload} : undefined}
         onAssess={embeddedToday?undefined:ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
     </>:!token?<div className={styles.empty}>{t('reports.signIn')}</div>
-    :tab==='portfolio'?<PortfolioMonthly token={token} brokerScope={brokerScope} connectionVersion={connectionVersion}/>
+    :tab==='portfolio'?<PortfolioMonthly token={token} brokerScope={brokerScope} connectionVersion={connectionVersion}
+      monthUpdates={portfolioUpdates?.token===token?portfolioUpdates.months:undefined}/>
     :tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>
     :<OptimizationReports token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>}
     </div>
