@@ -531,6 +531,7 @@ export class OrdersRealtimeClient {
         pageSize,
         hasNext,
         authoritativeQuery: scoped !== undefined,
+        readStartedAt: metadataTimestamp,
         receivedAt: timestamp ?? metadataTimestamp ?? new Date().toISOString()
       })
     );

@@ -36,6 +36,7 @@ interface OrdersState {
   hasNext: boolean;
   filters: OrdersFilters;
   lastUpdated?: string;
+  readStartedAt?: string;
   cancellingIds: string[];
   bulkCancelStatus: RequestStatus;
   bulkCancelError?: string;
@@ -230,6 +231,10 @@ const mergeSnapshotItems = (currentItems: OrderItem[], nextItems: OrderItem[]): 
   });
 };
 
+const supersededOrderRead = (state: OrdersState, result: FetchOrdersResult): boolean =>
+  result.page === state.page && result.pageSize === state.pageSize &&
+  Date.parse(result.readStartedAt ?? '') <= Date.parse(state.readStartedAt ?? '');
+
 const updateOrderItem = (state: OrdersState, id: string, changes: Partial<OrderItem>) => {
   const index = state.items.findIndex((item) => item.id === id);
   if (index === -1) {
@@ -265,7 +270,8 @@ const ordersSlice = createSlice({
       removeOrderItem(state, action.payload);
     },
     setOrdersSnapshot(state, action: PayloadAction<FetchOrdersResult>) {
-      const { items, total, page, pageSize, hasNext, receivedAt } = action.payload;
+      const { items, total, page, pageSize, hasNext, receivedAt, readStartedAt } = action.payload;
+      if (supersededOrderRead(state, action.payload)) return;
 
       // 如果推送过来的订单列表为空，但本地已有数据，则保留本地数据（避免实时推送覆盖历史分页数据）
       if (!action.payload.authoritativeQuery && items.length === 0 && state.items.length > 0) {
@@ -281,41 +287,50 @@ const ordersSlice = createSlice({
       state.pageSize = pageSize;
       state.hasNext = hasNext;
       state.lastUpdated = receivedAt;
+      state.readStartedAt = readStartedAt;
       state.status = 'succeeded';
       state.error = undefined;
     },
     setStatusFilter(state, action: PayloadAction<OrderItem['status'][]>) {
       state.filters.status = action.payload;
       state.page = 1;
+      state.readStartedAt = undefined;
     },
     setOrderPanelFilters(state, action: PayloadAction<OrderPanelFilters>) {
       state.filters = { ...createInitialFilters(), ...action.payload, status: action.payload.status ?? [], deploymentId: action.payload.deploymentId ?? null };
       state.page = 1;
       state.activeFetchRequestId = undefined;
       state.items = [];
+      state.readStartedAt = undefined;
     },
     setSymbolFilter(state, action: PayloadAction<string>) {
       state.filters.symbol = action.payload;
       state.page = 1;
+      state.readStartedAt = undefined;
     },
     setSourceFilter(state, action: PayloadAction<string>) {
       state.filters.source = action.payload;
       state.page = 1;
+      state.readStartedAt = undefined;
     },
     setIncludeDeleted(state, action: PayloadAction<boolean>) {
       state.filters.includeDeleted = action.payload;
       state.page = 1;
+      state.readStartedAt = undefined;
     },
     setPage(state, action: PayloadAction<number>) {
+      if (state.page !== action.payload) state.readStartedAt = undefined;
       state.page = action.payload;
     },
     setPageSize(state, action: PayloadAction<number>) {
+      if (state.pageSize !== action.payload || state.page !== 1) state.readStartedAt = undefined;
       state.pageSize = action.payload;
       state.page = 1;
     },
     resetFilters(state) {
       state.filters = createInitialFilters();
       state.page = 1;
+      state.readStartedAt = undefined;
     },
     clearOrdersError(state) {
       state.error = undefined;
@@ -356,16 +371,21 @@ const ordersSlice = createSlice({
         if (state.activeFetchRequestId !== action.meta.requestId) return;
         state.activeFetchRequestId = undefined;
         state.status = 'succeeded';
+        if (supersededOrderRead(state, action.payload)) return;
         state.items = mergeSnapshotItems(state.items, action.payload.items);
         state.total = action.payload.total;
         state.page = action.payload.page;
         state.pageSize = action.payload.pageSize;
         state.hasNext = action.payload.hasNext;
         state.lastUpdated = action.payload.receivedAt;
+        state.readStartedAt = action.payload.readStartedAt;
       })
       .addCase(fetchOrders.rejected, (state, action) => {
         if (state.activeFetchRequestId !== action.meta.requestId) return;
         state.activeFetchRequestId = undefined;
+        if (state.status === 'succeeded' && state.readStartedAt &&
+            (action.meta.arg?.page ?? state.page) === state.page &&
+            (action.meta.arg?.pageSize ?? state.pageSize) === state.pageSize) return;
         state.status = 'failed';
         state.error = action.error.message ?? '订单列表加载失败';
       })

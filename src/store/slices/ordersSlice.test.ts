@@ -370,6 +370,27 @@ assert(selectedQueryState.items.length === 1, 'Newest QQQ query is accepted');
 selectedQueryState = reducer(selectedQueryState, setOrdersSnapshot({ ...responseForQuery, items: [], total: 0, authoritativeQuery: true }));
 assert(selectedQueryState.items.length === 0 && selectedQueryState.total === 0, 'Authoritative empty filtered result clears old rows');
 
+const beforeFill = { ...responseForQuery, readStartedAt: '2026-11-03T00:00:01Z' };
+const afterFill = { ...beforeFill, authoritativeQuery: true, items: [], total: 0,
+  readStartedAt: '2026-11-03T00:00:02Z' };
+const waitingForOrderRead = reducer(selectedQueryState, fetchOrders.pending('before-fill', undefined));
+const pushedFill = reducer(waitingForOrderRead, setOrdersSnapshot(afterFill));
+const lateHttp = reducer(pushedFill, fetchOrders.fulfilled(beforeFill, 'before-fill', undefined));
+assert(lateHttp.items.length === 0 && lateHttp.total === 0, 'Late HTTP cannot restore a row removed by a newer push');
+const failedHttp = reducer(pushedFill, fetchOrders.rejected(new Error('timed out'), 'before-fill', undefined));
+assert(failedHttp.status === 'succeeded', 'HTTP failure does not hide the newer pushed page');
+
+const pendingPageTwo = reducer(lateHttp, fetchOrders.pending('page-two', { page: 2 }));
+const firstPagePush = reducer(pendingPageTwo, setOrdersSnapshot({ ...afterFill, readStartedAt: '2026-11-03T00:00:03Z' }));
+const secondPage = reducer(firstPagePush, fetchOrders.fulfilled({ ...beforeFill, page: 2 }, 'page-two', { page: 2 }));
+assert(secondPage.page === 2 && secondPage.items.length === 1, 'A pushed first page does not block explicit pagination');
+
+const updated = { ...beforeFill, readStartedAt: '2026-11-03T00:00:04Z' };
+const newerHttp = reducer(reducer(lateHttp, fetchOrders.pending('manual-refresh', undefined)),
+  fetchOrders.fulfilled(updated, 'manual-refresh', undefined));
+const latePush = reducer(newerHttp, setOrdersSnapshot(afterFill));
+assert(latePush.items.length === 1 && latePush.total === 1, 'A delayed push cannot overwrite newer rows read by HTTP');
+
 // Entering the default workspace must discard hidden advanced-page filters.
 const inheritedFilters = {
   ...createBaseState(),

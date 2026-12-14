@@ -74,6 +74,7 @@ export interface OrderListResponsePayload {
   page?: number | null;
   page_size?: number | null;
   has_next?: boolean | null;
+  read_started_at?: string | null;
 }
 
 export type OrderListScope = 'active' | 'pnl' | 'all';
@@ -105,6 +106,7 @@ export interface OrderListResult {
   page: number;
   pageSize: number;
   hasNext: boolean;
+  readStartedAt?: string;
 }
 
 const BACKEND_STATUS_VALUES = new Set([
@@ -987,7 +989,8 @@ export const listOrders = async (
     total: typeof payload.total === 'number' ? payload.total : items.length,
     page: typeof payload.page === 'number' ? payload.page : 1,
     pageSize: typeof payload.page_size === 'number' ? payload.page_size : items.length,
-    hasNext: Boolean(payload.has_next)
+    hasNext: Boolean(payload.has_next),
+    readStartedAt: typeof payload.read_started_at === 'string' ? payload.read_started_at : undefined
   };
 };
 

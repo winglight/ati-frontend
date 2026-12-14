@@ -227,6 +227,8 @@ const setupFakeTimers = () => {
   assert(snapshotAction?.payload?.items?.length === 1, 'Snapshot should include mapped order items');
   assert(snapshotAction?.payload?.items?.[0]?.id === 'snap-1', 'Snapshot should preserve order identifiers');
   assert(snapshotAction?.payload?.pageSize === 50, 'Snapshot should preserve backend page size metadata');
+  assert(snapshotAction?.payload?.readStartedAt === '2024-01-01T00:00:01.000Z',
+    'Ordering uses the backend read time instead of the later envelope time');
 }
 
 // Test: account refresh falls back only when account realtime is unavailable
