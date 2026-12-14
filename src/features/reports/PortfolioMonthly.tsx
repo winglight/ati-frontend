@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@i18n';
-import Modal from '@components/modals/Modal';
 import { resolveRequestUrl } from '@services/config';
 import { today } from './PeriodNavigator';
 import styles from './Reports.module.css';
@@ -30,10 +29,9 @@ function lastClosedMonth() {
   return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
 }
 
-export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER', onClose }: {
+export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER' }: {
   token: string;
   initialEnvironment?: Environment;
-  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [month, setMonth] = useState(lastClosedMonth);
@@ -70,7 +68,7 @@ export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER', 
   const format = new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'currency', currency: 'USD' });
   const money = (value: string | null) => value === null ? labels.unknown : format.format(Number(value));
 
-  return <Modal open size="lg" title={t('reports.portfolio.title', '组合月报')} onClose={onClose}>
+  return <section className={styles.panel}>
     <form className={`${styles.form} ${styles.portfolioFilters}`} onSubmit={event => {
       event.preventDefault();
       setQuery({ month, environment });
@@ -111,5 +109,5 @@ export default function PortfolioMonthly({ token, initialEnvironment = 'PAPER', 
         </tr>)}</tbody>
       </table></div>
     </>}
-  </Modal>;
+  </section>;
 }

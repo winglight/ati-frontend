@@ -17,7 +17,6 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
   const { t } = useTranslation();
   const [combinationUpdates, setCombinationUpdates] = useState<{token: string | null; items: Combination[]}>({token:null,items:[]});
   const [connectionVersion, setConnectionVersion] = useState(0);
-  const [portfolioOpen, setPortfolioOpen] = useState(false);
   const token=useAppSelector(state=>state.auth.token);
   const copilotDetails = useAppSelector(state => state.auth.user?.roles.includes('admin')) && !embeddedToday;
   const activeEnvironment = useAppSelector(state => state.brokerRuntime?.profiles
@@ -28,7 +27,13 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
   ]));
   const licenseSnapshot=useAppSelector(state=>state.license.snapshot);
   const [params,setParams]=useSearchParams();
-  const tab=!embeddedToday&&['combinations','optimization'].includes(params.get('tab')??'')?params.get('tab')!:'account';
+  const tabs = [
+    { id: 'account', label: t('reports.tabs.account') },
+    { id: 'combinations', label: t('reports.tabs.combinations') },
+    { id: 'optimization', label: t('reports.tabs.optimization') },
+  ];
+  if (copilotDetails) tabs.push({ id: 'portfolio', label: t('reports.portfolio.title', '组合月报') });
+  const tab = (!embeddedToday && tabs.find(item => item.id === params.get('tab'))?.id) || 'account';
   const rawGrain=params.get('grain');
   const grain:Grain=embeddedToday?'day':rawGrain&&['day','week','month','year'].includes(rawGrain)?rawGrain as Grain:'month';
   const rawAnchor=params.get('anchorDate');
@@ -91,13 +96,14 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
     return ()=>{active=false;subscription.send({action:'unsubscribe',topics});subscription.dispose();clearTimeout(pending);clearTimeout(pendingCopilot);};
   },[token,copilotDetails]);
   return <div className={`${styles.page} ${embeddedToday?styles.embedded:''}`}>
-    {!embeddedToday?<PageHeader title={t("reports.page.title", "研究与绩效报告")} description={t("reports.page.description", "账户结果、组合研究与优化评估。")}
-      actions={copilotDetails && token ? [{ label: t('reports.portfolio.title', '组合月报'), variant: 'outline', onClick: () => setPortfolioOpen(true) }] : undefined}/>:null}
-    {portfolioOpen && copilotDetails && token && <PortfolioMonthly token={token}
-      initialEnvironment={activeEnvironment === 'LIVE' ? 'LIVE' : 'PAPER'} onClose={() => setPortfolioOpen(false)}/>}
+    {!embeddedToday?<PageHeader title={t("reports.page.title", "研究与绩效报告")} description={t("reports.page.description", "账户结果、组合研究与优化评估。")}/>:null}
     {!embeddedToday?<div className={styles.tabs} role="tablist" aria-label={t('reports.tabs.label')}>
-      {['account','combinations','optimization'].map(id=>[id,t(`reports.tabs.${id}`)]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setParams({tab:id,grain,anchorDate})}>{label}</button>)}
+      {tabs.map(({id, label}) => <button key={id} id={`reports-tab-${id}`} type="button" role="tab"
+        aria-controls={tab === id ? 'reports-tab-panel' : undefined} aria-selected={tab === id}
+        onClick={() => setParams({tab:id,grain,anchorDate})}>{label}</button>)}
     </div>:null}
+    <div className={styles.tabContent} role={embeddedToday ? undefined : 'tabpanel'}
+      id={embeddedToday ? undefined : 'reports-tab-panel'} aria-labelledby={embeddedToday ? undefined : `reports-tab-${tab}`}>
     {tab==='account'?<>
       {!embeddedToday?<PeriodNavigator period={{grain,anchorDate}} onChange={period=>setParams({tab,...period})}/>:null}
       {token&&loading&&!snapshot&&<section className={styles.panel} aria-busy="true"><div className={styles.empty}>{t('reports.combinations.loading')}</div></section>}
@@ -106,7 +112,11 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
       {snapshot&&!error&&<AccountReport snapshot={snapshot}
         copilot={copilotDetails && token ? {token, refreshVersion: reload + copilotReload} : undefined}
         onAssess={embeddedToday?undefined:ids=>setParams({tab:"optimization",grain,anchorDate,packages:ids.join(",")})}/>}
-    </>:token?(tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>:<OptimizationReports token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>):<div className={styles.empty}>{t('reports.signIn')}</div>}
+    </>:!token?<div className={styles.empty}>{t('reports.signIn')}</div>
+    :tab==='portfolio'?<PortfolioMonthly token={token} initialEnvironment={activeEnvironment === 'LIVE' ? 'LIVE' : 'PAPER'}/>
+    :tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>
+    :<OptimizationReports token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>}
+    </div>
   </div>;
 }
 
