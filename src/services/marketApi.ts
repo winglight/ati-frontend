@@ -63,7 +63,7 @@ export interface BuiltInIndicatorPoint {
 }
 
 export interface BuiltInIndicatorSeries {
-  id: 'ema3' | 'rsi14' | 'cvd' | string;
+  id: 'ema3' | 'rsi14' | 'cvd' | 'atr14' | string;
   title: string;
   placement: 'overlay' | 'separate';
   paneKey: string;

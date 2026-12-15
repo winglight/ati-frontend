@@ -157,7 +157,7 @@ export default function IndicatorControls({
   );
   const currentDraftFingerprint = draftFingerprint({ name, description, tags, source, fileName });
   const builtinSeries = builtinIndicators?.series.filter((series) =>
-    ['ema3', 'rsi14', 'cvd'].includes(series.id)
+    Object.prototype.hasOwnProperty.call(DEFAULT_BUILTIN_INDICATOR_VISIBILITY, series.id)
   ) ?? [];
   const enabledBuiltinCount = builtinSeries.filter((series) =>
     builtinVisibility[series.id as BuiltinIndicatorId]

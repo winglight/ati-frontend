@@ -64,7 +64,7 @@ interface PineEnabledMarketChartProps {
   builtinIndicatorSettings?: BuiltinIndicatorSettingsMap;
 }
 
-export type BuiltinIndicatorId = 'ema3' | 'rsi14' | 'cvd';
+export type BuiltinIndicatorId = 'ema3' | 'rsi14' | 'cvd' | 'atr14';
 export type BuiltinIndicatorVisibility = Record<BuiltinIndicatorId, boolean>;
 export interface BuiltinIndicatorSettings {
   visible?: boolean;
@@ -77,7 +77,8 @@ export type BuiltinIndicatorSettingsMap = Partial<Record<BuiltinIndicatorId, Bui
 export const DEFAULT_BUILTIN_INDICATOR_VISIBILITY: BuiltinIndicatorVisibility = {
   ema3: true,
   rsi14: true,
-  cvd: true
+  cvd: true,
+  atr14: true
 };
 
 export const VOLUME_PANE_INDEX = 0;
@@ -93,7 +94,7 @@ export const builtinRenderSpec = (
   );
   const paneIndex = new Map<string, number>([['main', 0]]);
   let nextPane = 1;
-  for (const paneKey of ['rsi', 'cvd']) {
+  for (const paneKey of ['rsi', 'cvd', 'atr']) {
     if (visibleSeries.some((series) => series.paneKey === paneKey)) {
       paneIndex.set(paneKey, nextPane);
       nextPane += 1;
@@ -620,7 +621,7 @@ export default function PineEnabledMarketChart({
       desired.set('builtin', { offset: 0, spec: builtinSpec });
     }
     // Imported PineTs/Resin indicators retain their browser runtime and are
-    // placed after the two backend-owned panes.
+    // placed after the backend-owned panes.
     let customPaneOffset = builtinPaneCount;
     visibleLayers.forEach((layer) => {
       const spec = layer.renderSpec ?? (layer.viz && layer.data ? resinToIndicatorRenderSpec({

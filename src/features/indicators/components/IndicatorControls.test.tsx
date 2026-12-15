@@ -26,6 +26,14 @@ const view = render(
           style: 'line',
           color: '#7c3aed',
           points: []
+        }, {
+          id: 'atr14',
+          title: 'ATR 14',
+          placement: 'separate',
+          paneKey: 'atr',
+          style: 'line',
+          color: '#d97706',
+          points: []
         }]
       }}
       onToggleBuiltin={(id) => { toggledBuiltin = id; }}
@@ -41,6 +49,8 @@ assert(Boolean(view.queryByRole('dialog', { name: /(指标选择器|Indicator pi
 assert(Boolean(view.queryByText('Built-in indicators')), 'picker should list built-in indicators');
 fireEvent.click(view.getByRole('button', { name: 'Hide RSI 14' }));
 assert(toggledBuiltin === 'rsi14', 'built-in indicators should be toggleable from the picker');
+fireEvent.click(view.getByRole('button', { name: 'Hide ATR 14' }));
+assert(toggledBuiltin === 'atr14', 'ATR should use the existing built-in indicator toggle');
 fireEvent.click(view.getByRole('button', { name: 'Outside target' }));
 assert(!view.queryByRole('dialog', { name: /(指标选择器|Indicator picker)/ }), 'click outside the picker should close it');
 
