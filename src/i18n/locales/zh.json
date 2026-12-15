@@ -105,14 +105,13 @@
         },
         "limits": {
           "paper_only": "仅限 Paper 账户，不支持实盘",
-          "demo_only": "仅连接 OKX Demo Trading，禁止 Production endpoint",
-          "no_margin_or_borrow": "不支持保证金、借币、转账或提现",
+          "no_margin_or_borrow": "现货使用现金余额。转账与提现不可用。",
           "simulated_only": "仅限本地模拟，不连接券商",
           "no_options": "不支持期权",
           "no_fractional": "不支持碎股/小数数量",
           "no_replace": "不支持改单",
           "no_scanner": "不支持市场扫描",
-          "perpetual_fixed_policy": "仅支持单向净持仓、逐仓、固定 2x，以及 BTC/ETH USDT 线性永续"
+          "perpetual_fixed_policy": "永续采用单向净持仓和逐仓，杠杆以账户配置和交易所读回为准。"
         },
         "profile": {
           "default": {
@@ -131,8 +130,7 @@
             "limit": "仅支持整股和 iex/sip 配置的数据源；不支持期货、数字资产、延长时段和市场深度。"
           },
           "ccxt_crypto": {
-            "purpose": "通过同一个 OKX Demo Trading 适配器验证 BTC、ETH 现货与 USDT 线性永续流程。",
-            "limit": "仅限 Paper；现货与永续 target 严格隔离，永续固定单向、逐仓 2x，界面不能修改。"
+            "purpose": "连接 OKX 模拟或实盘账户，提交现货和线性永续订单。BTC 可使用 USDC 或 USDT。"
           },
           "projectx_topstep": {
             "purpose": "按系统配置验证 TopstepX / ProjectX 期货流程。",
@@ -151,7 +149,7 @@
         "intervention": "需要管理员恢复",
         "unknown": "状态未知"
       },
-      "perpetual_policy": "单向 · 逐仓 · 2x",
+      "perpetual_policy": "单向 · 逐仓",
       "safety": {
         "title": "永续合约安全状态",
         "environment": "环境",

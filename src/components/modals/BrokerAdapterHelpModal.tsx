@@ -73,8 +73,8 @@ const capabilityDefaults: Record<string, BrokerCapabilities> = {
     supportsOptions: false,
     supportsFutures: true,
     symbolExamples: {
-      CRYPTO_SPOT: ['BTC/USDT', 'ETH/USDT'],
-      CRYPTO_PERPETUAL: ['BTC/USDT:USDT', 'ETH/USDT:USDT']
+      CRYPTO_SPOT: ['BTC/USDC', 'BTC/USDT', 'ETH/USDT'],
+      CRYPTO_PERPETUAL: ['BTC/USDC:USDC', 'BTC/USDT:USDT', 'ETH/USDT:USDT']
     }
   },
   projectx_topstep: {
@@ -147,7 +147,6 @@ function BrokerAdapterHelpModal({ open, profiles, onClose }: BrokerAdapterHelpMo
     const values: string[] = [];
     if (profile.environment === 'PAPER') values.push(t('topbar.broker_switch.help.limits.paper_only'));
     if ((profile.adapterType ?? profile.profileId) === 'ccxt_crypto') {
-      values.push(t('topbar.broker_switch.help.limits.demo_only'));
       values.push(t('topbar.broker_switch.help.limits.no_margin_or_borrow'));
       values.push(t('topbar.broker_switch.help.limits.perpetual_fixed_policy'));
     }

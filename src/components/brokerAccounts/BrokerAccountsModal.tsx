@@ -231,8 +231,11 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     () => types.find((item) => item.adapter_type === form.adapter_type) ?? createTypes[0] ?? null,
     [createTypes, form.adapter_type, types]
   );
+  const okxAccount = selectedType?.adapter_type === 'ccxt_crypto';
+  const okxProduction = form.okx_environment === 'LIVE' || (!form.okx_environment && form.live === 'true');
   const configFields = Object.entries(selectedType?.config_schema_json?.properties ?? {})
-    .filter(([key, value]) => !value.writeOnly && !secretFields(selectedType).includes(key));
+    .filter(([key, value]) => !value.writeOnly && !secretFields(selectedType).includes(key) &&
+      !(okxAccount && (key === 'sandbox' || key === 'live')));
 
   const requestClose = () => {
     if (dirty && !globalThis.confirm(l('Discard unsaved broker account changes?', '放弃尚未保存的经纪商账户修改？'))) return;
@@ -248,11 +251,15 @@ function BrokerAccountsModal({ open, onClose }: Props) {
     setBusy(true);
     setError(null);
     const secrets = Object.fromEntries(secretFields(selectedType).map((key) => [key, form[key] ?? '']));
-    const config = Object.fromEntries(
+    const config: Record<string, unknown> = Object.fromEntries(
       configFields
         .map(([key, definition]) => [key, form[key] ?? definition.default ?? ''] as const)
         .filter(([, value]) => value !== '')
     );
+    if (okxAccount) {
+      config.sandbox = !okxProduction;
+      config.live = okxProduction;
+    }
     try {
       if (editingId) {
         const editing = profiles.find((profile) => profile.profile_id === editingId);
@@ -365,10 +372,22 @@ function BrokerAccountsModal({ open, onClose }: Props) {
               }}>{createTypes.map((item) => <option key={item.adapter_type} value={item.adapter_type}>{item.display_name}</option>)}</select></label>
               <label>{l('Profile ID', '配置 ID')}<input disabled={Boolean(editingId)} required pattern="[a-z][a-z0-9_]{1,63}" value={form.profile_id ?? ''} onChange={(event) => { setForm({ ...form, profile_id: event.target.value }); setDirty(true); }} /></label>
               <label>{l('Display name', '显示名称')}<input required value={form.display_name ?? ''} onChange={(event) => { setForm({ ...form, display_name: event.target.value }); setDirty(true); }} /></label>
+              {okxAccount && <label>{l('Trading environment', '交易环境')}
+                <select aria-describedby="okx-environment-description" disabled={Boolean(editingId)}
+                  value={okxProduction ? 'LIVE' : 'PAPER'}
+                  onChange={(event) => { setForm({ ...form, okx_environment: event.target.value }); setDirty(true); }}>
+                  <option value="PAPER">{l('OKX Demo', 'OKX 模拟')}</option>
+                  <option value="LIVE">{l('OKX Production', 'OKX 实盘')}</option>
+                </select>
+                <small id="okx-environment-description">{l(
+                  'Use credentials for the selected environment. Production orders use real funds once the account is active.',
+                  '请使用所选环境的凭据。启用实盘账户后，订单会使用实际资金。'
+                )}</small>
+              </label>}
               {configFields.map(([key, definition]) => <label key={key}>{key === 'alpaca_data_feed' ? l('Stock data feed', '股票行情源') : key === 'alpaca_options_feed' ? l('Options data feed', '期权行情源') : definition.title ?? key}{definition.enum ? <select required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? definition.default ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }}>
                 {!definition.default && <option value="">{l('Select…', '请选择…')}</option>}
                 {definition.enum.map(value => <option key={value} value={value}>{value.toUpperCase()}</option>)}
-              </select> : <input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? definition.default ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} />}</label>)}
+              </select> : <input required={selectedType?.config_schema_json?.required?.includes(key)} value={form[key] ?? definition.default ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} />}{definition.description && <small>{definition.description}</small>}</label>)}
               {secretFields(selectedType).map((key) => <label key={key}>{key}<input type="password" autoComplete="new-password" required={!editingId} placeholder={editingId ? l('Leave blank to keep current credential', '留空以保留当前凭据') : undefined} value={form[key] ?? ''} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setDirty(true); }} /></label>)}
               <div className={styles.actions}><button type="button" className={styles.secondaryButton} onClick={() => { setCreating(false); setEditingId(null); setDirty(false); }}>{l('Cancel', '取消')}</button><button type="submit" className={styles.primaryButton} disabled={busy}>{editingId ? l('Save changes', '保存修改') : l('Create account', '创建账户')}</button></div>
             </form>

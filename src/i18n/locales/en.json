@@ -105,14 +105,13 @@
         },
         "limits": {
           "paper_only": "Paper accounts only; no live trading",
-          "demo_only": "OKX Demo Trading only; Production endpoints are blocked",
-          "no_margin_or_borrow": "No margin, borrowing, transfers, or withdrawals",
+          "no_margin_or_borrow": "Spot uses cash balances. Transfers and withdrawals are unavailable.",
           "simulated_only": "Local simulation only; no broker connection",
           "no_options": "No options",
           "no_fractional": "No fractional quantities",
           "no_replace": "No order replacement",
           "no_scanner": "No market scanner",
-          "perpetual_fixed_policy": "One-way/net positions, isolated margin, fixed 2x leverage; BTC and ETH USDT-linear perpetuals only"
+          "perpetual_fixed_policy": "Perpetual positions use one-way isolated margin and the configured account leverage."
         },
         "profile": {
           "default": {
@@ -131,8 +130,7 @@
             "limit": "Whole shares and configured iex/sip feed only; no futures, crypto, extended hours, or market depth."
           },
           "ccxt_crypto": {
-            "purpose": "Validate BTC and ETH Spot and USDT-linear perpetual workflows through one OKX Demo Trading adapter.",
-            "limit": "Paper only. Spot and perpetual targets are isolated; perpetual trading is fixed to one-way, isolated 2x and cannot be changed here."
+            "purpose": "Connect OKX Demo or Production for spot and linear perpetual orders. BTC pairs can use USDC or USDT."
           },
           "projectx_topstep": {
             "purpose": "Validate TopstepX / ProjectX futures workflows according to the system configuration.",
@@ -151,7 +149,7 @@
         "intervention": "Recovery required",
         "unknown": "Status unknown"
       },
-      "perpetual_policy": "ONE-WAY · ISOLATED · 2x",
+      "perpetual_policy": "ONE-WAY · ISOLATED",
       "safety": {
         "title": "Perpetual safety",
         "environment": "Environment",
