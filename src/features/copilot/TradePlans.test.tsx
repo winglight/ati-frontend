@@ -370,7 +370,7 @@ try{
 
   cleanup();clearSessionCaches();calls.length=0;
   const preparedShort={...shortContract,entryPriceBoundary:'25802.75',minimumGrossRewardRisk:'1.5',entryRoomPoints:'2.75',
-    priceEvidence:'live_trade_after_close' as const};
+    priceEvidence:'market_data_latest_price_after_close' as const};
   const lastEligibleCloseAt=Date.parse('2026-11-26T06:05:00Z')/1000;
   const activeShort={...armed,conditionalPlan:preparedShort,previewBinding:protectedBinding,
     firstEligibleBarStart:'2026-11-26T05:35:00Z',lastEligibleCloseAt,expiresAt:lastEligibleCloseAt+60};
@@ -400,7 +400,7 @@ try{
   assert(readyShort.getByText('1.5:1'));
   assert(readyShort.getByText('From trigger to entry limit'));
   assert(readyShort.getByText('2.75 points'));
-  assert(readyShort.getByText('After confirmation, wait for a real-time trade below 25805.5 and at or above 25802.75.'));
+  assert(readyShort.getByText('After confirmation, wait for the latest price to be below 25805.5 and at or above 25802.75.'));
   const windowInput=readyShort.getByRole('spinbutton',{name:'Monitoring validity (minutes)'}) as HTMLInputElement;
   assert.deepEqual([windowInput.value,windowInput.min,windowInput.max,windowInput.step],['30','15','60','5']);
   assert.equal(readyShort.queryByRole('button',{name:'Review entry limit'}),null);

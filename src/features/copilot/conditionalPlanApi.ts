@@ -36,7 +36,7 @@ export interface ConditionalPlan {
   maxRetestBars: number;
   contract: {id: number | string; localSymbol: string};
   entryPriceBoundary?: string | null;
-  priceEvidence: 'finalized_trade_bar_close' | 'live_trade_after_close' | 'unavailable' | 'fresh';
+  priceEvidence: 'finalized_trade_bar_close' | 'live_trade_after_close' | 'market_data_latest_price_after_close' | 'unavailable' | 'fresh';
   illustrativeGrossBoundary?: string | null;
 }
 export interface ConditionalReceipt {
@@ -55,7 +55,8 @@ export interface ConditionalReceipt {
   lastBarClosePrice?: string;
   observedClosePrice?: string;
   observedTradePrice?: string;
-  releasePriceSource?: 'finalized_trade_bar_close' | 'realtime_trade';
+  observedMarketPrice?: string;
+  releasePriceSource?: 'finalized_trade_bar_close' | 'realtime_trade' | 'market_data_latest_price';
   canArm?: boolean;
   conditionalRolloutEnabled?: boolean;
   previewBinding?: string;
@@ -76,6 +77,8 @@ export interface ConditionalPreview {
 export type ConditionalArm = ConditionalPreview & {previewBinding: string} &
   ({monitoringMinutes: number; expiresAt?: never} | {expiresAt: number; monitoringMinutes?: never});
 type ExpectedPlan = {symbol: string; side: 'buy' | 'sell'; timeframe: string; trigger: ConditionalTrigger};
+export const usesLatestPriceAfterClose = (source: unknown) =>
+  source === 'market_data_latest_price_after_close' || source === 'live_trade_after_close';
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const label = (v: unknown): v is string => typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= 100;
 const price = (v: unknown): v is string =>
@@ -134,7 +137,7 @@ export function readConditionalPlan(raw: unknown, expected: ExpectedPlan, dispat
       (raw.entryPriceBoundary != null && !price(raw.entryPriceBoundary)) ||
       (raw.illustrativeGrossBoundary != null && !price(raw.illustrativeGrossBoundary)) ||
       (dispatchMode==='standard'
-        ? (raw.priceEvidence!=='finalized_trade_bar_close'&&raw.priceEvidence!=='live_trade_after_close')||!price(raw.entryPriceBoundary)
+        ? (raw.priceEvidence!=='finalized_trade_bar_close'&&!usesLatestPriceAfterClose(raw.priceEvidence))||!price(raw.entryPriceBoundary)
         : raw.priceEvidence!=='unavailable'&&raw.priceEvidence!=='fresh')) return undefined;
   const targetIndex=raw.targetIndex, takeProfitChoices=raw.takeProfitChoices as string[];
   const protection=raw.protection;
@@ -176,17 +179,20 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
       (hasBrokerAcknowledgement&&(raw.status!=='submitted'||!observedOrderId))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
-  const observed=raw.observedClosePrice!==undefined||raw.observedTradePrice!==undefined||raw.releasePriceSource!==undefined;
-  const observedClose=price(raw.observedClosePrice)&&raw.observedTradePrice===undefined&&raw.releasePriceSource==='finalized_trade_bar_close';
-  const observedTrade=price(raw.observedTradePrice)&&raw.observedClosePrice===undefined&&raw.releasePriceSource==='realtime_trade';
-  if(observed&&(raw.dispatchMode!=='standard'||(!observedClose&&!observedTrade))) {
+  const observed=raw.observedClosePrice!==undefined||raw.observedTradePrice!==undefined||
+    raw.observedMarketPrice!==undefined||raw.releasePriceSource!==undefined;
+  const observedClose=price(raw.observedClosePrice)&&raw.observedTradePrice===undefined&&raw.observedMarketPrice===undefined&&raw.releasePriceSource==='finalized_trade_bar_close';
+  const observedTrade=price(raw.observedTradePrice)&&raw.observedClosePrice===undefined&&raw.observedMarketPrice===undefined&&raw.releasePriceSource==='realtime_trade';
+  const observedLatest=price(raw.observedMarketPrice)&&raw.observedClosePrice===undefined&&
+    raw.observedTradePrice===undefined&&raw.releasePriceSource==='market_data_latest_price';
+  if(observed&&(raw.dispatchMode!=='standard'||(!observedClose&&!observedTrade&&!observedLatest))) {
     throw new CopilotApiError('COPILOT_CONDITIONAL_OUTCOME_UNKNOWN', 0);
   }
   const plan = readConditionalPlan(raw.conditionalPlan, expected, raw.dispatchMode);
   if (plan?.trigger === 'close_break' && raw.status === 'waiting_retest') {
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED', 0);
   }
-  if((raw.status==='waiting_entry'||observedTrade)&&(plan?.priceEvidence!=='live_trade_after_close'||raw.setupConfirmed!==true)){
+  if((raw.status==='waiting_entry'||observedTrade||observedLatest)&&(!usesLatestPriceAfterClose(plan?.priceEvidence)||raw.setupConfirmed!==true)){
     throw new CopilotApiError('COPILOT_CONDITIONAL_PREVIEW_UNVERIFIED',0);
   }
   if ((raw.conditionalPlan != null && !plan) ||
@@ -204,6 +210,7 @@ export function decodeConditionalReceipt(raw: unknown, expected: ExpectedPlan): 
     setupConfirmed: raw.setupConfirmed === true,
     ...(observedClose&&price(raw.observedClosePrice)?{observedClosePrice:raw.observedClosePrice,releasePriceSource:'finalized_trade_bar_close' as const}:{}),
     ...(observedTrade&&price(raw.observedTradePrice)?{observedTradePrice:raw.observedTradePrice,releasePriceSource:'realtime_trade' as const}:{}),
+    ...(observedLatest&&price(raw.observedMarketPrice)?{observedMarketPrice:raw.observedMarketPrice,releasePriceSource:'market_data_latest_price' as const}:{}),
     firstEligibleBarStart, lastBarEnd,
     lastBarClosePrice: lastBarEnd && price(raw.lastBarClosePrice) ? raw.lastBarClosePrice : undefined,
     canArm: typeof raw.canArm === 'boolean' ? raw.canArm&&raw.dispatchMode==='standard' : undefined,

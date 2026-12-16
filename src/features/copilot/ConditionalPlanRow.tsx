@@ -5,7 +5,7 @@ import {registerSessionCache} from '@services/sessionCache';
 import {subscribeWebSocket} from '@services/websocketHub';
 import buttons from '@components/modals/LocalLlmProviderModal.module.css';
 import {CopilotApiError} from './api';
-import {conditionalPlanRequest,previewConditionalProtection,type ConditionalPlan,type ConditionalPreview,type ConditionalReceipt,type ConditionalStatus} from './conditionalPlanApi';
+import {usesLatestPriceAfterClose, conditionalPlanRequest,previewConditionalProtection,type ConditionalPlan,type ConditionalPreview,type ConditionalReceipt,type ConditionalStatus} from './conditionalPlanApi';
 import {CopilotSessionMap} from './sessionMap';
 import type {ConditionalTradePlan} from './TradePlans';
 import PriceField from './TradePlanPriceField';
@@ -70,7 +70,7 @@ function Conditions({plan,monitoringOnly}:{plan:ConditionalPlan;monitoringOnly:b
     <ol className={ticket.conditionalSteps}>
       <li>{tt(buy?'buyBreakout':'sellBreakout',{level:plan.breakoutPrice})}</li>
       {plan.trigger==='close_break_retest'&&<li>{tt(buy?'buyRetest':'sellRetest',{level:plan.breakoutPrice,bars:plan.maxRetestBars})}</li>}
-      {plan.priceEvidence==='live_trade_after_close'&&plan.entryPriceBoundary&&
+      {usesLatestPriceAfterClose(plan.priceEvidence)&&plan.entryPriceBoundary&&
         <li>{tt(buy?'liveBuyEntry':'liveSellEntry',{limit:plan.entryPriceBoundary,level:plan.breakoutPrice})}</li>}
       <li>{tt(monitoringOnly?'recheck':'recheckStandard')}</li>
     </ol>
@@ -274,6 +274,7 @@ export default function ConditionalPlanRow({plan,turnId,ownerKey,token,authorize
         {status==='submitted'&&<p role="status" className={ticket.hint}>{tt(receipt?.brokerSubmitted?'brokerAcknowledged':'ordersAccepted')}</p>}
         {status==='outcome_unknown'&&<p role="alert" className={ticket.error}>{tt('dispatchOutcomeUnknown')}</p>}
         {receipt?.observedClosePrice&&<p className={ticket.hint}>{tt('observedClose',{price:receipt.observedClosePrice})}</p>}
+        {receipt?.observedMarketPrice&&<p className={ticket.hint}>{tt('observedLatestPrice',{price:receipt.observedMarketPrice})}</p>}
         {receipt?.observedTradePrice&&<p className={ticket.hint}>{tt('observedTrade',{price:receipt.observedTradePrice})}</p>}
         {receipt&&<p role="status">{tt('status.'+status)}{needsRetest&&receipt.barsWaited!=null&&' · '+tt('barsWaited',{count:receipt.barsWaited})}
           {receipt.expiresAt&&' · '+tt('expires',{time:formatExpiry(receipt.expiresAt)})}</p>}
