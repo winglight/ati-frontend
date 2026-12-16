@@ -16,7 +16,7 @@ const topic = 'copilot.conditional.changed';
 const conclusions = new Set(['OBSERVATION', 'HOLD', 'CONDITIONAL', 'IMMEDIATE']);
 type TaskList = {items: TradingTask[]; account: TradingAccount | null};
 type Dialog = {kind: 'create'} | {kind: 'edit' | 'delete'; task: TradingTask};
-type TaskStatus = Pick<TradingTask, 'status' | 'nextAt' | 'decision' | 'planState' | 'planExpiresAt'>;
+type TaskStatus = Pick<TradingTask, 'status' | 'nextAt' | 'decision' | 'planState' | 'planExpiresAt' | 'cooldownUntil'>;
 
 function mergeRuns(previous: TradingRun[], incoming: TradingRun[]) {
   const byId = new Map(previous.map(run => [run.id, run]));
@@ -140,10 +140,10 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
           } else if (message.payload.runtime && typeof message.payload.operationId === 'string'
             && Number.isInteger(message.payload.revision)) {
             const {operationId, revision, runtime} = message.payload;
-            const {status, nextAt, decision, planState, planExpiresAt} = runtime;
+            const {status, nextAt, decision, planState, planExpiresAt, cooldownUntil} = runtime;
             setTaskStatuses(previous => ({
               ...previous,
-              [operationId]: {status, nextAt, decision, planState, planExpiresAt, revision},
+              [operationId]: {status, nextAt, decision, planState, planExpiresAt, cooldownUntil, revision},
             }));
           }
         } catch { /* Ignore malformed frames. */ }
@@ -255,6 +255,9 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
             <p className={styles.muted}>{label(task.config.session)} · {task.config.timezone}
               {task.config.start && ' · ' + task.config.start + '–' + task.config.end}</p>
             {task.enabled && task.nextAt && <p className={styles.muted}>{label('nextRun')} {dateTime(task.nextAt, task.config.timezone, 'medium')}</p>}
+            {task.enabled && task.cooldownUntil && <p className={styles.muted}>
+              {t('copilot.automation.cooldownUntil', {time: dateTime(task.cooldownUntil, task.config.timezone, 'medium')})}
+            </p>}
             {task.enabled && (task.planState || status.startsWith('COPILOT_')) && <p className={styles.muted}>
               {[task.planState && monitorState(task.planState),
                 task.planExpiresAt && monitorExpiry(task.planExpiresAt, task.config.timezone),

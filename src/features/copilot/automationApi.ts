@@ -4,7 +4,7 @@ import type {TradePlan} from './TradePlans';
 export type TaskConfig = {
   name: string; symbol: string; timeframe: string; session: string; timezone: string;
   start: string | null; end: string | null; interval: number; mode: string;
-  prompt: string; autoExecute: boolean; quantity: number;
+  prompt: string; autoExecute: boolean; quantity: number; cooldownMinutes?: number;
 };
 
 export type TradingAccount = {accountId: string; environment: string; profileId?: string};
@@ -13,6 +13,7 @@ export type TradingTask = TradingAccount & {
   status?: string | null; nextAt?: number | null; decision?: string | null;
   reason?: string | null; planState?: string | null; watches?: PriceWatch[] | null;
   planExpiresAt?: number | null;
+  cooldownUntil?: number | null;
 };
 
 export type PriceWatch = {

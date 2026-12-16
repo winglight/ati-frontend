@@ -151,6 +151,13 @@ try {
   assert.equal(pushedReads, 1);
   assert.ok(panel.getByText('分析中'));
   assert.ok(panel.getByText('观望', {selector: 'strong'}));
+  await act(async () => {
+    Socket.instance.push({automation: true, operationId: run.taskId, revision: 1,
+      runtime: {status: 'cooling_down', nextAt: null, planState: null, decision: 'HOLD', cooldownUntil: 1796934605}});
+  });
+  assert.ok(panel.getByText('平仓后冷却中'));
+  assert.ok(panel.getByText(/^冷却至/));
+  assert.equal(taskReads, afterWrite);
   for (const name of ['编辑', '暂停', '删除']) {
     const action = panel.getByRole('button', {name});
     assert.equal(action.textContent, '');
@@ -233,9 +240,13 @@ try {
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));
   const edit = within(view.getByRole('dialog', {name: '编辑交易任务'}));
   fireEvent.change(edit.getByLabelText('任务名称'), {target: {value: '改名后'}});
+  const cooldown = edit.getByRole('spinbutton', {name: '平仓后冷却（分钟）'}) as HTMLInputElement;
+  assert.equal(cooldown.value, '5');
+  fireEvent.change(cooldown, {target: {value: '10'}});
   fireEvent.submit(edit.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.equal(task?.config.name, '改名后');
+  assert.equal(task?.config.cooldownMinutes, 10);
   assert.equal(task?.enabled, true, 'Editing an enabled schedule keeps it enabled');
   fireEvent.click(panel.getByRole('button', {name: '删除'}));
   fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));

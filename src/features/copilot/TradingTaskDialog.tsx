@@ -20,10 +20,12 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
 }) {
   const {t} = useTranslation();
   const symbolList = useId();
+  const cooldownHelpId = useId();
   const label = (key: string) => t('copilot.automation.' + key);
   const [config, setConfig] = useState<TaskConfig>(() => task?.config ?? {
     name: 'MNQ', symbol: 'MNQ', timeframe: '5m', session: 'ETH', timezone: DEFAULT_MARKET_TIMEZONE,
-    start: null, end: null, interval: 15, mode: 'hybrid', prompt: t('copilot.chartPrompt'), autoExecute: false, quantity: 1,
+    start: null, end: null, interval: 15, mode: 'hybrid', prompt: t('copilot.chartPrompt'), autoExecute: false,
+    quantity: 1, cooldownMinutes: 5,
   });
   const [enabled, setEnabled] = useState(task?.enabled ?? false);
   const [requestId] = useState(() => task ? undefined : crypto.randomUUID().replace(/-/g, ''));
@@ -88,7 +90,16 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
           <input type="number" required min={1} max={240} value={config.interval}
             onChange={event => change('interval', Number(event.target.value))}/>
         </label>
+        <label className={buttons.field}>{label('cooldownMinutes')}
+          <input type="number" required min={1} max={240} step={1} value={config.cooldownMinutes ?? 5}
+            aria-describedby={cooldownHelpId} onChange={event => change('cooldownMinutes', Number(event.target.value))}/>
+        </label>
+        {config.autoExecute && <label className={buttons.field}>{label('quantity')}
+          <input type="number" required min={1} max={100} value={config.quantity}
+            onChange={event => change('quantity', Number(event.target.value))}/>
+        </label>}
       </div>
+      <p id={cooldownHelpId} className={styles.muted}>{label('cooldownHelp')}</p>
       {invalidWindow && <p className={styles.error} role="status">{label('invalidWindow')}</p>}
       {config.start && config.end && config.end < config.start && <p className={styles.muted}>{label('endsNextDay')}</p>}
       {config.interval > 0 && config.interval % 5 !== 0 && <p className={styles.muted}>
@@ -102,10 +113,6 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
           onChange={event => change('autoExecute', event.target.checked)}/>
         {label('autoExecute')}
       </label>
-      {config.autoExecute && <label className={buttons.field}>{label('quantity')}
-        <input type="number" required min={1} max={100} value={config.quantity}
-          onChange={event => change('quantity', Number(event.target.value))}/>
-      </label>}
       <label className={buttons.toggle}>
         <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>
         {label('enableSchedule')}
