@@ -377,7 +377,8 @@ export function buildPositionProtectionOverlays(
       });
       return chartPrice == null ? [] : [{
         id: `${row.position_id}:${field}`, price: chartPrice, color, dashed: true, draggable,
-        label: `${field.toUpperCase()} · ${source}${owner}`,
+        label: formatNumber(chartPrice),
+        tooltip: `${field.toUpperCase()} · ${source}${owner}`,
         onDrag: (value: number) => change?.(row, field, value),
       }];
     });
@@ -617,7 +618,8 @@ function MarketMonitorPanel({
       next.push({
         id: 'stop-loss',
         price: overlayStopLossPrice,
-        label: `SL ${formatNumber(overlayStopLossPrice)}`,
+        label: formatNumber(overlayStopLossPrice),
+        tooltip: 'SL',
         color: POSITION_PRICE_COLORS.stopLoss,
         dashed: true
       });
@@ -626,7 +628,8 @@ function MarketMonitorPanel({
       next.push({
         id: 'take-profit',
         price: overlayTakeProfitPrice,
-        label: `TP ${formatNumber(overlayTakeProfitPrice)}`,
+        label: formatNumber(overlayTakeProfitPrice),
+        tooltip: 'TP',
         color: POSITION_PRICE_COLORS.takeProfit,
         dashed: true
       });

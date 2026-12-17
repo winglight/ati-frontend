@@ -1398,12 +1398,12 @@ function SheetView({
           ? { id: 'avg-price', price: position.avgPrice, label: `${l('Cost', '成本价')} ${formatNumber(position.avgPrice)}`, color: POSITION_PRICE_COLORS.cost }
           : null,
         exitTarget?.sl != null && Number.isFinite(exitTarget.sl)
-          ? { id: 'stop-loss', price: exitTarget.sl, label: `SL ${formatNumber(exitTarget.sl)}`, color: POSITION_PRICE_COLORS.stopLoss, dashed: true }
+          ? { id: 'stop-loss', price: exitTarget.sl, label: formatNumber(exitTarget.sl), tooltip: 'SL', color: POSITION_PRICE_COLORS.stopLoss, dashed: true }
           : null,
         exitTarget?.tp != null && Number.isFinite(exitTarget.tp)
-          ? { id: 'take-profit', price: exitTarget.tp, label: `TP ${formatNumber(exitTarget.tp)}`, color: POSITION_PRICE_COLORS.takeProfit, dashed: true }
+          ? { id: 'take-profit', price: exitTarget.tp, label: formatNumber(exitTarget.tp), tooltip: 'TP', color: POSITION_PRICE_COLORS.takeProfit, dashed: true }
           : null
-      ].filter((item): item is PriceOverlay => item !== null)
+      ].flatMap(item => item ? [item] : [])
     : [];
   return (
     <MobileMonitorSheet fullscreen title={`${sheet.symbol} · ${l('Candles', 'K 线')}`} closeLabel={l('Close candles', '关闭 K 线')} onClose={onClose}>

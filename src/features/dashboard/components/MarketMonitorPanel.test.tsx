@@ -497,17 +497,19 @@ const renderPanel = (
     risk: 'Risk trigger', asset: 'Asset EE', reference: 'Reference' };
   const lines = buildPositionProtectionOverlays([row], labels, noop);
   assert(lines.length === 2, 'one position renders one stop and one take-profit line');
-  assert(lines[0].price === 26771.50 && lines[0].label === 'SL · Pending',
+  assert(lines[0].price === 26771.50 && /^[\d,.]+$/.test(lines[0].label) && lines[0].tooltip === 'SL · Pending',
     'the saved stop replaces the old recorded stop on the chart without claiming confirmation');
   assert(lines[1].price === 26878.25 && lines[1].draggable, 'the selected target is editable');
   const mnq = buildPositionProtectionOverlays([{ ...row, local_symbol: 'MNQH7',
     take_profit_price: null, confirmed_protection: undefined, strategy_take_profit_reference: 27247.30,
   }], labels, undefined, { symbol: 'MNQ', tickSize: 0.25 });
-  assert(mnq[0]?.price === 27247.25 && mnq[0].label === 'TP · Reference' && !mnq[0].draggable,
+  assert(mnq[0]?.price === 27247.25 && mnq[0].label === '27,247.25' &&
+    mnq[0].tooltip === 'TP · Reference' && !mnq[0].draggable,
     'the MNQ chart snaps the strategy reference to the same tick as the position table');
   const asset = buildPositionProtectionOverlays([{ ...row, exit_level_source: 'asset_ee',
     price_editable: false, stop_loss_price: 26750, confirmed_protection: undefined }], labels, noop);
-  assert(asset.every(line => /Asset EE/.test(line.label) && !line.draggable), 'asset fallback labels show their source');
+  assert(asset.every(line => /^[\d,.]+$/.test(line.label) && line.tooltip?.includes('Asset EE') && !line.draggable),
+    'asset fallback labels only show prices and provide their source on hover');
 })();
 
 console.log('MarketMonitorPanel connection state, risk references and trailing logic tests passed');

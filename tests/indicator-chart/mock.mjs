@@ -19,6 +19,7 @@ export function createChart(container, options) {
       }
       const pane = this.paneList[index];
       const item = {kind, options:opts, pane, data:[], setDataCalls:0, updateCalls:0, setData(value) {chart.check();this.setDataCalls++;this.data=value;}, update(value) {chart.check();this.updateCalls++;const index=this.data.findIndex(p=>p.time===value.time);if(index>=0)this.data[index]=value;else this.data.push(value);}, priceScale:()=>({applyOptions(){}}), priceLines:[], createPriceLine(value){const line={...value};this.priceLines.push(line);return line;}, removePriceLine(line){this.priceLines=this.priceLines.filter(p=>p!==line);}, barsInLogicalRange:()=>null, attachPrimitive(){}, detachPrimitive(){}};
+      item.priceToCoordinate = price => price;
       this.items.push(item);return item;
     },
     removeSeries(item) {this.check();this.removeCalls++;this.items=this.items.filter(i=>i!==item); if(!this.items.some(i=>i.pane===item.pane))this.paneList=this.paneList.filter(p=>p!==item.pane);},

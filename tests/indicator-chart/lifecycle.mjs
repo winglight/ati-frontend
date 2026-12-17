@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import React from 'react';
-import {render, cleanup} from '@testing-library/react';
+import {render, cleanup, waitFor} from '@testing-library/react';
 import {charts, markerPlugins, language, createChart} from './mock.mjs';
 import Chart from '../../.tests-dist/src/features/dashboard/components/PineEnabledMarketChart.js';
 import {LightweightChartsIndicatorRenderer} from '../../.tests-dist/src/features/indicators/renderers/lightweight/LightweightChartsIndicatorRenderer.js';
-const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'http://localhost'});
+const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'http://localhost', pretendToBeVisual:true});
 for(const key of ['window','document','HTMLElement','Node','MutationObserver'])globalThis[key]=key==='window'?dom.window:key==='document'?dom.window.document:dom.window[key];
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:dom.window.navigator});
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 const spec = (id='wave') => ({schemaVersion:1,indicatorId:id,runtime:{id:'pinets',version:'0.9.31'}, title:id,overlay:false,dataRevision:'1',panes:[{id:'main',index:0,title:'Price'},{id:id+'pane',index:1,title:id}],plots:[{id:'line',title:'line',pane:1,style:'line',color:'#f00',lineWidth:1,points:[{time:1,value:0}]}], candles:[],horizontalLines:[],markers:[],drawingLines:[],drawingBoxes:[],drawingLabels:[],tables:[],barColors:[],diagnostics:{warnings:[],unsupported:[]}});
 const layer = id => ({id,visible:true,renderSpec:spec(id)});
 const bars = [{timestamp:'2026-10-01T10:00:00Z',open:1,high:3,low:0,close:2,volume:1}];
@@ -42,6 +44,20 @@ assert.equal(tables[0].textContent,'first');assert.equal(tables[1].textContent,'
 view.rerender(React.createElement(Chart,{...props,indicatorLayers:[{id:'tables',visible:false,renderSpec:tableSpec}]}));
 assert.equal(view.container.querySelectorAll('[data-source-position]').length,0,'hidden indicator tables disappear');
 cleanup();assert(chart.removed,'unmount disposes safely');
+const protection = render(React.createElement(Chart, { bars, overlays: [
+  { id: 'sl', price: 80, label: '80.00', tooltip: 'SL · Saved stop; broker status unverified', color: 'red' },
+  { id: 'tp', price: 85, label: '85.00', tooltip: 'TP · Strategy reference', color: 'green' },
+  { id: 'cost', price: 60, label: 'Cost 60.00', color: 'purple' },
+] }));
+await waitFor(() => assert.equal(protection.container.querySelectorAll('[data-protection-level]').length, 2));
+const [sl, tp] = protection.container.querySelectorAll('[data-protection-level]');
+assert.deepEqual([sl.firstChild.nodeValue, tp.firstChild.nodeValue], ['80.00', '85.00']);
+assert.match(sl.lastChild.textContent, /broker status unverified/);
+assert.match(tp.lastChild.textContent, /Strategy reference/);
+assert(parseFloat(tp.style.top) - parseFloat(sl.style.top) >= 20, 'nearby targets have separate hover areas');
+assert.deepEqual(charts.at(-1).items[0].priceLines.map(line => [line.axisLabelVisible, line.title]),
+  [[false, ''], [false, ''], [true, 'Cost 60.00']]);
+cleanup();
 // Pure absolute shapes: no other price host, two different y at the same time.
 const shapeSpec=spec();shapeSpec.plots=[];shapeSpec.markers=[{id:'g',pane:1,time:1,position:'atPriceMiddle',price:-40,shape:'circle',color:'green'},{id:'o',pane:1,time:1,position:'atPriceMiddle',price:40,shape:'circle',color:'orange'},{id:'z',pane:1,time:2,position:'atPriceMiddle',price:0,shape:'circle',color:'green'}];
 const rendered=createChart(null,{height:400});

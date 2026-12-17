@@ -64,6 +64,24 @@ interface PineEnabledMarketChartProps {
   builtinIndicatorSettings?: BuiltinIndicatorSettingsMap;
 }
 
+const PRICE_LABEL_SPACING = 20;
+
+function placeProtectionLabels(labels: { id: string; y: number; text: string }[], paneHeight: number) {
+  const margin = PRICE_LABEL_SPACING / 2;
+  let previous = -margin;
+  const ordered = labels.sort((a, b) => a.y - b.y);
+  for (const label of ordered) {
+    label.y = Math.max(label.y, previous + PRICE_LABEL_SPACING);
+    previous = label.y;
+  }
+  let next = paneHeight + margin;
+  for (const label of [...ordered].reverse()) {
+    label.y = Math.min(label.y, next - PRICE_LABEL_SPACING);
+    next = label.y;
+  }
+  return ordered;
+}
+
 export type BuiltinIndicatorId = 'ema3' | 'rsi14' | 'cvd' | 'atr14';
 export type BuiltinIndicatorVisibility = Record<BuiltinIndicatorId, boolean>;
 export interface BuiltinIndicatorSettings {
@@ -276,6 +294,8 @@ export default function PineEnabledMarketChart({
   const overlaySignatureRef = useRef('');
   const latestRangeRef = useRef<LogicalRange | null>(null);
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
+  const [protectionLabels, setProtectionLabels] = useState<{ id: string; y: number; text: string }[]>([]);
+  const hasProtectionLabels = overlays.some(overlay => overlay.tooltip);
   const locale = toLocale(i18n.language || 'en-US');
   const initialChartOptions = useRef({height, locale});
   const normalizedBars = useMemo(() => normalizeBars(bars), [bars]);
@@ -512,11 +532,51 @@ export default function PineEnabledMarketChart({
         color: overlay.color,
         lineWidth: 1,
         lineStyle: overlay.dashed ? LineStyle.Dashed : LineStyle.Solid,
-        axisLabelVisible: true,
-        title: overlay.label
+        axisLabelVisible: !overlay.tooltip,
+        title: overlay.tooltip ? '' : overlay.label
       })
     ]));
   }, [overlays]);
+
+  useEffect(() => {
+    const series = candleSeriesRef.current;
+    const chart = chartRef.current;
+    if (!series || !chart || !hasProtectionLabels) {
+      setProtectionLabels(current => current.length ? [] : current);
+      return;
+    }
+    let frame = 0;
+    let signature: string | undefined;
+    const updateAllViews = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const height = chart.panes()[0]?.getHeight() ?? 0;
+        const labels = overlaysRef.current.flatMap(overlay => {
+          if (!overlay.tooltip) return [];
+          const drag = dragRef.current?.overlay.id === overlay.id ? dragRef.current : null;
+          const y = series.priceToCoordinate(drag?.price ?? overlay.price);
+          return y != null && y >= 0 && y <= height ? [{
+            id: overlay.id, y: Math.round(y),
+            text: drag ? series.priceFormatter().format(drag.price) : overlay.label,
+          }] : [];
+        });
+        const placed = placeProtectionLabels(labels, height);
+        const key = JSON.stringify(placed);
+        if (signature !== key) {
+          signature = key;
+          setProtectionLabels(placed);
+        }
+      });
+    };
+    const primitive = { updateAllViews };
+    series.attachPrimitive(primitive);
+    updateAllViews();
+    return () => {
+      cancelAnimationFrame(frame);
+      if (candleSeriesRef.current === series) series.detachPrimitive(primitive);
+    };
+  }, [hasProtectionLabels]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -525,6 +585,10 @@ export default function PineEnabledMarketChart({
     if (!container || !series || !chart) return;
     const chartY = (event: PointerEvent) => event.clientY - container.getBoundingClientRect().top;
     const inPane = (y: number) => y >= 0 && y <= (chart.panes()[0]?.getHeight() ?? 0);
+    const draggedPrice = (overlay: PriceOverlay, offset: number) => {
+      const origin = series.priceToCoordinate(overlay.price);
+      return origin == null ? null : series.coordinateToPrice(origin + offset);
+    };
     const pick = (y: number) => {
       if (!inPane(y)) return undefined;
       let closest: PriceOverlay | undefined;
@@ -544,8 +608,9 @@ export default function PineEnabledMarketChart({
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || dragRef.current) return;
       const y = chartY(event);
-      const overlay = pick(y);
-      if (!overlay) return;
+      const label = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-protection-level]') : null;
+      const overlay = label ? overlaysRef.current.find(item => item.id === label.dataset.protectionLevel) : pick(y);
+      if (!overlay?.draggable || !overlay.onDrag) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       dragRef.current = { overlay, pointerId: event.pointerId, startY: y, price: overlay.price };
@@ -561,7 +626,7 @@ export default function PineEnabledMarketChart({
       if (drag.pointerId !== event.pointerId) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const price = inPane(y) ? series.coordinateToPrice(y) : null;
+      const price = inPane(y) ? draggedPrice(drag.overlay, y - drag.startY) : null;
       if (price == null || !Number.isFinite(price) || price <= 0) return;
       drag.price = price;
       priceLinesRef.current.get(drag.overlay.id)?.applyOptions({ price });
@@ -579,11 +644,11 @@ export default function PineEnabledMarketChart({
       if (!drag || drag.pointerId !== event.pointerId) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      reset();
       const y = chartY(event);
+      reset();
       if (event.type === 'pointerup' && inPane(y) && Math.abs(y - drag.startY) >= 3
           && overlaysRef.current.some(overlay => overlay.id === drag.overlay.id && overlay.draggable)) {
-        const price = series.coordinateToPrice(y);
+        const price = draggedPrice(drag.overlay, y - drag.startY);
         if (price != null && Number.isFinite(price) && price > 0) drag.overlay.onDrag?.(price);
       }
     };
@@ -685,7 +750,19 @@ export default function PineEnabledMarketChart({
           {t('dashboard.kline.chart.loading_history', 'Loading earlier bars…')}
         </div>
       ) : null}
-      <div ref={containerRef} className={styles.chart} aria-label={t('dashboard.kline.chart.aria_label')} />
+      <div ref={containerRef} className={styles.chart} aria-label={t('dashboard.kline.chart.aria_label')}>
+        {protectionLabels.map(({ id, y, text }) => {
+          const overlay = overlays.find(item => item.id === id);
+          return overlay?.tooltip ? (
+            <span key={id} className={styles.protectionLabel} tabIndex={0} data-protection-level={id}
+              data-draggable={overlay.draggable || undefined}
+              style={{ top: y, backgroundColor: overlay.color }} aria-label={`${text} · ${overlay.tooltip}`}>
+              {text}
+              <span className={styles.protectionTooltip} aria-hidden="true">{overlay.tooltip}</span>
+            </span>
+          ) : null;
+        })}
+      </div>
       {displayedBar ? (
         <div
           className={`${styles.ohlcvLegend} ${displayedBar.close >= displayedBar.open ? styles.ohlcvUp : styles.ohlcvDown}`}

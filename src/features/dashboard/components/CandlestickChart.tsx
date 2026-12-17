@@ -11,6 +11,7 @@ export interface PriceOverlay {
   id: string;
   price: number;
   label: string;
+  tooltip?: string;
   color: string;
   dashed?: boolean;
   draggable?: boolean;
@@ -1508,17 +1509,20 @@ function CandlestickChart({
       </svg>
       </div>
       {normalizedOverlayLabelLayouts.length ? (
-        <div className={styles.overlayLabels} aria-hidden="true">
+        <div className={styles.overlayLabels}>
           {normalizedOverlayLabelLayouts.map(({ overlay, top, width }) => (
             <div
               key={`overlay-label-${overlay.id}`}
               className={styles.overlayLabel}
+              title={overlay.tooltip}
+              aria-hidden={overlay.tooltip ? undefined : true}
               style={
                 {
                   top: `${top}px`,
                   width: `${width}px`,
                   color: overlay.color,
-                  borderColor: overlay.color
+                  borderColor: overlay.color,
+                  pointerEvents: overlay.tooltip ? 'auto' : undefined
                 } as CSSProperties
               }
             >

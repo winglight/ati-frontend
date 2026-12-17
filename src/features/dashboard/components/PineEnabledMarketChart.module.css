@@ -5,8 +5,51 @@
 }
 
 .chart {
+  position: relative;
   width: 100%;
   height: 100%;
+}
+
+.protectionLabel {
+  position: absolute;
+  z-index: 4;
+  right: 4px;
+  transform: translateY(-50%);
+  padding: 2px 5px;
+  border-radius: 2px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.protectionLabel[data-draggable] {
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.protectionTooltip {
+  display: none;
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(16rem, 60vw);
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #334155;
+  pointer-events: none;
+}
+
+.protectionLabel:hover,
+.protectionLabel:focus-visible {
+  z-index: 6;
+}
+
+.protectionLabel:hover .protectionTooltip,
+.protectionLabel:focus-visible .protectionTooltip {
+  display: block;
 }
 
 .ohlcvLegend {
