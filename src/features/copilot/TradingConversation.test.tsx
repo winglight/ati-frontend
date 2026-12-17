@@ -135,6 +135,7 @@ try {
   assert.equal(task?.config.end, '17:00');
   assert.equal(task?.config.interval, 10);
   assert.equal(task?.config.trailStop, true);
+  assert.equal(task?.config.maxInitialStopPoints, 100);
   assert.equal(task?.enabled, true);
   await waitFor(() => assert(panel.getByRole('button', {name: '编辑'})));
 
@@ -245,16 +246,23 @@ try {
   const cooldown = edit.getByRole('spinbutton', {name: '平仓后冷却（分钟）'}) as HTMLInputElement;
   assert.equal(cooldown.value, '5');
   fireEvent.change(cooldown, {target: {value: '10'}});
+  const maxStop = edit.getByRole('spinbutton', {name: '最大初始止损（点）'}) as HTMLInputElement;
+  assert.equal(maxStop.value, '100');
+  fireEvent.change(maxStop, {target: {value: '0'}});
+  assert.equal((edit.getByRole('button', {name: '保存'}) as HTMLButtonElement).disabled, true);
+  fireEvent.change(maxStop, {target: {value: '65.25'}});
   fireEvent.click(edit.getByRole('checkbox', {name: '自动订单启用 Trail Stop'}));
   fireEvent.submit(edit.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.equal(task?.config.name, '改名后');
   assert.equal(task?.config.cooldownMinutes, 10);
   assert.equal(task?.config.trailStop, false);
+  assert.equal(task?.config.maxInitialStopPoints, 65.25);
   assert.equal(task?.enabled, true, 'Editing an enabled schedule keeps it enabled');
   fireEvent.click(panel.getByRole('button', {name: '编辑'}));
   const reopened = within(view.getByRole('dialog', {name: '编辑交易任务'}));
   assert.equal((reopened.getByRole('checkbox', {name: '自动订单启用 Trail Stop'}) as HTMLInputElement).checked, false);
+  assert.equal((reopened.getByRole('spinbutton', {name: '最大初始止损（点）'}) as HTMLInputElement).value, '65.25');
   fireEvent.click(reopened.getByRole('button', {name: '取消'}));
   fireEvent.click(panel.getByRole('button', {name: '删除'}));
   fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));

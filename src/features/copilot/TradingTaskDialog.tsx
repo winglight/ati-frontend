@@ -13,6 +13,7 @@ const timezones = [...new Set([
 ])];
 const options = {timeframe: ['1m', '5m', '15m', '30m', '1h'], session: ['ETH', 'RTH'],
   mode: ['hybrid', 'scheduled', 'event']} as const;
+const defaultMaxInitialStopPoints = 100;
 
 export default function TradingTaskDialog({task, account, symbols, getToken, onClose, onSave}: {
   task?: TradingTask; account: TradingAccount; symbols?: ReadonlyArray<{symbol: string}>;
@@ -21,18 +22,21 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
   const {t} = useTranslation();
   const symbolList = useId();
   const cooldownHelpId = useId();
+  const maxStopHelpId = useId();
   const trailStopHelpId = useId();
   const label = (key: string) => t('copilot.automation.' + key);
   const [config, setConfig] = useState<TaskConfig>(() => task?.config ?? {
     name: 'MNQ', symbol: 'MNQ', timeframe: '5m', session: 'ETH', timezone: DEFAULT_MARKET_TIMEZONE,
     start: null, end: null, interval: 15, mode: 'hybrid', prompt: t('copilot.chartPrompt'), autoExecute: false,
-    quantity: 1, cooldownMinutes: 5, trailStop: true,
+    quantity: 1, cooldownMinutes: 5, trailStop: true, maxInitialStopPoints: defaultMaxInitialStopPoints,
   });
   const [enabled, setEnabled] = useState(task?.enabled ?? false);
   const [requestId] = useState(() => task ? undefined : crypto.randomUUID().replace(/-/g, ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const invalidWindow = Boolean(config.start) !== Boolean(config.end) || Boolean(config.start && config.start === config.end);
+  const maxStopPoints = config.maxInitialStopPoints ?? defaultMaxInitialStopPoints;
+  const validMaxStop = Number.isFinite(maxStopPoints) && maxStopPoints > 0;
   const unchanged = task && enabled === task.enabled && JSON.stringify(task.config) === JSON.stringify(config);
 
   function change<K extends keyof TaskConfig>(key: K, value: TaskConfig[K]) {
@@ -57,7 +61,7 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
   return <Modal open onClose={() => {if (!busy) onClose();}} title={label(task ? 'editTask' : 'newTask')} size="lg">
     <form className={styles.editor} onSubmit={event => {
       event.preventDefault();
-      if (!busy && !unchanged && !invalidWindow) void save();
+      if (!busy && !unchanged && !invalidWindow && validMaxStop) void save();
     }}>
       {error && <p className={styles.error} role="alert">{t('copilot.errors.' + error, {defaultValue: label('saveError')})}</p>}
       <div className={styles.fields}>
@@ -95,12 +99,18 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
           <input type="number" required min={1} max={240} step={1} value={config.cooldownMinutes ?? 5}
             aria-describedby={cooldownHelpId} onChange={event => change('cooldownMinutes', Number(event.target.value))}/>
         </label>
+        <label className={buttons.field}>{label('maxInitialStopPoints')}
+          <input type="number" required min={0} step="any" value={maxStopPoints || ''}
+            aria-describedby={maxStopHelpId}
+            onChange={event => change('maxInitialStopPoints', Number(event.target.value))}/>
+        </label>
         {config.autoExecute && <label className={buttons.field}>{label('quantity')}
           <input type="number" required min={1} max={100} value={config.quantity}
             onChange={event => change('quantity', Number(event.target.value))}/>
         </label>}
       </div>
       <p id={cooldownHelpId} className={styles.muted}>{label('cooldownHelp')}</p>
+      <p id={maxStopHelpId} className={styles.muted}>{label('maxInitialStopHelp')}</p>
       {invalidWindow && <p className={styles.error} role="status">{label('invalidWindow')}</p>}
       {config.start && config.end && config.end < config.start && <p className={styles.muted}>{label('endsNextDay')}</p>}
       {config.interval > 0 && config.interval % 5 !== 0 && <p className={styles.muted}>
@@ -128,7 +138,7 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
       <div className={buttons.actions}>
         <button type="button" className={buttons.secondaryButton} disabled={busy} onClick={onClose}>{t('modals.common.cancel')}</button>
         <button type="submit" className={buttons.primaryButton}
-          disabled={busy || unchanged || invalidWindow || config.autoExecute && config.timeframe !== '5m'}>{t('modals.common.save')}</button>
+          disabled={busy || unchanged || invalidWindow || !validMaxStop || config.autoExecute && config.timeframe !== '5m'}>{t('modals.common.save')}</button>
       </div>
     </form>
   </Modal>;

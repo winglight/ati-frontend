@@ -5,6 +5,7 @@ export type TaskConfig = {
   name: string; symbol: string; timeframe: string; session: string; timezone: string;
   start: string | null; end: string | null; interval: number; mode: string;
   prompt: string; autoExecute: boolean; quantity: number; cooldownMinutes?: number; trailStop?: boolean;
+  maxInitialStopPoints?: number;
 };
 
 export type TradingAccount = {accountId: string; environment: string; profileId?: string};
