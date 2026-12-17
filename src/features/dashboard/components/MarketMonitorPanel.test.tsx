@@ -500,6 +500,12 @@ const renderPanel = (
   assert(lines[0].price === 26771.50 && /^[\d,.]+$/.test(lines[0].label) && lines[0].tooltip === 'SL · Pending',
     'the saved stop replaces the old recorded stop on the chart without claiming confirmation');
   assert(lines[1].price === 26878.25 && lines[1].draggable, 'the selected target is editable');
+  const confirmed = buildPositionProtectionOverlays([{ ...row, stop_loss_price: 26771.50,
+    confirmed_protection: { ...row.confirmed_protection!, stop_loss_price: 26771.50,
+      stop_loss_source: 'broker_stp', saved_unconfirmed_stop_loss_price: null },
+  }], labels);
+  assert(confirmed[0]?.label === '26,771.50' && confirmed[0].tooltip === 'SL · Confirmed',
+    'the broker acknowledgement appears in the tooltip while the visible label remains a price');
   const mnq = buildPositionProtectionOverlays([{ ...row, local_symbol: 'MNQH7',
     take_profit_price: null, confirmed_protection: undefined, strategy_take_profit_reference: 27247.30,
   }], labels, undefined, { symbol: 'MNQ', tickSize: 0.25 });

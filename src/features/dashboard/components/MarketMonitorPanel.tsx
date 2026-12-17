@@ -604,7 +604,7 @@ function MarketMonitorPanel({
     next.push(...buildPositionProtectionOverlays(scoped, {
       pending: t('dashboard.positions.sl_saved_pending'),
       recorded: t('dashboard.positions.sl_last_recorded_short'),
-      confirmed: l('Confirmed', '已确认'),
+      confirmed: l('Broker confirmed', '券商已确认'),
       risk: l('Risk trigger', 'Risk 触发价'),
       asset: l('Asset EE', '资产 EE'),
       reference: l('Strategy reference', '策略参考价'),

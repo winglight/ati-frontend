@@ -102,6 +102,11 @@ test('an exact last recorded broker stop is displayed without promotion to live 
     {price:26078.25,source:'current',pending:26080.50});
   const duplicate={...last,confirmed_protection:{...last.confirmed_protection,saved_unconfirmed_stop_loss_price:26076.75}};
   const duplicateVerified=resolveVerifiedPositionExitTarget(position,fromRisk([duplicate]),scope);
-  assert.equal(displayedPositionStop(duplicateVerified?.sl,duplicateVerified?.strategyPositions?.[0]).pending,null);
+  assert.equal(displayedPositionStop(duplicateVerified?.sl,duplicateVerified?.strategyPositions?.[0]).pending,26076.75,
+    'matching a historic price cannot confirm a save');
+  const acknowledged=resolveVerifiedPositionExitTarget(position,fromRisk([{...last,confirmed_protection:{
+    ...last.confirmed_protection,stop_loss_price:26080.50,stop_loss_source:'broker_stp'}}]),scope);
+  assert.deepEqual(displayedPositionStop(acknowledged?.sl,acknowledged?.strategyPositions?.[0]),
+    {price:26080.50,source:'current',pending:null});
   assert.equal(resolveVerifiedPositionExitTarget(position,fromRisk([last]),{...scope,environment:'LIVE'}),null);
 });

@@ -143,5 +143,5 @@ export function displayedPositionStop(current: number | null | undefined, row?: 
   const last=live==null ? amount(row?.confirmed_protection?.last_recorded_stop_loss_price) : null;
   const saved=amount(row?.confirmed_protection?.saved_unconfirmed_stop_loss_price);
   return {price:live??last,source:last!=null?'recorded':live!=null?'current':null,
-    pending:saved!=null&&saved!==(live??last) ? saved : null} as const;
+    pending:saved!=null&&saved!==live ? saved : null} as const;
 }
