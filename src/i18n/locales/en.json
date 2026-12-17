@@ -2235,8 +2235,12 @@
         "HISTORICAL_ARCHIVE_PENDING": "Waiting for historical data.",
         "OPERATION_CONFLICT": "The report changed. Reload it and try again.",
         "REPORT_INSTRUMENT_REFERENCE_UNAVAILABLE": "The bound broker could not supply reference specifications. Retry when this read is available.",
+        "REPORT_INSTRUMENT_REFERENCE_UNRESOLVED": "The broker could not identify the exact contract for a selected stock, and no verified specification was available for this session.",
         "REPORT_INSTRUMENT_REFERENCE_INVALID": "The broker reference did not establish an exact instrument and positive minimum increment.",
         "REPORT_INSTRUMENT_POLICY_INVALID": "The contract specification policy is invalid.",
+        "REPORT_PORTFOLIO_PREVIOUS_DAY_PENDING": "Waiting for an earlier session to finish so its closing balance can be carried forward.",
+        "REPORT_PORTFOLIO_CAPITAL_CHANGED": "An earlier session was recalculated. This session is waiting to use the revised opening balance.",
+        "REPORT_NEW_INPUT": "Historical recalculation is queued.",
         "STRATEGY_SPEC_UPSTREAM_TIMEOUT": "Timed out waiting for the strategy service. The outcome is unknown; retry with the original request ID.",
         "STRATEGY_SPEC_UPSTREAM_UNAVAILABLE": "The strategy service is unreachable. Keep the original request ID when retrying.",
         "REPORT_SCREENER_PORTFOLIO_RUNTIME_REQUIRED": "This Screener strategy requires multi-instrument portfolio execution. Isolated per-symbol replay cannot enforce its portfolio risk rules."
