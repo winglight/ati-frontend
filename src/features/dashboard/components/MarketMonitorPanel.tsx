@@ -602,7 +602,7 @@ function MarketMonitorPanel({
           row.contract_id === position?.contractId && row.position_qty !== 0)
       : [];
     next.push(...buildPositionProtectionOverlays(scoped, {
-      pending: t('dashboard.positions.sl_saved_pending'),
+      pending: l('Saved stop; broker status unverified', '待核实'),
       recorded: t('dashboard.positions.sl_last_recorded_short'),
       confirmed: l('Broker confirmed', '券商已确认'),
       risk: l('Risk trigger', 'Risk 触发价'),
