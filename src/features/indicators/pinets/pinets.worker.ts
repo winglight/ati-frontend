@@ -77,6 +77,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (!request.bars?.length || !request.dataRevision) throw new Error('Indicator run data is missing');
     const pine = new PineTS(request.bars, request.symbol ?? 'ATI', request.timeframe, request.bars.length);
     const context = await pine.run(indicator);
+    const overrides = indicator.getRuntimeInputs();
+    const numericInputs = indicator.getInputsMeta().flatMap(({ type, varId, title, defval }) => {
+      if (type !== 'int' && type !== 'float' && type !== 'price') return [];
+      const override = varId ? overrides[varId] : undefined;
+      const titledOverride = title ? overrides[title] : undefined;
+      const value = override !== undefined ? override : titledOverride !== undefined ? titledOverride : defval;
+      return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
+    });
     const plots = serializablePlots(context.plots);
     const publicPlots = Object.entries(plots).filter(([key]) => !key.startsWith('__'));
     const pointCount = publicPlots.reduce((count, [, plot]) => count + plot.data.length, 0);
@@ -84,6 +92,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (pointCount > MAX_POINTS) throw new Error(`Indicator output exceeds ${MAX_POINTS} points`);
     const output = {
       title: typeof context.indicator?.title === 'string' ? context.indicator.title : base.title,
+      numericInputs,
       overlay: Boolean(context.indicator?.overlay),
       plots,
       warnings: Array.isArray(context.warnings) ? context.warnings.map((warning: unknown) =>

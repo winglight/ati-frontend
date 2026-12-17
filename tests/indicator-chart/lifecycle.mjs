@@ -32,6 +32,31 @@ assert(chart.items.find(i=>i.kind==='Candlestick').data.length===1,'locale updat
 view.rerender(React.createElement(Chart,{...props,height:800,indicatorLayers:[layer('two')]}));
 assert.equal(chart.panes().length,2);
 assert(Math.abs(chart.panes()[1].factor-.15)<1e-8,'remaining custom pane retains its identity after reindex');
+const paneTitles = () => chart.panes().map(pane => [...pane.watermarks].map(mark => mark.options.lines[0].text));
+const builtinIndicators = {
+  revision: 1,
+  series: [
+    {id:'rsi14', title:'RSI 14', paneKey:'rsi', placement:'separate', style:'line', points:[]},
+    {id:'cvd', title:'CVD (DOM)', paneKey:'cvd', placement:'separate', style:'line', points:[]},
+    {id:'atr14', title:'ATR 14', paneKey:'atr', placement:'separate', style:'line', points:[]}
+  ]
+};
+const builtinProps = {...props, builtinIndicators, indicatorLayers: [layer('two')]};
+view.rerender(React.createElement(Chart, builtinProps));
+assert.deepEqual(paneTitles(), [[], ['RSI 14'], ['CVD (DOM)'], ['ATR 14'], ['two']]);
+const atrPane = chart.panes()[3];
+const [atrTitle] = atrPane.watermarks;
+assert.equal(atrTitle.options.horzAlign, 'left');
+assert.equal(atrTitle.options.vertAlign, 'top');
+const customLayer = layer('two');
+customLayer.renderSpec.panes[1].title = 'two 21';
+const previousPanes = [...chart.panes()];
+view.rerender(React.createElement(Chart, {...builtinProps, indicatorLayers: [customLayer]}));
+assert.deepEqual(chart.panes(), previousPanes, 'a title update retains existing panes');
+assert.deepEqual(paneTitles(), [[], ['RSI 14'], ['CVD (DOM)'], ['ATR 14'], ['two 21']]);
+view.rerender(React.createElement(Chart, {...builtinProps, builtinIndicatorVisibility: {rsi14:false}, indicatorLayers: [customLayer]}));
+assert.deepEqual(paneTitles(), [[], ['CVD (DOM)'], ['ATR 14'], ['two 21']], 'labels follow their indicators after pane reindexing');
+assert.equal(atrPane.watermarks.size, 0, 'removed pane title is detached');
 const tableSpec=spec('tables');
 tableSpec.tables=[{id:'a',position:'top_right',cells:[[{text:'first'}]]},{id:'b',position:'bottom_right',cells:[[{text:'second'}]]}];
 view.rerender(React.createElement(Chart,{...props,indicatorLayers:[{id:'tables',visible:true,renderSpec:tableSpec}]}));

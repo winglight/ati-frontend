@@ -7,6 +7,11 @@ export function createSeriesMarkers(host, markers) {
   const plugin = {host, markers, detached: false, setMarkers(value) {this.markers = value;}, detach() {this.detached = true;}};
   markerPlugins.push(plugin); return plugin;
 }
+export function createTextWatermark(pane, options) {
+  const watermark = {options, applyOptions(next) {Object.assign(this.options, next);}, detach() {pane.watermarks.delete(this);}};
+  pane.watermarks.add(watermark);
+  return watermark;
+}
 export function createChart(container, options) {
   const chart = {removed: false, height: options.height, items: [], paneList: [], range:null, scrollCalls:0, addCalls:0, removeCalls:0,
     check() {if(this.removed) throw Error('accessed disposed chart');},
@@ -14,7 +19,7 @@ export function createChart(container, options) {
     addSeries(kind, opts = {}, index = 0) {
       this.check();this.addCalls++;
       while(this.paneList.length <= index) {
-        const pane = {factor: 1, getHeight: () => {this.check(); return this.height * pane.factor / this.paneList.reduce((s,p) => s+p.factor,0);}, setStretchFactor: value => {this.check(); pane.factor=value;}, setHeight: value => {pane.factor=value;}};
+        const pane = {factor: 1, watermarks: new Set(), getHeight: () => {this.check(); return this.height * pane.factor / this.paneList.reduce((s,p) => s+p.factor,0);}, setStretchFactor: value => {this.check(); pane.factor=value;}, setHeight: value => {pane.factor=value;}};
         this.paneList.push(pane);
       }
       const pane = this.paneList[index];

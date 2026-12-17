@@ -2,6 +2,7 @@ import {
   AreaSeries,
   CandlestickSeries,
   createSeriesMarkers,
+  createTextWatermark,
   HistogramSeries,
   LineSeries,
   type IChartApi,
@@ -9,6 +10,7 @@ import {
   type IPriceLine,
   type SeriesDataItemTypeMap,
   type ISeriesMarkersPluginApi,
+  type ITextWatermarkPluginApi,
   type SeriesMarker,
   type SeriesType,
   type Time,
@@ -84,6 +86,7 @@ export class LightweightChartsIndicatorRenderer {
     };
     const series: ISeriesApi<SeriesType>[] = [];
     const markerPlugins: ISeriesMarkersPluginApi<Time>[] = [];
+    const paneTitles: ITextWatermarkPluginApi<Time>[] = [];
     const drawingPrimitives: Array<{ host: ISeriesApi<SeriesType>; primitive: PineDrawingPrimitive }> = [];
     const paneHosts = new Map<number, ISeriesApi<SeriesType>>();
     if (this.mainSeries) paneHosts.set(0, this.mainSeries);
@@ -145,9 +148,18 @@ export class LightweightChartsIndicatorRenderer {
     // an explicit (invisible) host for declared panes even when a backend
     // series is temporarily empty (for example CVD before the first DOM tick),
     // so the user still sees the separate panel and its status can be shown.
-    for (const pane of spec.panes) {
+    for (const [index, pane] of spec.panes.entries()) {
       const chartPane = this.chartPane(pane.index);
-      if (chartPane > 0) ensureHost(chartPane);
+      if (chartPane === 0) continue;
+      ensureHost(chartPane);
+      const options = (next: IndicatorRenderSpec) => ({
+        lines: [{ text: next.panes[index].title, color: '#475569', fontSize: 12, fontStyle: '600', lineHeight: 20 }]
+      });
+      const title = createTextWatermark(chart.panes()[chartPane], {
+        horzAlign: 'left', vertAlign: 'top', ...options(spec)
+      });
+      paneTitles.push(title);
+      bindOptions(options, value => title.applyOptions(value));
     }
 
     for (const [index, line] of spec.horizontalLines.entries()) {
@@ -230,6 +242,7 @@ export class LightweightChartsIndicatorRenderer {
         for (const { host, line } of priceLines) host.removePriceLine(line);
         for (const plugin of markerPlugins) plugin.detach();
         for (const { host, primitive } of drawingPrimitives) host.detachPrimitive(primitive);
+        for (const title of paneTitles) title.detach();
         for (const item of series) chart.removeSeries(item);
       }
     };

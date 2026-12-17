@@ -23,6 +23,7 @@ export interface PineTsPlotOutput {
 
 export interface PineTsRunOutput {
   title: string | null;
+  numericInputs?: number[];
   overlay: boolean;
   plots: Record<string, PineTsPlotOutput>;
   warnings: string[];

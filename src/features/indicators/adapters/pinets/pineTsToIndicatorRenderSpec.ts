@@ -290,14 +290,18 @@ export const pineTsToIndicatorRenderSpec = (args: {
 
   const allTimes = [...new Set(Object.values(args.output.plots).flatMap((plot) => plot.data.map((point) => seconds(point.time))))].sort((a, b) => a - b);
   const usesSecondaryPane = plots.some((plot) => plot.pane > 0) || candles.some((candle) => candle.pane > 0) || markers.some((marker) => marker.pane > 0) || horizontalLines.some((line) => line.pane > 0);
+  const title = args.output.title ?? args.indicatorId;
   return {
     schemaVersion: 1,
     indicatorId: args.indicatorId,
     runtime: { id: 'pinets', version: args.runtimeVersion },
-    title: args.output.title ?? args.indicatorId,
+    title,
     overlay: args.output.overlay,
     dataRevision: args.dataRevision,
-    panes: [{ id: 'main', index: 0, title: 'Price' }, ...(usesSecondaryPane ? [{ id: `${args.indicatorId}:pane:1`, index: 1, title: args.output.title ?? args.indicatorId }] : [])],
+    panes: [
+      { id: 'main', index: 0, title: 'Price' },
+      ...(usesSecondaryPane ? [{ id: `${args.indicatorId}:pane:1`, index: 1, title: [title, ...(args.output.numericInputs ?? [])].join(' ') }] : [])
+    ],
     plots,
     candles,
     horizontalLines,

@@ -8,6 +8,7 @@ const spec = pineTsToIndicatorRenderSpec({
   dataRevision: 'r1',
   output: {
     title: 'PineTS Test',
+    numericInputs: [21, 0.5],
     overlay: false,
     warnings: [],
     times: [1_704_067_200, 1_704_067_260],
@@ -51,6 +52,7 @@ assert(spec.markers[0]?.shape === 'arrowUp' && spec.markers[0]?.text === 'B', 'p
 assert(spec.horizontalLines[0]?.price === 50, 'hline should become a horizontal line');
 assert(spec.barColors.join(',') === '#111,#222', 'barcolor output should align by timestamp');
 assert(spec.panes.length === 2, 'non-overlay PineTS output should create an indicator pane');
+assert(spec.panes[1]?.title === 'PineTS Test 21 0.5', 'pane title should include the effective numeric inputs');
 
 const drawings = pineTsToIndicatorRenderSpec({
   indicatorId: 'drawing-test', runtimeVersion: '0.9.31', dataRevision: 'r2',
