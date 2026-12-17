@@ -102,14 +102,15 @@ test('compact SL displays a single price without status text in either language'
       await i18n.changeLanguage(language);
       const savedOnly = renderStopCell(null, null, 27176.25);
       const scenarios = [
-        [savedOnly, '27,176.25'],
-        [renderStopCell(27165, 27150, 27176.25), '27,165.00'],
-        [renderStopCell(null, 27150, 27176.25), '27,150.00'],
-        [renderStopCell(null, null, null), '—'],
+        [savedOnly, '27,176.25', 'sl_saved_pending'],
+        [renderStopCell(27165, 27150, 27176.25), '27,176.25', 'sl_saved_pending'],
+        [renderStopCell(null, 27150, 27176.25), '27,176.25', 'sl_saved_pending'],
+        [renderStopCell(null, 27150, null), '27,150.00', 'sl_last_recorded'],
+        [renderStopCell(null, null, null), '—', null],
       ] as const;
-      for (const [cell, expectedPrice] of scenarios) {
+      for (const [cell, expectedPrice, status] of scenarios) {
         assert.equal(cell.textContent, expectedPrice);
-        assert.equal(cell.hasAttribute('title'), false);
+        assert.equal(cell.getAttribute('title'), status ? i18n.t(`dashboard.positions.${status}`) : null);
       }
       assert.equal(savedOnly.style.color, '');
     }

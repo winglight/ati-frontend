@@ -17,7 +17,6 @@ import type {
   SymbolInfo,
   TimeframeOption
 } from '../types';
-import type { SaveRiskRuleArgs } from '@store/thunks/riskRules';
 import type { PriceOverlay } from './CandlestickChart';
 import PineEnabledMarketChart, {
   DEFAULT_BUILTIN_INDICATOR_VISIBILITY,
@@ -38,7 +37,6 @@ import SymbolCombobox from './SymbolCombobox';
 import { useTopModalDismiss } from '@utils/modalDismiss';
 import { useLatestBarRecovery } from '@features/market/history/useLatestBarRecovery';
 import type { PositionExitField, StrategyPositionExitSummary } from '@services/riskApi';
-import { computeRiskTargets, priceFromDirectionalOffset } from '@utils/riskDefaults';
 import styles from './MarketMonitorPanel.module.css';
 import { extractRootSymbol, normalizePriceByTick } from '../utils/priceFormatting';
 
@@ -67,10 +65,6 @@ interface MarketMonitorPanelProps {
 
   builtinIndicatorsError?: string | null;
   position: PositionItem | null;
-  riskRule: RiskRuleItem | null;
-  showDisabledRiskReference?: boolean;
-  riskRuleSaving: boolean;
-  lastSavedRuleId?: string;
   onSymbolChange: (symbol: string) => void;
   onTimeframeChange: (timeframe: string) => void;
   onRefresh: () => void;
@@ -82,8 +76,6 @@ interface MarketMonitorPanelProps {
   historyBoundaryReason?: 'beginning' | 'max_cached' | null;
   historyError?: string | null;
   onChartViewportWidthChange?: (width: number) => void;
-  onSaveRiskRule: (input: SaveRiskRuleArgs) => void;
-  onToggleRiskRule: (rule: RiskRuleItem, enabled: boolean) => void;
   onRetryConnection: () => void;
   exitTarget?: { sl: number | null; tp: number | null; strategyPositions?: StrategyPositionExitSummary[] } | null;
   onChangeExitLevel?: (row: StrategyPositionExitSummary, field: PositionExitField, price: number) => void;
@@ -357,30 +349,33 @@ export const resolveRiskPrice = (
   return direction === 'long' ? base + distance : base - distance;
 };
 
-export function buildFixedRiskRuleOverlays(
-  rule: RiskRuleItem | null,
-  position: PositionItem | null,
-  showDisabledReference = false
+export function buildPositionProtectionOverlays(
+  rows: StrategyPositionExitSummary[],
+  labels: { pending: string; recorded: string; confirmed: string; risk: string; asset: string; reference: string },
+  change?: (row: StrategyPositionExitSummary, field: PositionExitField, price: number) => void,
 ): PriceOverlay[] {
-  if (rule?.type !== 'fixed' || (!rule.enabled && !showDisabledReference) || !position || !rule.symbol ||
-      rule.symbol.trim().toUpperCase() !== position.symbol.trim().toUpperCase() ||
-      !Number.isFinite(position.quantity) || position.quantity === 0) return [];
-
-  const description = rule.enabled
-    ? l('Risk reference', '风控参考')
-    : l('Saved reference (risk disabled)', '已保存参考（风控停用）');
-  const levels = [
-    { id: 'sl', offset: rule.stopLossOffset, absolute: rule.stopLossPrice, color: POSITION_PRICE_COLORS.stopLoss },
-    { id: 'tp', offset: rule.takeProfitOffset, absolute: rule.takeProfitPrice, color: POSITION_PRICE_COLORS.takeProfit },
-  ];
-  const overlays: PriceOverlay[] = [];
-  for (const { id, offset, absolute, color } of levels) {
-    const price = absolute ?? (offset == null || offset === 0 ? null
-      : priceFromDirectionalOffset(position.avgPrice, offset, position.direction));
-    if (price == null || !Number.isFinite(price) || price <= 0) continue;
-    overlays.push({ id: `risk-rule:${id}`, price, label: `${id.toUpperCase()} · ${description}`, color, dashed: true });
-  }
-  return overlays;
+  return rows.flatMap(row => {
+    const stop = displayedPositionStop(row.stop_loss_price, row);
+    const owner = rows.length > 1 ? ` · ${row.strategy_name}` : '';
+    const proof = row.confirmed_protection;
+    const stopSource = stop.pending != null ? labels.pending :
+      stop.source === 'recorded' ? labels.recorded :
+      row.exit_level_source === 'asset_ee' ? labels.asset :
+      proof?.stop_loss_source === 'broker_stp' ? labels.confirmed : labels.risk;
+    const targetSource = row.exit_level_source === 'asset_ee' ? labels.asset :
+      row.take_profit_price != null ? labels.risk : labels.reference;
+    const draggable = Boolean(change && row.price_editable);
+    const levels = [
+      { field: 'sl', price: stop.pending ?? stop.price, source: stopSource, color: POSITION_PRICE_COLORS.stopLoss },
+      { field: 'tp', price: row.take_profit_price ?? row.strategy_take_profit_reference,
+        source: targetSource, color: POSITION_PRICE_COLORS.takeProfit },
+    ] as const;
+    return levels.flatMap(({ field, price, source, color }) => price == null ? [] : [{
+      id: `${row.position_id}:${field}`, price, color, dashed: true, draggable,
+      label: `${field.toUpperCase()} · ${source}${owner}`,
+      onDrag: (value: number) => change?.(row, field, value),
+    }]);
+  });
 }
 
 function MarketMonitorPanel({
@@ -402,8 +397,6 @@ function MarketMonitorPanel({
 
   builtinIndicatorsError = null,
   position,
-  riskRule,
-  showDisabledRiskReference,
   onSymbolChange,
   onTimeframeChange,
     onLoadEarlier,
@@ -601,48 +594,19 @@ function MarketMonitorPanel({
       ? (exitTarget?.strategyPositions ?? []).filter(row =>
           row.contract_id === position?.contractId && row.position_qty !== 0)
       : [];
-    for (const row of scoped) {
-      const editable = row.price_editable && Boolean(onChangeExitLevel);
-      const suggested = editable && effectiveLastPrice != null ? computeRiskTargets({
-        symbol: selectedSymbol, avgPrice: effectiveLastPrice,
-        direction: row.position_qty > 0 ? 'long' : 'short'
-      }) : null;
-      const owner = scoped.length > 1 ? ` · ${row.strategy_name}` : '';
-      const proof = row.confirmed_protection;
-      const stop = displayedPositionStop(row.stop_loss_price,row);
-      const savedUnconfirmed = stop.pending;
-      const confirmed = row.confirmed_stop_price;
-      const pending = savedUnconfirmed != null || (row.stop_loss_execution === 'broker_stp' && row.stop_loss_price != null
-        && (confirmed == null || Math.abs(confirmed - row.stop_loss_price) > 1e-8));
-      if (pending && stop.price!=null && (confirmed!=null||stop.source==='recorded')) next.push({
-        id: `${row.position_id}:broker-stop`, price: stop.source==='recorded'?stop.price:confirmed!,
-        label: `SL ${stop.source==='recorded'?t('dashboard.positions.sl_last_recorded_short'):l('confirmed', '已确认')}${owner}`,
-        dashed:stop.source==='recorded',
-        color: POSITION_PRICE_COLORS.stopLoss
+    next.push(...buildPositionProtectionOverlays(scoped, {
+      pending: t('dashboard.positions.sl_saved_pending'),
+      recorded: t('dashboard.positions.sl_last_recorded_short'),
+      confirmed: l('Confirmed', '已确认'),
+      risk: l('Risk trigger', 'Risk 触发价'),
+      asset: l('Asset EE', '资产 EE'),
+      reference: l('Strategy reference', '策略参考价'),
+    }, onChangeExitLevel ? (row, field, value) => {
+      const rounded = normalizePriceByTick(value, selectedSymbol, {
+        tickSize: selectedInstrument?.tickSize ?? (selectedInstrument?.secType === 'STK' ? .01 : null)
       });
-      for (const field of ['sl', 'tp'] as const) {
-        const saved = field === 'sl' ? savedUnconfirmed ?? stop.price : row.take_profit_price;
-        const price = saved ?? (field === 'sl' ? suggested?.stopLossPrice : suggested?.takeProfitPrice);
-        if (price == null || !Number.isFinite(price)) continue;
-        const label = field.toUpperCase();
-        const source = saved == null ? '' : field === 'sl' && stop.source==='recorded'
-          ? ' ' + t('dashboard.positions.sl_last_recorded_short')
-          : field === 'sl' && proof?.stop_loss_source === 'broker_stp'
-          ? ' ' + l('confirmed', '已确认')
-          : (field === 'sl' && proof?.stop_loss_source === 'risk_market') ||
-            (field === 'tp' && proof?.take_profit_source === 'risk_trigger') ? ' ' + l('Risk trigger', 'Risk 触发价') : '';
-        next.push({ id: `${row.position_id}:${field}`, price, dashed: true, draggable: editable,
-          label: `${saved == null ? l('Set', '设置') + ' ' : ''}${label}${field === 'sl' && pending ? ' ' + l(savedUnconfirmed!=null?'saved, broker unverified':'pending', savedUnconfirmed!=null?'已保存，券商状态未核实':'待确认') : source}${owner}`,
-          color: field === 'sl' ? POSITION_PRICE_COLORS.stopLoss : POSITION_PRICE_COLORS.takeProfit,
-          onDrag: value => {
-            const rounded = normalizePriceByTick(value, selectedSymbol, {
-              tickSize: selectedInstrument?.tickSize ?? (selectedInstrument?.secType === 'STK' ? .01 : null)
-            });
-            if (rounded != null) onChangeExitLevel?.(row, field, rounded);
-          }
-        });
-      }
-    }
+      if (rounded != null) onChangeExitLevel(row, field, rounded);
+    } : undefined));
     if (overlayStopLossPrice != null && !scoped.length) {
       next.push({
         id: 'stop-loss',
@@ -661,11 +625,6 @@ function MarketMonitorPanel({
         dashed: true
       });
     }
-    for (const reference of buildFixedRiskRuleOverlays(riskRule, position, showDisabledRiskReference)) {
-      if (!next.some(overlay => overlay.color === reference.color && overlay.price === reference.price)) {
-        next.push(reference);
-      }
-    }
     return next;
   }, [
     effectiveLastPrice,
@@ -675,9 +634,7 @@ function MarketMonitorPanel({
     overlayStopLossPrice,
     overlayTakeProfitPrice,
     position,
-    riskRule,
-    showDisabledRiskReference,
-    selectedInstrument?.tickSize,
+        selectedInstrument?.tickSize,
     selectedInstrument?.secType,
     selectedSymbol,
     t

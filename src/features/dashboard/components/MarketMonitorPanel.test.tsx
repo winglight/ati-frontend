@@ -1,14 +1,14 @@
 import { renderToString } from 'react-dom/server';
 import MarketMonitorPanel, {
   advanceTrailingSnapshot,
-  buildFixedRiskRuleOverlays,
+  buildPositionProtectionOverlays,
   buildOrderTradeMarkers,
   hasFilledOrderAfterBarRange,
   resolveRiskPrice,
   selectBestTickerPrice,
   type TrailingSnapshot
 } from './MarketMonitorPanel';
-import { mapRiskRule } from '@services/riskApi';
+import type { StrategyPositionExitSummary } from '@services/riskApi';
 import { normalizeTimestampToUtc } from '../../../utils/timezone.js';
 import type {
   MarketAvailability,
@@ -222,13 +222,9 @@ const renderPanel = (
       connectionStatus={connectionStatus}
       subscriptionNotice={subscriptionNotice ?? null}
       position={basePosition}
-      riskRule={baseRiskRule}
-      riskRuleSaving={false}
       onSymbolChange={noop}
       onTimeframeChange={noop}
       onRefresh={noop}
-      onSaveRiskRule={noop}
-      onToggleRiskRule={noop}
       onRetryConnection={noop}
     />
   );
@@ -300,13 +296,9 @@ const renderPanel = (
       connectionStatus="connected"
       subscriptionNotice={null}
       position={basePosition}
-      riskRule={baseRiskRule}
-      riskRuleSaving={false}
       onSymbolChange={noop}
       onTimeframeChange={noop}
       onRefresh={noop}
-      onSaveRiskRule={noop}
-      onToggleRiskRule={noop}
       onRetryConnection={noop}
     />
   );
@@ -493,31 +485,24 @@ const renderPanel = (
 })();
 
 (() => {
-  const position: PositionItem = { id: 'mnq-position', symbol: 'MNQ', avgPrice: 26805.25,
-    direction: 'long', quantity: 1, markPrice: null, pnl: 0, multiplier: 2 };
-  const saved = mapRiskRule({ id: '1', symbol: 'MNQ', rule_type: 'fixed', enabled: false,
-    stop_loss_offset: -30, take_profit_offset: 60, stop_loss_price: null, take_profit_price: null }, undefined);
-  assert(buildFixedRiskRuleOverlays(saved, position).length === 0, 'disabled rules hide both reference lines');
-  const preview = buildFixedRiskRuleOverlays(saved, position, true);
-  assert(preview[0]?.price === 26775.25 && preview[1]?.price === 26865.25,
-    'the saved disabled rule previews both original reference prices');
-  assert(preview.every(line => line.dashed && !line.draggable && /risk disabled|风控停用/.test(line.label)),
-    'the disabled preview is read-only and identifies the saved levels as inactive');
-  const enabled = { ...saved, enabled: true };
-  const references = buildFixedRiskRuleOverlays(enabled, position);
-  assert(references[0]?.price === 26775.25 && references[1]?.price === 26865.25,
-    'saved offsets should produce the same reference prices as the editor');
-  assert(references.every(line => line.dashed && !line.draggable && /Risk reference|风控参考/.test(line.label)),
-    'enabled rules draw non-editable reference lines');
-  const short = { ...position, direction: 'short' as const, quantity: -1 };
-  const virtual = buildFixedRiskRuleOverlays(enabled, short);
-  assert(virtual[0]?.price === 26835.25 && virtual[1]?.price === 26745.25,
-    'short reference prices should invert the signed offsets');
-  const absolute = mapRiskRule({ symbol: 'MNQ', enabled: true, stop_loss_price: 26780, take_profit_price: 26900 }, undefined);
-  const explicit = buildFixedRiskRuleOverlays(absolute, position);
-  assert(explicit[0]?.price === 26780 && explicit[1]?.price === 26900, 'absolute prices from the API should render directly');
-  assert(buildFixedRiskRuleOverlays(enabled, { ...position, symbol: 'MES' }).length === 0, 'another symbol cannot inherit these levels');
-  assert(buildFixedRiskRuleOverlays(enabled, { ...position, quantity: 0 }).length === 0, 'a flat position has no fixed reference levels');
+  const row: StrategyPositionExitSummary = {
+    position_id: 'copilot-lot', owner_id: 'copilot', deployment_id: null, strategy_name: 'Copilot',
+    position_opened_at: '2026-12-17T10:00:00Z', position_qty: 1, avg_cost: 26550, atr_value: null,
+    price_editable: true, stop_loss_price: null, take_profit_price: 26878.25,
+    confirmed_protection: { stop_loss_price: null, stop_loss_source: null,
+      saved_unconfirmed_stop_loss_price: 26771.50, last_recorded_stop_loss_price: 26750,
+      take_profit_price: 26878.25, take_profit_source: 'risk_trigger' },
+  };
+  const labels = { pending: 'Pending', recorded: 'Recorded', confirmed: 'Confirmed',
+    risk: 'Risk trigger', asset: 'Asset EE', reference: 'Reference' };
+  const lines = buildPositionProtectionOverlays([row], labels, noop);
+  assert(lines.length === 2, 'one position renders one stop and one take-profit line');
+  assert(lines[0].price === 26771.50 && lines[0].label === 'SL · Pending',
+    'the saved stop replaces the old recorded stop on the chart without claiming confirmation');
+  assert(lines[1].price === 26878.25 && lines[1].draggable, 'the selected target is editable');
+  const asset = buildPositionProtectionOverlays([{ ...row, exit_level_source: 'asset_ee',
+    price_editable: false, stop_loss_price: 26750, confirmed_protection: undefined }], labels, noop);
+  assert(asset.every(line => /Asset EE/.test(line.label) && !line.draggable), 'asset fallback labels show their source');
 })();
 
 console.log('MarketMonitorPanel connection state, risk references and trailing logic tests passed');

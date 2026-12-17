@@ -17,14 +17,12 @@ import PanelResizeHandle from '@features/workbench/PanelResizeHandle';
 import type {CSSProperties} from 'react';
 import type {
   PositionItem,
-  RiskRuleItem,
 
   WatchlistGroup
 } from '@features/dashboard/types';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
 import OrdersPanel from '@features/dashboard/components/OrdersPanel';
 import LoadingIndicator from '@components/layout/LoadingIndicator';
-import type { RiskRuleEditorContext } from '@components/modals/RiskRuleEditorModal';
 import { AccountRealtimeClient } from '@services/accountRealtime';
 import { MarketRealtimeClient } from '@services/marketRealtime';
 import {
@@ -76,21 +74,13 @@ import {
 } from '@store/thunks/orders';
 import { DASHBOARD_ORDERS_PAGE_SIZE } from '@utils/constants';
 import type { CreateOrderArgs } from '@store/thunks/orders';
-import {
-  saveRiskRule,
-  type SaveRiskRuleArgs
-} from '@store/thunks/riskRules';
 
 import styles from './DashboardPage.module.css';
 import { resetOrderCreation, setOrderPanelFilters } from '@store/slices/ordersSlice';
-import { resetRiskRuleSave } from '@store/slices/riskSlice';
 
 import { addToast } from '@store/slices/toastSlice';
 import { setMonitorActive as setMonitorActiveAction } from '@store/slices/monitorSlice';
-import { fetchRiskRules, mapRiskRules, updatePositionExitLevel, type PositionExitField, type StrategyPositionExitSummary } from '@services/riskApi';
-import { setRiskRules } from '@store/slices/riskSlice';
-import type { UpsertRiskRuleInput } from '@services/riskApi';
-import { computeRiskTargets } from '../utils/riskDefaults';
+import { updatePositionExitLevels, type PositionExitField, type PositionExitLevels, type StrategyPositionExitSummary } from '@services/riskApi';
 import { resolveTickSize } from '@features/dashboard/utils/priceFormatting';
 import { positionActionKey } from '@features/dashboard/utils/positionActions';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
@@ -114,8 +104,7 @@ import {
 
 const OrderDetailModal = lazy(() => import('@components/modals/OrderDetailModal'));
 const OrderEntryModal = lazy(() => import('@components/modals/OrderEntryModal'));
-const RiskRuleEditorModal = lazy(() => import('@components/modals/RiskRuleEditorModal'));
-const PositionTrailControl = lazy(() => import('@components/modals/PositionTrailControl'));
+const PositionProtectionModal = lazy(() => import('@components/modals/PositionProtectionModal'));
 const ExitEngineCompactPanel = lazy(() => import('@features/dashboard/components/ExitEngineCompactPanel'));
 const MarketMonitorPanel = lazy(() => import('@features/dashboard/components/MarketMonitorPanel'));
 const SpecStrategiesPanel = lazy(() => import('@features/dashboard/components/SpecStrategiesPanel'));
@@ -194,8 +183,6 @@ function DashboardPage() {
   const ordersState = useAppSelector((state) => state.orders);
   const orders = useMemo(() => ordersState.items, [ordersState.items]);
   const orderDeploymentNames = useOrderDeploymentNames(orders);
-  const riskState = useAppSelector((state) => state.risk);
-  const riskRules = riskState.rules;
 
 
   const symbols = useAppSelector((state) => state.market.symbols);
@@ -278,9 +265,9 @@ function DashboardPage() {
       : [],
     [accountOptions, i18n.language, supportsMultiAccount]
   );
-  const displayedPositions = supportsMultiAccount && selectedPositionAccountId
+  const displayedPositions = useMemo(() => supportsMultiAccount && selectedPositionAccountId
     ? positionsByAccount[selectedPositionAccountId] ?? []
-    : positions;
+    : positions, [positions, positionsByAccount, selectedPositionAccountId, supportsMultiAccount]);
 
   useEffect(() => {
     if (!supportsMultiAccount) {
@@ -427,11 +414,6 @@ function DashboardPage() {
   );
   const selectedExitTarget = selectedPosition?.contractId != null && selectedPosition.accountId===positionExitScope?.nativeAccountId
     ? exitOverlayTargets[positionExitTargetKey(selectedPosition)] ?? null : null;
-  const inlineRiskRule = useMemo(() => {
-    const symbol = selectedPosition?.symbol.trim().toUpperCase();
-    return symbol ? riskRules.find(rule => rule.symbol?.trim().toUpperCase() === symbol) ?? null : null;
-  }, [riskRules, selectedPosition]);
-
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
   useOrdersRealtime({ enabled: ordersReady });
 
@@ -447,24 +429,7 @@ function DashboardPage() {
   const [orderDetailLoading, setOrderDetailLoading] = useState(false);
   const [orderDetailError, setOrderDetailError] = useState<string | null>(null);
   const orderDetailRequestRef = useRef(0);
-  const [riskRuleEditorOpen, setRiskRuleEditorOpen] = useState(false);
-  const [editingRiskRule, setEditingRiskRule] = useState<typeof riskRules[number] | null>(null);
-  const [riskRuleDraft, setRiskRuleDraft] = useState<Partial<UpsertRiskRuleInput> | null>(null);
-  const [riskRuleContext, setRiskRuleContext] = useState<RiskRuleEditorContext | null>(null);
-  const [savedRiskReference, setSavedRiskReference] = useState<{
-    positionKey: string;
-    positionScopeKey: string | null;
-    sessionScope: typeof scopeKey;
-    ruleId: string;
-  } | null>(null);
-  const showDisabledRiskReference = Boolean(
-    savedRiskReference && selectedPosition && inlineRiskRule &&
-    savedRiskReference.sessionScope === scopeKey && savedRiskReference.positionScopeKey === positionScopeKey &&
-    savedRiskReference.positionKey === positionExitTargetKey(selectedPosition) &&
-    savedRiskReference.ruleId === inlineRiskRule.id
-  );
-
-
+  const [protectionEditor, setProtectionEditor] = useState<{ key: string; scope: string | null } | null>(null);
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [orderEntrySymbol, setOrderEntrySymbol] = useState<string>('');
   const orderEntrySubmissionRef = useRef(false);
@@ -474,8 +439,6 @@ function DashboardPage() {
 
   const orderCreationStatus = ordersState.submitStatus;
   const orderCreationError = ordersState.submitError ?? null;
-  const riskRuleSaveStatus = riskState.saveStatus;
-  const riskRuleSaveError = riskState.saveError ?? null;
 
 
   useEffect(() => {
@@ -864,19 +827,6 @@ function DashboardPage() {
     }
   }, [dispatch, orderEntryOpen, orderCreationStatus]);
 
-  useEffect(() => {
-    if (!riskRuleEditorOpen) {
-      return;
-    }
-    if (riskRuleSaveStatus === 'succeeded') {
-      setRiskRuleEditorOpen(false);
-      setEditingRiskRule(null);
-      setRiskRuleDraft(null);
-      setRiskRuleContext(null);
-      dispatch(resetRiskRuleSave());
-    }
-  }, [dispatch, riskRuleEditorOpen, riskRuleSaveStatus]);
-
   const handleSelectSymbol = useCallback(
     (symbol: string) => {
       setChartViewportWidth(latestChartViewportWidthRef.current);
@@ -1083,7 +1033,7 @@ function DashboardPage() {
   latestProtectionTargets.current = exitOverlayTargets;
   const savingProtection = useRef(new Set<string>());
   const savePositionProtection = useCallback(async (
-    position: PositionItem, row: StrategyPositionExitSummary, field: PositionExitField, price: number
+    position: PositionItem, row: StrategyPositionExitSummary, levels: PositionExitLevels
   ) => {
     const account = positionExitScope?.brokerAccountId;
     const accessToken = getToken();
@@ -1097,28 +1047,24 @@ function DashboardPage() {
     if (!positionScopeKey || !account || !accessToken || contractId == null ||
         row.contract_id!==contractId || !exact())
       throw new Error(t('dashboard.positions.protection_unavailable'));
-    if (!Number.isFinite(price) || price <= 0) throw new Error(t('dashboard.positions.protection_positive_price'));
     const instrument = symbols.find(item=>item.symbol===position.localSymbol) ?? symbols.find(item=>item.symbol===position.symbol);
     const tick = resolveTickSize(position.symbol, instrument?.tickSize ?? (position.secType === 'STK' ? .01 : null));
-    if (tick && Number.isFinite(tick) && Math.abs(price-Math.round(price/tick)*tick)>1e-8)
-      throw new Error(t('dashboard.positions.protection_invalid_tick',{tick}));
-    const key = JSON.stringify([positionScopeKey,row.position_id,field]);
+    for (const price of Object.values(levels)) {
+      if (!Number.isFinite(price) || price <= 0) throw new Error(t('dashboard.positions.protection_positive_price'));
+      if (tick && Math.abs(price - Math.round(price / tick) * tick) > 1e-8)
+        throw new Error(t('dashboard.positions.protection_invalid_tick', { tick }));
+    }
+    const key = JSON.stringify([positionScopeKey, row.position_id]);
     if (savingProtection.current.has(key)) throw new Error(t('dashboard.positions.protection_in_flight'));
     savingProtection.current.add(key);
     try {
-      const receipt = await updatePositionExitLevel(accessToken, account, {
-        symbol: position.symbol, contract_id: contractId, position_id: row.position_id, field, price
+      const receipt = await updatePositionExitLevels(accessToken, account, {
+        symbol: position.symbol, contract_id: contractId, position_id: row.position_id, levels
       });
-      // A save receipt is separate from confirmed protection readback.
-      if (!exact()) throw new Error(t('dashboard.positions.protection_unavailable'));
-      if (receipt.position_id !== row.position_id ||
-          receipt.field !== field || !Number.isFinite(receipt.desired_price))
+      if (!sameScope() || receipt.position_id !== row.position_id ||
+          !Object.keys(levels).every(field => Number.isFinite(receipt.levels?.[field as PositionExitField])))
         throw new Error(t('dashboard.positions.protection_verification_required'));
-      // Existing Risk rules may tighten a trailing stop. Don't silently mark a
-      // different price as the user's requested change.
-      if (Math.abs(receipt.desired_price-price)>1e-8)
-        throw new Error(t('dashboard.positions.protection_risk_adjusted',{price:receipt.desired_price}));
-      return receipt.desired_price;
+      return receipt.levels;
     } catch (reason) {
       const errors:Record<string,string> = {
         position_lifecycle_closed:'protection_unavailable',
@@ -1129,6 +1075,7 @@ function DashboardPage() {
         position_protection_single_manual_lifecycle_required:'protection_ownership_unavailable',
         fresh_position_market_price_required:'protection_market_unavailable',
         exit_level_on_wrong_side_of_market:'protection_wrong_market_side',
+        exit_levels_out_of_order:'protection_ordered_prices',
       };
       const message=reason instanceof Error ? reason.message : '';
       if (Object.prototype.hasOwnProperty.call(errors,message))
@@ -1155,7 +1102,9 @@ function DashboardPage() {
       do {
         submittedPrice = edit.price;
         try {
-          await savePositionProtection(selectedPosition,row,field,submittedPrice);
+          const saved = await savePositionProtection(selectedPosition, row, { [field]: submittedPrice });
+          if (Math.abs(saved[field]! - submittedPrice) > 1e-8)
+            throw new Error(t('dashboard.positions.protection_risk_adjusted', { price: saved[field] }));
         } catch (reason) {
           if (currentPositionScope.current === positionScopeKey)
             dispatch(addToast({ message: reason instanceof Error ? reason.message : t('dashboard.positions.protection_edit_failed'), variant: 'error' }));
@@ -1262,156 +1211,13 @@ function DashboardPage() {
     setSelectedOrder(null);
   }, []);
 
-  const riskEditorRequest = useRef(0);
-  useEffect(() => {
-    const accessToken = getToken();
-    if (!scopeKey || !accessToken) return;
-    let current = true;
-    const request = riskEditorRequest.current;
-    void fetchRiskRules(accessToken).then(response => {
-      if (current && request === riskEditorRequest.current) {
-        dispatch(setRiskRules(mapRiskRules(response.items ?? [], undefined)));
-      }
-    }).catch(() => {
-      // Opening the editor retries the read and reports any error there.
-    });
-    return () => { current = false; };
-  }, [dispatch, getToken, scopeKey]);
-
-  const handleConfigureRiskRule = useCallback(
-    async (position: typeof positions[number]) => {
-      const latestPosition = positions.find(item => item.id === position.id && item.accountId === position.accountId) ?? position;
-      dispatch(resetRiskRuleSave());
-      const request = ++riskEditorRequest.current;
-      const accessToken = getToken();
-      if (!accessToken) return;
-      let loadedRules: RiskRuleItem[];
-      try {
-        const response = await fetchRiskRules(accessToken);
-        if (request !== riskEditorRequest.current || !getToken() || currentPositionScope.current !== positionScopeKey) return;
-        loadedRules = mapRiskRules(response.items ?? [], undefined);
-        dispatch(setRiskRules(loadedRules));
-      } catch (reason) {
-        dispatch(addToast({message: reason instanceof Error ? reason.message : wt("无法读取当前风控配置"), variant:'error'}));
-        return;
-      }
-      const symbol = latestPosition.symbol.trim().toUpperCase();
-      const existingRule = loadedRules.find(rule => rule.symbol?.trim().toUpperCase() === symbol) ?? null;
-      const computed = computeRiskTargets({
-        symbol: latestPosition.symbol,
-        avgPrice: latestPosition.avgPrice,
-        direction: latestPosition.direction
-      });
-
-      setRiskRuleContext({
-        symbol: latestPosition.symbol,
-        positionKey: positionExitTargetKey(latestPosition),
-        positionScopeKey,
-        basePrice: latestPosition.avgPrice,
-        quantity: latestPosition.quantity,
-        direction: latestPosition.direction,
-        multiplier: latestPosition.multiplier ?? null,
-        leverage: computed?.leverage ?? null,
-        recommended: computed
-          ? {
-              stopLossPrice: computed.stopLossPrice,
-              takeProfitPrice: computed.takeProfitPrice,
-              stopLossOffset: computed.stopLossOffset,
-              takeProfitOffset: computed.takeProfitOffset,
-              stopLossRatio: computed.stopLossRatio,
-              takeProfitRatio: computed.takeProfitRatio
-            }
-          : null
-      });
-
-      if (existingRule) {
-        setEditingRiskRule(existingRule);
-        setRiskRuleDraft(null);
-      } else {
-        setEditingRiskRule(null);
-        setRiskRuleDraft(
-          computed
-            ? {
-                symbol: latestPosition.symbol,
-                enabled: true,
-                type: 'fixed',
-                stopLossOffset: computed.stopLossOffset,
-                takeProfitOffset: computed.takeProfitOffset
-              }
-            : { symbol: latestPosition.symbol, enabled: true, type: 'fixed' }
-        );
-      }
-      setRiskRuleEditorOpen(true);
-      setPositionRefreshRevision(revision => revision + 1);
-    },
-    [dispatch, getToken, positionScopeKey, positions]
-  );
-
-  const handleCloseRiskRuleEditor = useCallback(() => {
-    riskEditorRequest.current += 1;
-    setRiskRuleEditorOpen(false);
-    setEditingRiskRule(null);
-    setRiskRuleDraft(null);
-    setRiskRuleContext(null);
-    dispatch(resetRiskRuleSave());
-  }, [dispatch]);
-
-  const riskEditorPositions = riskRuleContext?.positionKey && riskRuleContext.positionScopeKey === positionScopeKey
-    ? exitOverlayTargets[riskRuleContext.positionKey]?.strategyPositions : undefined;
-  const riskEditorPosition = riskEditorPositions?.length === 1 ? riskEditorPositions[0] : undefined;
-
-  const handleSubmitRiskRule = useCallback(
-    (payload: SaveRiskRuleArgs) => {
-      const positionKey = riskRuleContext?.positionKey;
-      const request = riskEditorRequest.current;
-      void dispatch(saveRiskRule(payload)).then(result => {
-        if (!positionKey || riskEditorRequest.current !== request ||
-            currentPositionScope.current !== positionScopeKey || !saveRiskRule.fulfilled.match(result)) return;
-        const rule = result.payload;
-        setSavedRiskReference(rule.type === 'fixed' && !rule.enabled
-          ? { positionKey, positionScopeKey, sessionScope: scopeKey, ruleId: rule.id }
-          : null);
-      });
-    },
-    [dispatch, positionScopeKey, riskRuleContext, scopeKey]
-  );
-
-  const handleToggleInlineRiskRule = useCallback(
-    (rule: RiskRuleItem, enabled: boolean) => {
-      const payload: SaveRiskRuleArgs =
-        rule.type === 'fixed'
-          ? {
-              ruleId: rule.id,
-              symbol: rule.symbol ?? effectiveSymbol,
-              enabled,
-              type: 'fixed',
-              stopLossOffset: rule.stopLossOffset ?? null,
-              takeProfitOffset: rule.takeProfitOffset ?? null,
-              trailingDistance: rule.trailingDistance ?? null,
-              trailingPercent: rule.trailingPercent ?? null,
-              maxTimeSpan: rule.maxTimeSpan ?? null,
-              positionLimit: rule.positionLimit ?? null,
-              lossLimit: rule.lossLimit ?? null,
-              notes: rule.notes ?? null,
-              atrConfig: rule.atrConfig ?? null
-            }
-          : {
-              ruleId: rule.id,
-              symbol: rule.symbol ?? effectiveSymbol,
-              enabled,
-              type: 'trailing',
-              trailingDistance: rule.trailingDistance ?? null,
-              trailingPercent: rule.trailingPercent ?? null,
-              maxTimeSpan: rule.maxTimeSpan ?? null,
-              positionLimit: rule.positionLimit ?? null,
-              lossLimit: rule.lossLimit ?? null,
-              notes: rule.notes ?? null,
-              atrConfig: rule.atrConfig ?? null
-            };
-      void dispatch(saveRiskRule(payload));
-    },
-    [dispatch, effectiveSymbol]
-  );
+  const handleConfigureRiskRule = useCallback((position: PositionItem) => {
+    setProtectionEditor({ key: positionExitTargetKey(position), scope: positionScopeKey });
+    handleOpenPositionDetail();
+  }, [handleOpenPositionDetail, positionScopeKey]);
+  const editingPosition = protectionEditor && protectionEditor.scope === positionScopeKey
+    ? verifiedScopePositions.find(row => positionExitTargetKey(row) === protectionEditor.key)
+    : undefined;
 
   const handleQuickClosePosition = useCallback(
     (symbol: string, target: PositionItem) => {
@@ -1514,10 +1320,6 @@ function DashboardPage() {
 
 
                     position={selectedPosition}
-                    riskRule={inlineRiskRule}
-                    showDisabledRiskReference={showDisabledRiskReference}
-                    riskRuleSaving={riskRuleSaveStatus === 'loading'}
-                    lastSavedRuleId={riskState.lastSavedRuleId}
                     onSymbolChange={handleSelectSymbol}
                     onTimeframeChange={handleTimeframeChange}
                     onRefresh={handleRefreshMonitor}
@@ -1529,8 +1331,6 @@ function DashboardPage() {
                     historyBoundaryReason={marketHistory.boundaryReason}
                     historyError={marketHistory.error ?? (marketStatus === 'failed' ? marketError : null)}
                     onChartViewportWidthChange={handleChartViewportWidthChange}
-                    onSaveRiskRule={handleSubmitRiskRule}
-                    onToggleRiskRule={handleToggleInlineRiskRule}
                     onRetryConnection={handleRetryRealtimeConnection}
                     exitTarget={selectedExitTarget}
                     onChangeExitLevel={activeBrokerProfile?.brokerAccountId && token ? handleChangeExitLevel : undefined}
@@ -1628,27 +1428,20 @@ function DashboardPage() {
             onClose={handleCloseOrderDetail}
           />
         ) : null}
-        {riskRuleEditorOpen ? (
-          <RiskRuleEditorModal
-            open={riskRuleEditorOpen}
-            rule={editingRiskRule}
-            defaults={riskRuleDraft}
-            context={riskRuleContext}
-            fixedTrailControl={riskRuleContext?.symbol ? (
-              <PositionTrailControl key={`${positionScopeKey}/${riskEditorPosition?.position_id}`}
-                symbol={riskRuleContext.symbol} position={riskEditorPosition}
-                account={positionExitScope?.brokerAccountId}
-                getToken={() => currentPositionScope.current === riskRuleContext.positionScopeKey ? getToken() : null}
-                refresh={handleOpenPositionDetail} />
-            ) : null}
-            submitting={riskRuleSaveStatus === 'loading'}
-            error={riskRuleSaveError}
-            onSubmit={handleSubmitRiskRule}
-            onClose={handleCloseRiskRuleEditor}
+
+
+        {protectionEditor ? (
+          <PositionProtectionModal
+            position={editingPosition}
+            rows={editingPosition ? exitOverlayTargets[positionExitTargetKey(editingPosition)]?.strategyPositions : undefined}
+            symbols={symbols}
+            account={positionExitScope?.brokerAccountId}
+            getToken={() => currentPositionScope.current === protectionEditor.scope ? getToken() : null}
+            refresh={handleOpenPositionDetail}
+            save={savePositionProtection}
+            onClose={() => setProtectionEditor(null)}
           />
         ) : null}
-
-
       </Suspense>
     </div>
   );

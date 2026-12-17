@@ -1063,8 +1063,8 @@ function ExitEnginePage() {
           ? Number(item.runtime.atr_value)
           : null,
         atrTimeframe: formatAtrTimeframe(item.runtime.atr_timeframe ?? item.settings.atr_timeframe),
-        stopLoss: item.runtime.stop_loss_price ?? resolved.stopLoss,
-        takeProfit: item.runtime.take_profit_price ?? resolved.takeProfit,
+        stopLoss: item.runtime.stop_loss_price ?? (item.runtime.ownership_status ? null : resolved.stopLoss),
+        takeProfit: item.runtime.take_profit_price ?? (item.runtime.ownership_status ? null : resolved.takeProfit),
         stopMode: resolved.stopMode,
         takeMode: resolved.takeMode,
         signalSource: source?.strategies.length ? source.strategies.join(', ') : ''
@@ -2190,7 +2190,7 @@ function ExitEnginePage() {
                   </label>
                 </div>
                 <div className={styles.hint}>
-                  {l('“Enable Asset Exit” controls whether the runtime strategy_exit rule is active for this asset. Templates define exit parameters only, not activation state.', '“启用资产退出”控制当前资产的运行层 `strategy_exit` 规则是否生效；模板只定义退出参数，不包含这个激活状态。')}
+                  {l('An enabled asset exit applies to verified lots with neither a position stop nor a position target. The template supplies the exit parameters.', '启用后，资产退出规则为已核实且未设置止损、止盈的持仓批次兜底。退出参数由模板提供。')}
                 </div>
                 <div className={styles.grid3}>
                   <input

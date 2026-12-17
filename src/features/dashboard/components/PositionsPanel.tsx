@@ -1083,7 +1083,7 @@ function PositionsPanel({
           return rows.map(row=>{
             const stop=displayedPositionStop(row.sl,exactExitTargets?row.protectiveStop:null);
             const stopPrice = row.qty !== 0 ? stop.price : null;
-            const displayedStopPrice = row.qty !== 0 ? stopPrice ?? stop.pending : null;
+            const displayedStopPrice = row.qty !== 0 ? stop.pending ?? stopPrice : null;
             const takeProfitPrice = row.qty !== 0 ? row.tp : null;
             const takeProfitReference = exactExitTargets && row.qty !== 0 && takeProfitPrice == null
               ? row.protectiveStop?.strategy_take_profit_reference : null;
@@ -1092,7 +1092,9 @@ function PositionsPanel({
             <td className={tableStyles.numeric}>{row.qty}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('cost', row.cost)}>{price(row.cost)}</td>
             <td className={tableStyles.numeric} style={positionPriceStyle('latest', position.markPrice)}>{price(position.markPrice)}</td><td className={tableStyles.numeric}>{row.atr==null?'—':row.atr.toFixed(2)}{row.atr!=null&&row.atrTimeframe?<span className={tableStyles.muted}> · {row.atrTimeframe}</span>:null}</td>
-            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', stopPrice)}>
+            <td className={tableStyles.numeric} style={positionPriceStyle('stopLoss', stop.pending == null ? stopPrice : null)}
+              title={stop.pending != null ? t('dashboard.positions.sl_saved_pending') :
+                stop.source === 'recorded' ? t('dashboard.positions.sl_last_recorded') : undefined}>
               {displayedStopPrice == null ? '—' : price(displayedStopPrice)}
             </td>
             <td className={tableStyles.numeric} style={positionPriceStyle('takeProfit', takeProfitPrice)}

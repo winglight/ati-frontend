@@ -782,6 +782,7 @@ export interface GlobalRiskSettingsResponse {
 }
 
 export type PositionExitField = 'sl' | 'tp';
+export type PositionExitLevels = Partial<Record<PositionExitField, number>>;
 
 export type PositionExitLevelInput = { symbol: string; contract_id: number; field: PositionExitField; price: number } & (
   { position_id: string; position_scope?: never; expected_position_quantity?: never } |
@@ -792,6 +793,14 @@ export const updatePositionExitLevel = (
   token: string, brokerAccountId: string,
   input: PositionExitLevelInput
 ) => fetchJson<{ position_id: string; position_scope?: 'manual_net'; field: PositionExitField; desired_price: number; confirmed_stop_price: number | null }>(
+  `/risk/exit/position-level?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
+  token, { method: 'PUT', body: JSON.stringify(input) }
+);
+
+export const updatePositionExitLevels = (
+  token: string, brokerAccountId: string,
+  input: { symbol: string; contract_id: number; position_id: string; levels: PositionExitLevels }
+) => fetchJson<{ position_id: string; levels: PositionExitLevels }>(
   `/risk/exit/position-level?broker_account_id=${encodeURIComponent(brokerAccountId)}`,
   token, { method: 'PUT', body: JSON.stringify(input) }
 );
@@ -942,6 +951,7 @@ export interface StrategyPositionExitSummary {
   initial_stop_loss_price?: number | null;
   stop_loss_price: number | null;
   take_profit_price: number | null;
+  exit_level_source?: 'position' | 'asset_ee';
   strategy_take_profit_reference?: number | null;
   price_editable?: boolean;
   stop_loss_execution?: 'broker_stp' | 'risk_market';

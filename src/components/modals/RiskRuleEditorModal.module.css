@@ -4,6 +4,23 @@
   gap: 1.5rem;
 }
 
+.protectionForm {
+  display: grid;
+  gap: 1rem;
+}
+
+.protectionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 740px) {
+  .protectionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .section {
   display: flex;
   flex-direction: column;
