@@ -353,6 +353,7 @@ export function buildPositionProtectionOverlays(
   rows: StrategyPositionExitSummary[],
   labels: { pending: string; recorded: string; confirmed: string; risk: string; asset: string; reference: string },
   change?: (row: StrategyPositionExitSummary, field: PositionExitField, price: number) => void,
+  instrument?: { symbol: string; tickSize?: number | null },
 ): PriceOverlay[] {
   return rows.flatMap(row => {
     const stop = displayedPositionStop(row.stop_loss_price, row);
@@ -370,11 +371,16 @@ export function buildPositionProtectionOverlays(
       { field: 'tp', price: row.take_profit_price ?? row.strategy_take_profit_reference,
         source: targetSource, color: POSITION_PRICE_COLORS.takeProfit },
     ] as const;
-    return levels.flatMap(({ field, price, source, color }) => price == null ? [] : [{
-      id: `${row.position_id}:${field}`, price, color, dashed: true, draggable,
-      label: `${field.toUpperCase()} · ${source}${owner}`,
-      onDrag: (value: number) => change?.(row, field, value),
-    }]);
+    return levels.flatMap(({ field, price, source, color }) => {
+      const chartPrice = normalizePriceByTick(price, instrument?.symbol ?? row.local_symbol, {
+        tickSize: instrument?.tickSize,
+      });
+      return chartPrice == null ? [] : [{
+        id: `${row.position_id}:${field}`, price: chartPrice, color, dashed: true, draggable,
+        label: `${field.toUpperCase()} · ${source}${owner}`,
+        onDrag: (value: number) => change?.(row, field, value),
+      }];
+    });
   });
 }
 
@@ -606,7 +612,7 @@ function MarketMonitorPanel({
         tickSize: selectedInstrument?.tickSize ?? (selectedInstrument?.secType === 'STK' ? .01 : null)
       });
       if (rounded != null) onChangeExitLevel(row, field, rounded);
-    } : undefined));
+    } : undefined, { symbol: selectedSymbol, tickSize: selectedInstrument?.tickSize }));
     if (overlayStopLossPrice != null && !scoped.length) {
       next.push({
         id: 'stop-loss',

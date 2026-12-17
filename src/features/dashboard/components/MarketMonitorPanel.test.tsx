@@ -500,6 +500,11 @@ const renderPanel = (
   assert(lines[0].price === 26771.50 && lines[0].label === 'SL · Pending',
     'the saved stop replaces the old recorded stop on the chart without claiming confirmation');
   assert(lines[1].price === 26878.25 && lines[1].draggable, 'the selected target is editable');
+  const mnq = buildPositionProtectionOverlays([{ ...row, local_symbol: 'MNQH7',
+    take_profit_price: null, confirmed_protection: undefined, strategy_take_profit_reference: 27247.30,
+  }], labels, undefined, { symbol: 'MNQ', tickSize: 0.25 });
+  assert(mnq[0]?.price === 27247.25 && mnq[0].label === 'TP · Reference' && !mnq[0].draggable,
+    'the MNQ chart snaps the strategy reference to the same tick as the position table');
   const asset = buildPositionProtectionOverlays([{ ...row, exit_level_source: 'asset_ee',
     price_editable: false, stop_loss_price: 26750, confirmed_protection: undefined }], labels, noop);
   assert(asset.every(line => /Asset EE/.test(line.label) && !line.draggable), 'asset fallback labels show their source');
