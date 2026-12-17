@@ -2625,6 +2625,8 @@
       "scheduled": "Scheduled analysis",
       "prompt": "Analysis prompt",
       "autoExecute": "Authorize automatic execution",
+      "trailStop": "Enable Trail Stop for automatic orders",
+      "trailStopHelp": "On by default. After an automatic entry fills, the stop and target track the market at the distances set by the plan. The stop only tightens. Switch off to use a fixed stop and target.",
       "quantity": "Contracts per entry",
       "paused": "Paused",
       "pause": "Pause",

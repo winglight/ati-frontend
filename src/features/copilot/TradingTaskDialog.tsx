@@ -21,11 +21,12 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
   const {t} = useTranslation();
   const symbolList = useId();
   const cooldownHelpId = useId();
+  const trailStopHelpId = useId();
   const label = (key: string) => t('copilot.automation.' + key);
   const [config, setConfig] = useState<TaskConfig>(() => task?.config ?? {
     name: 'MNQ', symbol: 'MNQ', timeframe: '5m', session: 'ETH', timezone: DEFAULT_MARKET_TIMEZONE,
     start: null, end: null, interval: 15, mode: 'hybrid', prompt: t('copilot.chartPrompt'), autoExecute: false,
-    quantity: 1, cooldownMinutes: 5,
+    quantity: 1, cooldownMinutes: 5, trailStop: true,
   });
   const [enabled, setEnabled] = useState(task?.enabled ?? false);
   const [requestId] = useState(() => task ? undefined : crypto.randomUUID().replace(/-/g, ''));
@@ -113,6 +114,12 @@ export default function TradingTaskDialog({task, account, symbols, getToken, onC
           onChange={event => change('autoExecute', event.target.checked)}/>
         {label('autoExecute')}
       </label>
+      <label className={buttons.toggle}>
+        <input type="checkbox" checked={config.trailStop ?? true} aria-describedby={trailStopHelpId}
+          onChange={event => change('trailStop', event.target.checked)}/>
+        {label('trailStop')}
+      </label>
+      <p id={trailStopHelpId} className={styles.muted}>{label('trailStopHelp')}</p>
       <label className={buttons.toggle}>
         <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>
         {label('enableSchedule')}

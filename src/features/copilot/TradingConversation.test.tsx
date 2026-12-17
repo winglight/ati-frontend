@@ -116,6 +116,7 @@ try {
   const modal = within(view.getByRole('dialog', {name: '新建任务'}));
   assert.equal((modal.getByLabelText('交易标的') as HTMLInputElement).value, 'MNQ');
   assert.equal((modal.getByLabelText('K 线周期') as HTMLSelectElement).value, '5m');
+  assert.equal((modal.getByRole('checkbox', {name: '自动订单启用 Trail Stop'}) as HTMLInputElement).checked, true);
   const zone = modal.getByRole('combobox', {name: /市场时区/}) as HTMLSelectElement;
   assert.equal(zone.value, 'America/New_York');
   fireEvent.change(modal.getByLabelText('开始时间'), {target: {value: '07:30'}});
@@ -133,6 +134,7 @@ try {
   assert.equal(task?.config.start, '07:30');
   assert.equal(task?.config.end, '17:00');
   assert.equal(task?.config.interval, 10);
+  assert.equal(task?.config.trailStop, true);
   assert.equal(task?.enabled, true);
   await waitFor(() => assert(panel.getByRole('button', {name: '编辑'})));
 
@@ -243,11 +245,17 @@ try {
   const cooldown = edit.getByRole('spinbutton', {name: '平仓后冷却（分钟）'}) as HTMLInputElement;
   assert.equal(cooldown.value, '5');
   fireEvent.change(cooldown, {target: {value: '10'}});
+  fireEvent.click(edit.getByRole('checkbox', {name: '自动订单启用 Trail Stop'}));
   fireEvent.submit(edit.getByRole('button', {name: '保存'}).closest('form')!);
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));
   assert.equal(task?.config.name, '改名后');
   assert.equal(task?.config.cooldownMinutes, 10);
+  assert.equal(task?.config.trailStop, false);
   assert.equal(task?.enabled, true, 'Editing an enabled schedule keeps it enabled');
+  fireEvent.click(panel.getByRole('button', {name: '编辑'}));
+  const reopened = within(view.getByRole('dialog', {name: '编辑交易任务'}));
+  assert.equal((reopened.getByRole('checkbox', {name: '自动订单启用 Trail Stop'}) as HTMLInputElement).checked, false);
+  fireEvent.click(reopened.getByRole('button', {name: '取消'}));
   fireEvent.click(panel.getByRole('button', {name: '删除'}));
   fireEvent.click(within(view.getByRole('dialog', {name: '删除交易任务'})).getByRole('button', {name: '删除'}));
   await waitFor(() => assert.ok(!view.queryByRole('dialog')));

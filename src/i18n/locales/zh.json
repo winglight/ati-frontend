@@ -2625,6 +2625,8 @@
       "scheduled": "定时分析",
       "prompt": "分析提示词",
       "autoExecute": "按任务授权自动执行",
+      "trailStop": "自动订单启用 Trail Stop",
+      "trailStopHelp": "默认开启。自动开仓成交后，止损和止盈使用计划设定的点距跟踪行情。止损只向盈利方向移动。关闭后使用固定止损和止盈。",
       "quantity": "每笔合约数量",
       "paused": "已暂停",
       "pause": "暂停",
