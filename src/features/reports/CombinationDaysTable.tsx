@@ -4,6 +4,16 @@ import { money, tone } from './AccountReport';
 import { combinationDaysRequest, COMBINATION_DAYS_PAGE_SIZE, type Combination, type CombinationDaysPage } from './reportsApi';
 import styles from './Reports.module.css';
 
+const statusHintReasons = new Set([
+  'HISTORICAL_ARCHIVE_PENDING',
+  'REPORT_BEFORE_FROZEN_ORIGIN',
+  'REPORT_NEW_INPUT',
+  'REPORT_PORTFOLIO_CAPITAL_CHANGED',
+  'REPORT_PORTFOLIO_PREVIOUS_DAY_PENDING',
+  'REPORT_SCREENER_REVISION_CHANGED',
+  'REPORT_SESSION_NOT_FINAL',
+]);
+
 /** Mounted per report, so closing or switching combinations always starts at page 1. */
 export default function CombinationDaysTable({ combination, token, refreshVersion, calculationVersion }: {
   combination: Combination; token: string; refreshVersion: number; calculationVersion: number;
@@ -66,18 +76,33 @@ export default function CombinationDaysTable({ combination, token, refreshVersio
       <span className={styles.muted}>{label('newestFirst')}</span>
       <button className={styles.secondaryButton} disabled={loading} onClick={() => setReload(value => value + 1)}>{label('refreshDays')}</button>
     </div>
-    {error && <div className={styles.notice} role="alert">{label('daysFailed', { error })} <button className={styles.secondaryButton} onClick={() => setReload(value => value + 1)}>{label('retry')}</button></div>}
+    {error && <div className={styles.notice} role="alert"><span className={styles.negative}>{label('daysFailed', { error })}</span> <button className={styles.secondaryButton} onClick={() => setReload(value => value + 1)}>{label('retry')}</button></div>}
     {loading && <p className={styles.muted} role="status">{label('loading')}</p>}
     <div className={styles.tablePanel}><table className={styles.table}>
       <thead><tr><th>{label('date')}</th><th>{label('selectedStocks')}</th><th>{label('roundTrips')}</th><th>{label('netPnl')}</th><th>{label('state')}</th><th>{label('dataNotes')}</th></tr></thead>
-      <tbody>{visible.map(day => <tr key={day.date}>
-        <td>{day.date}</td><td>{day.selectedCount ?? '—'}</td><td>{day.tradeCount ?? '—'}</td>
-        <td className={tone(day.netRealizedPnl ?? null)}>{money(day.netRealizedPnl ?? null, currency)}</td>
-        <td>{label(`states.${day.state}`, { defaultValue: label('unknownState') })}</td>
-        <td>{day.reason ? reasonLabel(day.reason) : day.instrumentReferences?.length ? null : '—'}
-          {day.instrumentReferences?.map(spec=><div key={spec.instrumentId}>{label('instrumentReferenceEvidence', {symbol:spec.symbol,tick:spec.tickSize,at:spec.observedAt})}</div>)}
-          {day.jobId && <details><summary>{label('job')}</summary><span className={styles.jobId}>{day.jobId}</span></details>}</td>
-      </tr>)}</tbody>
+      <tbody>{visible.map(day => {
+        const reason = day.reason ? reasonLabel(day.reason) : null;
+        const statusHint = day.reason !== null && statusHintReasons.has(day.reason);
+        const failure = statusHint ? null : reason;
+        return <tr key={day.date}>
+          <td>{day.date}</td><td>{day.selectedCount ?? '—'}</td><td>{day.tradeCount ?? '—'}</td>
+          <td className={tone(day.netRealizedPnl ?? null)}>{money(day.netRealizedPnl ?? null, currency)}</td>
+          <td>
+            <span className={day.state === 'FAILED' ? styles.negative : undefined}>
+              {label(`states.${day.state}`, { defaultValue: label('unknownState') })}
+            </span>
+            {statusHint && <small>{reason}</small>}
+            {day.instrumentReferences?.map(spec => <small className={styles.replayStatusNote} key={spec.instrumentId}>
+              {label('instrumentReferenceEvidence', { symbol: spec.symbol, tick: spec.tickSize, at: spec.observedAt })}
+            </small>)}
+          </td>
+          <td>
+            {failure && <div className={styles.negative}>{failure}</div>}
+            {day.jobId && <details><summary>{label('job')}</summary><span className={styles.jobId}>{day.jobId}</span></details>}
+            {!failure && !day.jobId && '—'}
+          </td>
+        </tr>;
+      })}</tbody>
     </table></div>
     {!loading && !error && current?.total === 0 && <p className={styles.muted}>{label('noHistoryDays')}</p>}
     <nav className={styles.toolbar} aria-label={label('historyPagination')}>

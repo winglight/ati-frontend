@@ -154,7 +154,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
     <Modal dialogRef={reportDialog} open={Boolean(selected)} onClose={()=>{if(!busy){setSelected(null);setFormError(null);}}} title={selected?`${selected.screenerName} × ${selected.strategyName}`:label('reportTitle')} size="xl">
       {selected&&<div className={styles.combinationDetail}><div className={styles.metrics}>{[[label('backtestNetPnl'),money(selected.netRealizedPnl,selected.currency)],['Sharpe',selected.sharpe??'—'],[label('replayDays'),selected.lifetimeBacktestDays],[label('roundTrips'),selected.lifetimeBacktestDays?selected.tradeCount:'—']].map(([label,value])=><div className={styles.metric} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       <p className={styles.muted}>{label('frozenConfig')}</p>
-      {error&&<div className={styles.notice} role="status">{label('refreshFailed', { error })} <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>{label('retryReport')}</button></div>}
+      {error&&<div className={styles.notice} role="alert"><span className={styles.negative}>{label('refreshFailed', { error })}</span> <button onClick={()=>{setLoading(true);setReload(value=>value+1);}}>{label('retryReport')}</button></div>}
       {!selected.autoUpdateAvailable&&<p className={styles.muted} role="status">{label('autoUnavailable', { reason: replayReason(selected.autoUpdateUnavailableReason) })}</p>}
       <section className={`${styles.panel} ${styles.backfillPanel}`} aria-label={label('calculateHistory')}>
         <div className={styles.toolbar}><span>{label(selected.instrumentSpecPolicy==='verified-current-fallback'?'instrumentPolicyCurrent':'instrumentPolicyHistorical')}</span>
@@ -180,7 +180,7 @@ export default function CombinationReports({ token, refreshVersion=0, updates }:
       </div>
     </Modal>
     <Modal dialogRef={errorDialog} open={(creating||Boolean(selected))&&Boolean(formError)} onClose={()=>setFormError(null)} title={creating?label('createFailed'):label('calculateFailed')} actions={[{label:creating?label('backToEdit'):label('backToReport'),variant:'secondary',onClick:()=>setFormError(null)}]}>
-      <p role="alert">{formError}</p>
+      <p className={styles.negative} role="alert">{formError}</p>
     </Modal>
   </>;
 }
