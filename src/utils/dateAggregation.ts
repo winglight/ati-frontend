@@ -152,9 +152,8 @@ export const getMonthLayout = (
   const zone = resolveLocalTimezone(timezoneValue);
   const anchor = buildZonedDate({ year, month: monthIndex, date: 1 }, zone);
   const parts = getDateParts(anchor, zone);
-  // The calendar header is Sunday-first, so keep the native Sunday-based index.
-  // Date.UTC also makes the layout independent of the machine running the UI/tests.
-  const leadingWeekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  // The P&L grid starts on Monday, with the weekly summary in Sunday's column.
+  const leadingWeekday = toMondayBasedWeekday(new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay());
   const totalDays = new Date(Date.UTC(parts.year, parts.month, 0)).getUTCDate();
   return { leadingWeekday, totalDays };
 };

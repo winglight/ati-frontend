@@ -54,6 +54,11 @@ try {
   await waitFor(() => assert(view.queryByText('完成交易数'), 'Completed trade card has explicit label'));
   assert(view.getByText('完成交易数').closest('article')?.textContent?.includes('3'), 'Card shows three completed trades');
   assert(view.getAllByTitle('匹配成交片段 4 段').length >= 2, 'Stats, month and day preserve four segment counts in tooltips');
+  const grid = view.getByRole('grid');
+  const [header, ...cells] = Array.from(grid.children);
+  const tradeIndex = cells.indexOf(view.getByTitle('2026-10-15'));
+  assert(header.children[tradeIndex % 7]?.textContent === '周四', 'October 15 must appear under Thursday');
+  assert(cells[tradeIndex + 3].querySelector('.dayWeekSummary'), 'Weekly summary belongs to Sunday, October 18');
   fireEvent.click(view.getByTitle(mixed.days[0].date));
   const dialog = view.getByRole('dialog');
   assert(within(dialog).getByRole('columnheader', { name: '完成交易数' }) && within(dialog).getByRole('columnheader', { name: '匹配成交片段' }), 'Grouped table distinguishes completed trades from segments');

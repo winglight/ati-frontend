@@ -35,6 +35,12 @@ assertEqual(
   'Day range should honor positive offsets without drifting to the previous month'
 );
 
+for (const zone of ['America/New_York', 'Asia/Shanghai', 'UTC']) {
+  assertEqual(getMonthLayout(2026, 5, zone).leadingWeekday, 0, `June starts on Monday in ${zone}`);
+  assertEqual(getMonthLayout(2026, 10, zone).leadingWeekday, 6, `November starts on Sunday in ${zone}`);
+  assertEqual(getMonthLayout(2026, 11, zone).leadingWeekday, 1, `December starts on Tuesday in ${zone}`);
+}
+
 const pacificMonth = getMonthLayout(2024, 4, 'Pacific/Kiritimati');
 const utcMonth = getMonthLayout(2024, 4, 'UTC');
 assert(
