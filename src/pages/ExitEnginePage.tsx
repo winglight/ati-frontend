@@ -552,6 +552,7 @@ type ExitRuleSnapshot = {
   rule_id?: string | null;
   active_rule_id?: string | null;
   enabled?: boolean;
+  asset_position_limits_only?: boolean;
   position_limit?: {
     max_net?: number | null;
     max_long?: number | null;
@@ -944,13 +945,14 @@ function ExitEnginePage() {
       setOverviewError(null);
       try {
         const range = currentLocalDayRange();
-        const [summaryData, templateData] = await Promise.all([
+        const [summaryData, templateData] = await Promise.allSettled([
           fetchExitPageOverview(token, range),
           fetchExitTemplates(token)
         ]);
-
-        setSummary(summaryData);
-        setTemplates(templateData);
+        if (templateData.status === 'fulfilled') setTemplates(templateData.value);
+        else setError(l('Unable to load exit templates', '无法加载退出模板'));
+        if (summaryData.status === 'rejected') throw summaryData.reason;
+        setSummary(summaryData.value);
         if (viewRef.current === 'logs') await Promise.all([loadLogPage(1), loadOrderPage(1)]);
       } catch (err) {
       setOverviewError(err instanceof Error ? err.message : l('Failed to load Exit Engine data', '加载退出引擎数据失败'));
@@ -986,6 +988,7 @@ function ExitEnginePage() {
         setWsConnected(true);
         handle?.send({ action: 'subscribe', topics: ['risk.exit.summary'] });
         void refreshOverview().catch(() => undefined);
+        void fetchExitTemplates(token).then(setTemplates).catch(() => undefined);
         if (viewRef.current === 'logs') void Promise.all([loadLogPage(1), loadOrderPage(1)]).catch(() => undefined);
       },
       onMessage: (raw) => {
@@ -1356,7 +1359,7 @@ function ExitEnginePage() {
       ? (settings.partial_take_profits as Array<Record<string, unknown>>)
       : [];
     setTemplateForm({
-      id: item.id,
+      id: item.id.startsWith('builtin:') ? '' : item.id,
       name: item.name,
       description: item.description ?? '',
       enabled: item.enabled,
@@ -1584,10 +1587,10 @@ function ExitEnginePage() {
     if (!symbol) {
       return fail(wt("请选择资产"));
     }
-    if (!assetForm.templateId.trim()) {
+    if (assetForm.enabled && !assetForm.templateId.trim()) {
       return fail(wt("请选择退出模板后再保存资产应用"));
     }
-    if (!selectedTemplate) {
+    if (assetForm.templateId.trim() && !selectedTemplate) {
       return fail(wt("模板不存在或已被删除，请重新选择模板"));
     }
     const validationError = validateAssetForm(assetForm);
@@ -1810,12 +1813,12 @@ function ExitEnginePage() {
                     type="button"
                     onClick={() => loadTemplateForEdit(item)}
                     className={`${styles.linkButton} ${styles.iconButton}`}
-                    aria-label={l('Edit Template', '编辑模板')}
-                    title={l('Edit Template', '编辑模板')}
+                    aria-label={item.id.startsWith('builtin:') ? l('Copy Template', '复制模板') : l('Edit Template', '编辑模板')}
+                    title={item.id.startsWith('builtin:') ? l('Copy Template', '复制模板') : l('Edit Template', '编辑模板')}
                   >
                     <ActionIcon type="edit" />
                   </button>
-                  <button
+                  {!item.id.startsWith('builtin:') && <button
                     type="button"
                     onClick={() => void handleDeleteTemplate(item.id)}
                     className={`${styles.linkButton} ${styles.iconButton}`}
@@ -1823,7 +1826,7 @@ function ExitEnginePage() {
                     title={l('Delete Template', '删除模板')}
                   >
                     <ActionIcon type="delete" />
-                  </button>
+                  </button>}
                 </td>
               </tr>
             ))}
@@ -2070,7 +2073,9 @@ function ExitEnginePage() {
                 <tr key={`${symbol}-${toText(rule.rule_id)}`}>
                   <td>{symbol}</td>
                   <td>{rule.rule_id ?? '-'}</td>
-                  <td>{isEnabled ? l('Active (other rules for this asset are disabled automatically)', '已生效（同资产其余规则自动禁用）') : l('Inactive (another rule for this asset is active)', '未生效（同资产已有生效规则）')}</td>
+                  <td>{isEnabled ? l('Active (other rules for this asset are disabled automatically)', '已生效（同资产其余规则自动禁用）')
+                    : rule.asset_position_limits_only ? l('Position limits only', '仅持仓上限')
+                    : l('Inactive', '未启用')}</td>
                   <td>{template?.name ?? '-'}</td>
                   <td>{modeLabel(toText(rule.exit_mode || template?.settings.exit_mode || rule.rule_type || 'strategy_exit'))}</td>
                   <td>{formatPrice(stop.stopLoss)}</td>
@@ -2096,7 +2101,7 @@ function ExitEnginePage() {
                     >
                       <ActionIcon type="edit" />
                     </button>
-                    {!isEnabled ? (
+                    {!isEnabled && !rule.asset_position_limits_only ? (
                       <button
                         type="button"
                         className={`${styles.linkButton} ${styles.iconButton}`}
@@ -2142,7 +2147,7 @@ function ExitEnginePage() {
             <div className={styles.wizard}>
               <details className={styles.group} open>
                 <summary>{l('Asset and Template', '资产与模板')}</summary>
-                <div className={styles.grid3}>
+                <div className={styles.grid4}>
                   <input
                     list="exit-engine-asset-symbols"
                     placeholder={l('Enter an asset symbol, e.g. MNQ', '输入资产代码，例如 MNQ')}
@@ -2192,8 +2197,14 @@ function ExitEnginePage() {
                 <div className={styles.hint}>
                   {l('An enabled asset exit applies to verified lots with neither a position stop nor a position target. The template supplies the exit parameters.', '启用后，资产退出规则为已核实且未设置止损、止盈的持仓批次兜底。退出参数由模板提供。')}
                 </div>
-                <div className={styles.grid3}>
+                <div className={styles.hint} id="asset-position-limit-help">
+                  {l('Copilot checks the projected position before opening. Enter contracts for futures or shares for stocks. These limits also work with Asset Exit disabled.', 'Copilot 开仓前检查预计持仓。期货按手、股票按股填写。关闭资产退出仍可单独使用这些上限。')}
+                </div>
+                <div className={styles.grid4}>
                   <input
+                    type="number" min={0} step="any"
+                    aria-label={l('Max net position', '最大净仓')}
+                    aria-describedby="asset-position-limit-help"
                     placeholder={withAssetFieldHint('positionMaxNet', l('Max net position', '最大净仓'))}
                     value={assetForm.positionMaxNet}
                     onChange={(event) =>
@@ -2201,6 +2212,9 @@ function ExitEnginePage() {
                     }
                   />
                   <input
+                    type="number" min={0} step="any"
+                    aria-label={l('Max long position', '最大多仓')}
+                    aria-describedby="asset-position-limit-help"
                     placeholder={withAssetFieldHint('positionMaxLong', l('Max long position', '最大多仓'))}
                     value={assetForm.positionMaxLong}
                     onChange={(event) =>
@@ -2208,6 +2222,9 @@ function ExitEnginePage() {
                     }
                   />
                   <input
+                    type="number" min={0} step="any"
+                    aria-label={l('Max short position', '最大空仓')}
+                    aria-describedby="asset-position-limit-help"
                     placeholder={withAssetFieldHint('positionMaxShort', l('Max short position', '最大空仓'))}
                     value={assetForm.positionMaxShort}
                     onChange={(event) =>

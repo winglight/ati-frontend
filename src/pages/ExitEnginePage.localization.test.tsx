@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
@@ -36,7 +36,10 @@ globalThis.fetch = async (input, options) => {
   assert(method === 'GET', 'Viewing Exit Engine must never mutate orders, templates, or settings');
   let body: unknown;
   if (url.includes('/page-overview')) body = fixture;
-  else if (url.includes('/templates')) body = { items: [{ id: 'raw-template-1', name: 'Custom Exit Template', settings: { exit_mode: 'fixed_rr', stop_loss_mode: 'offset', take_profit_mode: 'rr' } }] };
+  else if (url.includes('/templates')) body = { items: [
+    { id: 'raw-template-1', name: 'Custom Exit Template', settings: { exit_mode: 'fixed_rr', stop_loss_mode: 'offset', take_profit_mode: 'rr' } },
+    { id: 'builtin:atr', name: 'ATR Stop and Target', enabled: true, settings: { exit_mode: 'atr', stop_loss_mode: 'atr', take_profit_mode: 'atr' } }
+  ] };
   else if (url.includes('/logs')) body = { items: [{ timestamp: '2026-10-01T12:00:00Z', symbol: 'MNQ', event: 'raw_exit_triggered: raw-rule-1' }], total: 1, page: 1, page_size: 10, has_next: false };
   else if (url.includes('/orders')) body = { items: [{ timestamp: '2026-10-01T12:00:00Z', symbol: 'MNQ', action: 'SELL', quantity: 1, pnl: 12, commission: 1, order_id: 'raw-order-1', status: 'Filled', strategy: 'Custom Alpha Strategy', reason: 'raw_reason_unchanged', details: { machine_id: 'machine-raw-42' } }], total: 1, page: 1, page_size: 10, has_next: false };
   else throw new Error(`Unexpected fixture request: ${url}`);
@@ -71,6 +74,11 @@ try {
   fireEvent.click(view.getByRole('button', { name: 'Close' }));
   fireEvent.click(view.getByRole('tab', {name:'Asset applications'}));
   assert(view.getAllByText('Fixed RR').length > 0, 'Application labels render in the selected language');
+  fireEvent.click(view.getByRole('button', {name: 'New Asset Application'}));
+  const application = within(view.getByRole('dialog', {name: 'Asset exit settings'}));
+  assert(application.getByRole('option', {name: 'ATR Stop and Target'}), 'Built-in template should be selectable');
+  assert(application.getByRole('spinbutton', {name: 'Max net position'}), 'Position cap should be editable');
+  fireEvent.click(application.getByRole('button', {name: 'Close'}));
   fireEvent.click(view.getByRole('tab', {name:'Runtime'}));
   assert(view.container.textContent?.includes('95.00') && view.container.textContent?.includes('110.00'), 'Language changes retain computed exit prices');
   assert(requests.length === loadedRequests, 'Returning to a cached summary must not refetch');
