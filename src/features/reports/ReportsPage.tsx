@@ -126,7 +126,7 @@ export default function ReportsPage({embeddedToday=false}:{embeddedToday?:boolea
     :tab==='portfolio'?<PortfolioMonthly token={token} brokerScope={brokerScope} connectionVersion={connectionVersion}
       monthUpdates={portfolioUpdates?.token===token?portfolioUpdates.months:undefined}/>
     :tab==='combinations'?<CombinationReports key={token} token={token} refreshVersion={connectionVersion} updates={combinationUpdates.token===token?combinationUpdates.items:undefined}/>
-    :<OptimizationReports locationParams={params} navigate={(p,replace)=>setParams(p,{replace})} token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload}/>}
+    :<OptimizationReports locationParams={params} navigate={(p,replace)=>setParams(p,{replace})} token={token} licenseSnapshot={licenseSnapshot} period={{grain,anchorDate}} packageIds={(params.get('packages')??'').split(',').filter(id=>/^\d+$/.test(id)).map(Number)} refreshVersion={reload+(params.get('route')==='copilot'?copilotReload:0)}/>}
     </div>
   </div>;
 }

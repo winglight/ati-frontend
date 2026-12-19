@@ -65,7 +65,6 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
     const reads = new Map<string, AbortController>();
     let opened = false;
     let subscribed = false;
-    let initial: ReturnType<typeof setTimeout> | undefined;
     let taskUpdate: ReturnType<typeof setTimeout> | undefined;
     async function read<T>(path: string, apply: (value: T) => void, fail: (error: string) => void) {
       reads.get(path)?.abort();
@@ -99,7 +98,7 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
       refreshRuns.current();
     };
     // Read once even when the push connection cannot currently be established.
-    initial = setTimeout(sync, 250);
+    const initial = setTimeout(sync, 250);
     const socket = subscribeWebSocket({
       name: 'copilot-trading:' + ownerKey, path: '/ws/events', tokenProvider: getToken,
       onOpen: () => {
@@ -240,6 +239,8 @@ export default function TradingConversation({id, labelledBy, getToken, ownerKey,
         const status = task.enabled ? task.status ?? 'observing' : 'paused';
         const toggleLabel = label(task.enabled ? 'pause' : 'enable');
         return <li key={task.id} className={styles.task}>
+          {task.config.mode !== 'event' && <a href={'/reports?tab=optimization&route=copilot&automation='+encodeURIComponent(task.id)}
+            title={i18n.language.startsWith('zh')?'打开定时任务详情与提示词优化':'Open scheduled task details and prompt optimization'}>{task.config.name}</a>}
           <div className={styles.identity}>
             <strong title={task.config.name !== task.config.symbol ? task.config.name : undefined}>
               {conclusion(task.enabled ? task.decision : null)}

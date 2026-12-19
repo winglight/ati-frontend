@@ -1,3 +1,4 @@
+import CopilotOptimization from './CopilotOptimization';
 import {AuditActions, CandidatePicker, LocalPicker, strategyUrl} from './OptimizationActions';
 import {bounds} from './period';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -60,7 +61,7 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
     }
     return L('请求失败，请重试。','Request failed. Try again.');
   }
-  const [routeOverride,setRouteOverride]=useState<'local'|'cloud'|null>(locationParams?.get('route')==='local'?'local':locationParams?.get('route')==='cloud'?'cloud':null);
+  const [routeOverride,setRouteOverride]=useState<'local'|'cloud'|'copilot'|null>(locationParams?.get('route')==='copilot'?'copilot':locationParams?.get('route')==='local'?'local':locationParams?.get('route')==='cloud'?'cloud':null);
   const [loading,setLoading]=useState(true),[decisionOpen,setDecisionOpen]=useState(false);
   const [batch,setBatch]=useState<TaskResult[]>([]),[progress,report]=useState('');
   type TaskResult={name:string;id:string};
@@ -70,11 +71,11 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   function locate(route:string,id='',step='',replace=false){
     if(!navigate||!locationParams)return;
     const next=new URLSearchParams(locationParams);
-    next.set('route',route);next.delete('packages');
+    next.set('route',route);next.delete('packages');next.delete('automation');
     if(id){next.set('task',id);next.set('phase',step);}else{next.delete('task');next.delete('phase');}
     navigate(next,replace);
   }
-  function setRoute(r:'cloud'|'local'){setRouteOverride(r);locate(r);}
+  function setRoute(r:'cloud'|'local'|'copilot'){setRouteOverride(r);locate(r);}
 
   const [planOpen,setPlanOpen]=useState(false);
   const [phase,setPhase]=useState<Phase>('plan');
@@ -111,7 +112,7 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   useEffect(()=>{
     if(!locationParams)return;
     const r=locationParams.get('route');
-    setRouteOverride(r==='local'||r==='cloud'?r:null);
+    setRouteOverride(r==='local'||r==='cloud'||r==='copilot'?r:null);
     if(!requested){setSelected(null);return;}
     if(phaseNames.some(([key])=>key===requestedPhase))setPhase(requestedPhase as Phase);
   },[locationParams,requested,requestedPhase]);
@@ -198,11 +199,13 @@ export default function OptimizationReports({token,period,packageIds=[],refreshV
   const visibleItems=items.filter(task=>task.route!=='local').sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')).filter(task=>(!search.trim()||`${task.name} ${task.plan?.objective??''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))&&(stateFilter==='all'||task.state===stateFilter));
   return <div className={styles.optimizationPage}>
     <div className={styles.toolbar}><h2>{L('策略优化','Strategy optimization')}</h2>{route==='cloud'&&!selected&&<div className={styles.toolbar}><button className={styles.primary} onClick={()=>{if(!previews.length)setBatch([]);setCreating(true);}}>{L('评估策略','Assess strategies')}</button></div>}</div>
-    <p className={styles.muted}>{L('选择已有方案，或查看 Cloud Studio 研究与验证记录。每条路线的可用能力分别说明。','Choose an existing solution, or review Cloud Studio research and validation records. Availability is explained for each route.')}</p>
+    <p className={styles.muted}>{L('选择已有方案、云端研究或 Copilot 定时任务提示词对照。','Choose an existing solution, a Studio study or a Copilot prompt comparison.')}</p>
     {!selected&&<div className={styles.optimizationRoutes} aria-label={L('优化路线','Optimization route')}>
       <button aria-pressed={route==='local'} onClick={()=>setRoute('local')}><strong>{L('本地手动选择','Local manual selection')}</strong><span>{L('选择方案 → 确认实际变更 → 应用与效果','Select solution → Review effective changes → Application and effects')}</span><small>{L('无需云研究资格 · 应用前核对差异','No cloud research qualification required · Review before applying')}</small></button>
       <button aria-pressed={route==='cloud'} onClick={()=>setRoute('cloud')}><strong>{L('Cloud Studio 研究','Cloud Studio research')}</strong><span>{L('成交评估、计划、研究、独立验证、前向验证与决策','Assessment, planning, research, independent validation, forward validation and decisions')}</span><small>{L('可选云路线 · 仅显示已保存记录与真实状态','Optional cloud route · Saved records and actual states only')}</small></button>
+      <button aria-pressed={route==='copilot'} onClick={()=>setRoute('copilot')}><strong>{L('Copilot 定时任务','Copilot scheduled tasks')}</strong><span>{L('优化开仓与平仓提示词，对照同一时点的行情快照','Compare entry and exit prompts on identical market snapshots')}</span><small>{L('历史对照 · 独立验证 · 前向观察 · 人工复核','Replay · Validation · Forward observation · Review')}</small></button>
     </div>}
+    {route==='copilot'&&!selected&&<CopilotOptimization key={token} token={token} refreshVersion={refreshVersion} taskId={locationParams?.get('automation')}/>}
     {route==='cloud'&&<section className={styles.panel} aria-label={L('Cloud 绑定缓存','Cached Cloud binding')}>
       <h3>{L('Cloud 绑定缓存','Cached Cloud binding')}</h3>
       <p role="status">{licenseSnapshot==null?L('绑定记录未知：尚无缓存快照。','Binding record unknown: no cached snapshot is available.'):hasCloudEnvironmentBinding(licenseSnapshot)?L('缓存中有 Cloud 绑定记录。','The cache contains a Cloud binding record.'):L('缓存中未发现 Cloud 绑定记录。','No Cloud binding record was found in the cache.')}</p>
