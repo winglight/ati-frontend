@@ -101,7 +101,8 @@ export const combinationDaysRequest = (comboId: string, page: number, token: str
 
 export interface OptimizationTask {
   route?:'local';planDraft?:OptimizationTask['plan'];parentTaskId?:string;
-  audit?:{projectId:string;branchId:string;deploymentId:number;draftId?:string;runId?:string;createdHere:boolean;campaignId?:string};
+  versionLabels?:Record<number,string>;
+  audit?:{title?:string;branchTitle?:string;projectId:string;branchId:string;deploymentId:number;draftId?:string;runId?:string;createdHere:boolean;campaignId?:string};
   lastRejectedOperation?:{code:string;name:string};
 
   tradeCounts?: {realized:number|null;completed:number|null};

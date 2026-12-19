@@ -211,6 +211,19 @@ try {
       assert((within(scope).getByRole('button', { name: 'Stop follow-up' }) as HTMLButtonElement).disabled, 'Pending native work keeps follow-up action disabled');
     } }
   ];
+  snapshots.push({
+    task: { ...planned, state:'AUDIT_DRAFT', evidence:{ ...evidence, configurations:[{deploymentId:19,versionId:15,deploymentVersion:2}] },
+      audit:{projectId:'project_private', branchId:'branch_private', title:'Range study · rp-'+'a'.repeat(32),
+        deploymentId:19, createdHere:true, draftId:'plan_private'} },
+    phase:2, verify:scope=>{
+      const link=(name:string)=>within(scope).getByRole('link',{name}).getAttribute('href');
+      assert(link('Range finder')==='/strategies?deploymentId=19','Strategy links to its deployment');
+      assert(link('Range study')==='https://ati-studio.broyustudio.com/audits/project_private','Audit title opens Studio');
+      assert(link('Baseline')?.includes('branchId=branch_private&stage=R02'),'Branch opens its strategy');
+      assert(link('Strategy submitted')?.includes('stage=R03'),'Plan opens the execution contract');
+      assert(!/project_private|branch_private|plan_private|rp-aaaa|workspace-range/.test(scope.textContent??''),'No internal keys are printed');
+    }
+  });
   for (const snapshot of snapshots) {
     cleanup(); tasks = [snapshot.task]; calls.length = 0;
     render(<OptimizationReports token="fake" period={{ grain: 'month', anchorDate: '2026-10-16' }} />);

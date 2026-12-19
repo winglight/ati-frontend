@@ -224,3 +224,51 @@ button.primary:focus-visible { outline: 2px solid var(--color-primary); outline-
 .page{padding:22px 26px;gap:18px}.tabs{border:0;gap:6px}.page .tabs button{border:0;border-radius:4px;padding:7px 12px;background:transparent;font-size:12px}.page .tabs button[aria-selected=true]{background:var(--color-primary-soft);color:var(--color-primary)}.metrics{gap:0;border:1px solid var(--color-border-subtle);border-radius:7px;background:white;overflow:hidden}.metric{border:0;border-right:1px solid var(--color-border-subtle);border-radius:0;padding:14px 18px;gap:5px}.metric:last-child{border-right:0}.metric span{font-size:11px}.metric strong{font-size:23px}.positive{color:var(--color-positive)}.columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{padding:18px;border-radius:7px;box-shadow:none}.panel h3{font-size:13px;margin-bottom:15px}.panel dl{font-size:11px;gap:13px 10px}.table{font-size:11px}.table th,.table td{padding:11px 12px}.chart{height:225px}.period{font-size:12px}.period button,.tags button{min-height:28px;padding:5px 9px}.tags button[aria-pressed=true]{background:var(--color-primary-soft);color:var(--color-primary);border-color:transparent}
 @media(max-width:760px){.page{padding:16px}.columns{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.period{flex-wrap:wrap}.period button,.tags button{min-height:44px}.table{font-size:13px}}
 .embedded{padding:0;gap:16px}
+
+/* Modal content is portaled to body, outside the report page. */
+:is(.optimizationPage,.optimizationDialog) :is(button.primary,button.secondaryButton) {
+  min-height: 34px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  border-radius: 6px;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+:is(.optimizationPage,.optimizationDialog) button.secondaryButton:not(:disabled):hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+:is(.optimizationPage,.optimizationDialog) button.primary:not(:disabled):hover {
+  background: var(--color-primary-dark, var(--color-primary));
+  border-color: var(--color-primary-dark, var(--color-primary));
+}
+:is(.optimizationPage,.optimizationDialog) button:disabled { opacity: .55; cursor: not-allowed; }
+:is(.optimizationPage,.optimizationDialog) a { color: var(--color-primary); text-decoration: none; overflow-wrap: anywhere; }
+:is(.optimizationPage,.optimizationDialog) a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:is(.optimizationPage,.optimizationDialog) :is(a,button,input,textarea,select):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.optimizationDialog .planFields label, .optimizationDialog label:has(textarea) {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px;
+}
+.optimizationDialog :is(input:not([type="radio"]):not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px;
+  padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13px;
+  color: var(--color-text-primary); background: var(--color-surface-raised,var(--color-surface,#fff));
+  border: 1px solid var(--color-border-subtle);
+}
+.optimizationDialog textarea { min-height: 90px; resize: vertical; }
+.optimizationDialog :is(input[type="radio"],input[type="checkbox"]) { accent-color: var(--color-primary); }
+.optimizationDialog p, .auditSummary { overflow-wrap: anywhere; line-height: 1.6; }
+.optimizationActions { flex-wrap: wrap; align-items: center; }
+.optimizationDialog button.primary:only-of-type { align-self: flex-end; }
+.optimizationMain .auditSummary .optimizationFacts dd { font-size: 14px; font-weight: 500; }
+@media(max-width:1000px) { .optimizationDialog .planFields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) {
+  .optimizationDialog .planFields { grid-template-columns:minmax(0,1fr); }
+  :is(.optimizationPage,.optimizationDialog) :is(button.primary,button.secondaryButton) { min-height:44px; }
+}
