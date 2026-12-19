@@ -1191,6 +1191,7 @@
       "new_order": "下单",
       "refresh": "刷新数据",
       "bulk_cancel": "批量撤单",
+      "bulk_cancel_hint": "撤销纸面或模拟账户中所有合约和来源的未完成订单。",
       "bulk_cancelling": "撤单中…"
     },
     "filters": {
@@ -1199,6 +1200,12 @@
       "symbol_placeholder": "如：MNQ",
       "source": "来源/策略",
       "source_placeholder": "策略名称或来源",
+      "symbol_hint": "输入合约代码后按回车，或选择历史记录。清空输入可显示所有合约。",
+      "source_hint": "按 Copilot 或单个策略部署筛选订单。",
+      "all_sources": "全部来源/策略",
+      "deployment_running": "运行中",
+      "deployment_stopped": "已停止",
+      "deployments_unavailable": "暂时无法加载部署",
       "include_deleted": "包含已删除",
       "apply": "应用筛选",
       "reset": "重置"

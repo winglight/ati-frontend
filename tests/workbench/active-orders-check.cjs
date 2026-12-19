@@ -1,12 +1,15 @@
 // Focused regression: native active scope includes working orders and fills.
 const {chromium,expect}=require('@playwright/test');
 const assert=require('node:assert/strict');
-const {response,orders:examples}=require('./browser-fixtures.cjs');
+const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1000}}),reads=[],errors=[];
-  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2}));
+  const stoppedDeployment={...deployments[1],status:'stopped'};
+  const runningDeployment={...deployments[0],deploymentId:1,status:'running'};
+  let orderPage=false;
+  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2,source:i===0?'copilot':'strategy'}));
   rows.push(...['Cancelled','ApiCancelled','Inactive','Rejected'].map((status,i)=>({...examples[0],id:200+i,symbol:`INVALID${i}`,status})));
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -19,15 +22,21 @@ const {response,orders:examples}=require('./browser-fixtures.cjs');
     emit(data){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(data)}));}close(){this.readyState=3;}
    }window.WebSocket=Socket;
   });
-  await page.route('**/*',route=>{
+  await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
+   if(req.resourceType()==='document'&&url.pathname==='/orders'){
+    return route.fulfill({response:await route.fetch({url:new URL('/',url).href})});
+   }
    if(req.resourceType()==='document'||!/^\/(api|account|orders|risk|spec|specs|logs|market|data|system|services|notifications|runtime|config|screeners|trade_logs|audit)(\/|$)/.test(url.pathname))return route.continue();
    if(!['GET','HEAD'].includes(req.method())&&!url.pathname.includes('auth/refresh'))return route.fulfill({status:409,json:{detail:'Test writes disabled'}});
+   if(orderPage&&url.pathname==='/specs/deployments')return route.fulfill({status:200,json:{items:[stoppedDeployment,runningDeployment]}});
    if(url.pathname!=='/orders')return route.fulfill({status:200,json:response(url.pathname,url.searchParams)});
    const q=url.searchParams;reads.push(Object.fromEntries(q));
    let selected=rows.filter(row=>q.get('scope')!=='active'||!['Cancelled','ApiCancelled','Inactive','Rejected'].includes(row.status));
    if(q.has('status'))selected=selected.filter(row=>q.getAll('status').includes(row.status));
    if(q.has('deployment_id'))selected=selected.filter(row=>row.deployment_id===Number(q.get('deployment_id')));
+   if(q.has('symbol'))selected=selected.filter(row=>row.symbol===q.get('symbol'));
+   if(q.has('source'))selected=selected.filter(row=>row.source===q.get('source'));
    const pageNo=Number(q.get('page')||1),size=Number(q.get('page_size')||10);
    return route.fulfill({status:200,json:{items:selected.slice((pageNo-1)*size,pageNo*size),total:selected.length,page:pageNo,page_size:size,has_next:pageNo*size<selected.length}});
   });
@@ -47,6 +56,57 @@ const {response,orders:examples}=require('./browser-fixtures.cjs');
   await blotter.getByRole('button',{name:'Current strategy',exact:true}).click();await expect(table.locator('tbody tr')).toHaveCount(4);
   assert.equal(reads.at(-1).deployment_id,'1');assert.equal(reads.at(-1).scope,'active');
   await expect.poll(()=>page.evaluate(()=>window.__orderQueries.at(-1)?.deployment_id)).toBe(1);
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({defaultActiveScope:true,workingAndFilledVisible:true,invalidExcluded:true,pagination:true,fillsTab:true,pushedFillVisible:true,exactDeploymentScope:true,errors}));
+
+  orderPage=true;
+  await page.goto(new URL('/orders',page.url()).href);
+  const source=page.getByRole('combobox',{name:'Source/Strategy',exact:true});
+  const symbol=page.getByRole('combobox',{name:'Symbol',exact:true});
+  await expect(source.locator('option')).toHaveCount(4);
+  assert.deepEqual(await source.locator('option').evaluateAll(options=>options.map(option=>option.value)), ['copilot','','1','2']);
+  await expect(page.getByRole('button',{name:'Filters & management'})).toHaveCount(0);
+
+  await symbol.fill(' valid0 ');
+  await symbol.press('Enter');
+  await expect.poll(()=>reads.at(-1).symbol).toBe('VALID0');
+  await source.selectOption('copilot');
+  await expect.poll(()=>reads.at(-1).source).toBe('copilot');
+  assert.equal(reads.at(-1).symbol,'VALID0');
+  await expect.poll(()=>page.evaluate(()=>window.__orderQueries.at(-1)?.source)).toBe('copilot');
+
+  await source.selectOption('2');
+  await expect.poll(()=>reads.at(-1).deployment_id).toBe('2');
+  assert.equal(reads.at(-1).source,undefined);
+  await page.getByRole('button',{name:'Reset',exact:true}).click();
+  await expect(source).toHaveValue('');
+  await expect(symbol).toHaveValue('');
+
+  await page.reload();
+  await symbol.focus();
+  await expect(page.getByRole('option',{name:/VALID0/})).toBeVisible();
+  await symbol.press('ArrowDown');
+  await symbol.press('Enter');
+  await expect.poll(()=>reads.at(-1).symbol).toBe('VALID0');
+  await symbol.fill('');
+  await symbol.press('Enter');
+  await expect.poll(()=>reads.at(-1).symbol).toBeUndefined();
+
+  await page.evaluate(deployment=>{
+   for(const socket of window.__orderSockets)socket.emit({type:'event',event:'strategy_spec.runtime',payload:{deployment}});
+  },{...stoppedDeployment,status:'running',packageName:'A first running strategy'});
+  await expect(source.locator('option').nth(2)).toHaveAttribute('value','2');
+
+  await page.getByRole('tab',{name:'Fills',exact:true}).click();
+  await source.selectOption('copilot');
+  await expect.poll(()=>reads.at(-1).source).toBe('copilot');
+  assert.equal(reads.at(-1).status,'Filled');
+  await page.getByRole('button',{name:'Reset',exact:true}).click();
+  await expect.poll(()=>reads.at(-1).source).toBeUndefined();
+  assert.equal(reads.at(-1).status,'Filled');
+
+  await page.setViewportSize({width:390,height:844});
+  await expect(symbol).toBeVisible();
+  await expect(source).toBeVisible();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'order filters must wrap within the mobile viewport');
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({defaultActiveScope:true,workingAndFilledVisible:true,invalidExcluded:true,pagination:true,fillsTab:true,pushedFillVisible:true,exactDeploymentScope:true,inlineFilters:true,symbolHistory:true,copilot:true,liveDeploymentSort:true,mobileLayout:true,errors}));
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

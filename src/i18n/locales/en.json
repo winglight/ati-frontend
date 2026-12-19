@@ -1191,6 +1191,7 @@
       "new_order": "New Order",
       "refresh": "Refresh",
       "bulk_cancel": "Bulk Cancel",
+      "bulk_cancel_hint": "Cancel open orders for the paper or simulated account across all symbols and sources.",
       "bulk_cancelling": "Cancelling…"
     },
     "filters": {
@@ -1199,6 +1200,12 @@
       "symbol_placeholder": "e.g., MNQ",
       "source": "Source/Strategy",
       "source_placeholder": "Strategy name or source",
+      "symbol_hint": "Enter a symbol and press Enter, or select a recent symbol. Clear the input to show all symbols.",
+      "source_hint": "Filter by Copilot or by an individual strategy deployment.",
+      "all_sources": "All Sources/Strategies",
+      "deployment_running": "Running",
+      "deployment_stopped": "Stopped",
+      "deployments_unavailable": "Deployments unavailable",
       "include_deleted": "Include deleted",
       "apply": "Apply",
       "reset": "Reset"

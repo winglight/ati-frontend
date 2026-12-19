@@ -3,9 +3,9 @@ import { lazy, Suspense, type ChangeEvent, useCallback, useEffect, useMemo, useR
 import { useTranslation } from 'react-i18next';
 import i18n from '@i18n';
 import {useNavigate} from 'react-router-dom';
-import Modal from '@components/modals/Modal';
 import WorkspaceOrdersTable from '@features/workbench/WorkspaceOrdersTable';
 import PositionsPanel from '@features/dashboard/components/PositionsPanel';
+import SymbolCombobox from '@features/dashboard/components/SymbolCombobox';
 import {refreshAccountPositions} from '@store/thunks/account';
 import {useAuthenticatedScope} from '../hooks/useAuthenticatedScope';
 import type { OrderItem } from '@features/dashboard/types';
@@ -23,16 +23,23 @@ import {
   setIncludeDeleted,
   setPage,
   setPageSize,
-  setSourceFilter,
+  setSourceOrDeploymentFilter,
   setStatusFilter,
   setSymbolFilter,
   resetOrderCreation
 } from '@store/slices/ordersSlice';
 import type { CreateOrderArgs } from '@store/thunks/orders';
 import useOrdersRealtime from '../hooks/useOrdersRealtime';
-import {useOrderDeploymentNames} from '../hooks/useOrderDeploymentNames';
+import {useOrderDeployments} from '../hooks/useOrderDeployments';
 
 const ExecutionPerformance=lazy(()=>import('@features/reports/ReportsPage'));
+
+const deploymentStatusRank = (status: string) => {
+  const normalized = status.toLowerCase();
+  if (normalized === 'running') return 0;
+  if (normalized === 'stop' || normalized === 'stopped') return 2;
+  return 1;
+};
 
 const getLocale = (): string => (i18n.language === 'zh' ? 'zh-CN' : 'en-US');
 const statusValues: Array<{ value: 'all' | OrderItem['status'] }> = [
@@ -63,15 +70,24 @@ function OrdersPage() {
   const dispatch = useAppDispatch();
   const navigate=useNavigate();const {scopeKey}=useAuthenticatedScope();
   const [recordsTab,setRecordsTab]=useState<'positions'|'orders'|'fills'|'performance'>('orders');
-  const [filtersOpen,setFiltersOpen]=useState(false);
+  const showOrderFilters = recordsTab === 'orders' || recordsTab === 'fills';
+  const { items: deployments, unavailable: deploymentsUnavailable } = useOrderDeployments(showOrderFilters);
   const positions=useAppSelector(state=>state.account.positions);
   const ordersState = useAppSelector((state) => state.orders);
-  const orderDeploymentNames = useOrderDeploymentNames(ordersState.items);
+  const { filters } = ordersState;
+  const username = useAppSelector((state) => state.auth.user?.username);
+  const symbolHistoryKey = `orders.symbolHistory:${username ?? ''}`;
+  const orderDeploymentNames = useMemo(() => Object.fromEntries(deployments
+    .filter(deployment => deployment.packageName.trim())
+    .map(deployment => [deployment.deploymentId, deployment.packageName.trim()])), [deployments]);
+  const sortedDeployments = useMemo(() => [...deployments].sort((a, b) =>
+    deploymentStatusRank(a.status) - deploymentStatusRank(b.status)
+    || a.packageName.localeCompare(b.packageName)
+    || a.deploymentId - b.deploymentId
+  ), [deployments]);
   const authToken = useAppSelector((state) => state.auth.token);
   const symbols = useAppSelector((state) => state.market.symbols);
   const selectedSymbol = useAppSelector((state) => state.market.selectedSymbol);
-  const [symbolInput, setSymbolInput] = useState(ordersState.filters.symbol);
-  const [sourceInput, setSourceInput] = useState(ordersState.filters.source);
   const [orderEntryOpen, setOrderEntryOpen] = useState(false);
   const [orderEntrySymbol, setOrderEntrySymbol] = useState('');
   const [inspectedOrder, setInspectedOrder] = useState<OrderItem | null>(null);
@@ -93,14 +109,6 @@ function OrdersPage() {
     if(recordsTab==='fills')dispatch(setStatusFilter(['filled']));
     dispatch(setPageSize(10));void dispatch(fetchOrders({page:1,pageSize:10}));
   },[dispatch,recordsTab,scopeKey]);
-
-  useEffect(() => {
-    setSymbolInput(ordersState.filters.symbol);
-  }, [ordersState.filters.symbol]);
-
-  useEffect(() => {
-    setSourceInput(ordersState.filters.source);
-  }, [ordersState.filters.source]);
 
   useEffect(() => {
     if (!orderEntryOpen || !orderEntrySubmissionRef.current) {
@@ -140,28 +148,25 @@ function OrdersPage() {
     [dispatch]
   );
 
-  const handleApplyFilters = useCallback(() => {
-    dispatch(setSymbolFilter(symbolInput.trim()));
-    dispatch(setSourceFilter(sourceInput.trim()));
+  const handleSourceChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    const choice = event.target.value;
+    const deploymentId = sortedDeployments.find(item => String(item.deploymentId) === choice)?.deploymentId ?? null;
+    dispatch(setSourceOrDeploymentFilter({ source: choice === 'copilot' ? 'copilot' : '', deploymentId }));
     void dispatch(fetchOrders({ page: 1 }));
-  }, [dispatch, symbolInput, sourceInput]);
+  }, [dispatch, sortedDeployments]);
 
   const handleResetFilters = useCallback(() => {
     dispatch(resetFilters());
-    setSymbolInput('');
-    setSourceInput('');
+    if (recordsTab === 'fills') dispatch(setStatusFilter(['filled']));
     void dispatch(fetchOrders({ page: 1 }));
-  }, [dispatch]);
+  }, [dispatch, recordsTab]);
 
-  const handleSelectSymbolFilter = useCallback(
-    (symbol: string) => {
-      const trimmed = symbol.trim();
-      setSymbolInput(trimmed);
-      dispatch(setSymbolFilter(trimmed));
-      void dispatch(fetchOrders({ page: 1 }));
-    },
-    [dispatch]
-  );
+  const handleSelectSymbolFilter = useCallback((symbol: string) => {
+    const next = symbol.trim().toUpperCase();
+    if (next === filters.symbol) return;
+    dispatch(setSymbolFilter(next));
+    void dispatch(fetchOrders({ page: 1 }));
+  }, [dispatch, filters.symbol]);
 
   const handleIncludeDeletedChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -276,7 +281,10 @@ function OrdersPage() {
     [dispatch]
   );
 
-  const appliedStatus = ordersState.filters.status.length ? ordersState.filters.status[0] : 'all';
+  const appliedStatus = filters.status.length ? filters.status[0] : 'all';
+  const appliedSource = filters.deploymentId != null ? String(filters.deploymentId) : filters.source;
+  const activeFilters = Boolean(filters.symbol || appliedSource || filters.includeDeleted
+    || (recordsTab === 'orders' && filters.status.length));
   const isLoading = ordersState.status === 'loading';
   const orderCreationError = ordersState.submitError ?? null;
 
@@ -292,104 +300,52 @@ function OrdersPage() {
       <div className={styles.pageContent}>
         <div className={styles.executionToolbar}>
           <nav className={styles.recordTabs} role="tablist" aria-label={wt('交易记录标签')}>{([['positions',wt('当前持仓')],['orders',wt('全部订单')],['fills',wt('成交记录')],['performance',wt('今日绩效')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={recordsTab===key} onClick={()=>setRecordsTab(key)}>{label}</button>)}</nav>
-          {recordsTab==='orders'?<select aria-label={t('orders.filters.status')} className={styles.select} value={appliedStatus} onChange={handleStatusChange}>{statusValues.map(({value})=><option key={value} value={value}>{value==='all'?t('orders.status.all'):t(`orders.status.${value}`)}</option>)}</select>:null}
-          {recordsTab==='orders'||recordsTab==='fills'?<button type="button" className={styles.button} onClick={()=>setFiltersOpen(true)}>{wt('筛选与管理')}</button>:null}
-        </div>
-        <Modal open={filtersOpen} onClose={()=>setFiltersOpen(false)} title={wt('筛选与管理')} size="lg">
-        <div className={styles.toolbar}>
-          <div className={styles.filters}>
-            <div className={styles.filterField}>
-              <label className={styles.filterLabel} htmlFor="statusFilter">
-                {t('orders.filters.status')}
-              </label>
+          {showOrderFilters && (
+            <div className={styles.toolbarFilters}>
+              {recordsTab === 'orders' && (
+                <select aria-label={t('orders.filters.status')} className={styles.select} value={appliedStatus} onChange={handleStatusChange}>
+                  {statusValues.map(({ value }) => <option key={value} value={value}>{t(`orders.status.${value}`)}</option>)}
+                </select>
+              )}
+              <div className={styles.symbolFilter}>
+                <SymbolCombobox
+                  key={symbolHistoryKey}
+                  value={filters.symbol}
+                  symbols={[]}
+                  onChange={handleSelectSymbolFilter}
+                  placeholder={t('orders.filters.symbol')}
+                  ariaLabel={t('orders.filters.symbol')}
+                  ariaDescription={t('orders.filters.symbol_hint')}
+                  historyStorageKey={symbolHistoryKey}
+                  clearable
+                />
+              </div>
               <select
-                id="statusFilter"
-                className={styles.select}
-                value={appliedStatus}
-                onChange={handleStatusChange}
-                disabled={isLoading}
+                aria-label={t('orders.filters.source')}
+                title={t('orders.filters.source_hint')}
+                className={`${styles.select} ${styles.sourceFilter}`}
+                value={appliedSource}
+                onChange={handleSourceChange}
               >
-                {statusValues.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(`orders.status.${option.value}`)}
-                  </option>
-                ))}
+                <option value="copilot">Copilot</option>
+                <option value="">{t('orders.filters.all_sources')}</option>
+                {sortedDeployments.map(deployment => {
+                  const rank = deploymentStatusRank(deployment.status);
+                  const status = rank === 0 ? t('orders.filters.deployment_running')
+                    : rank === 2 ? t('orders.filters.deployment_stopped') : deployment.status;
+                  const name = deployment.packageName.trim() || deployment.packageKey;
+                  const symbol = deployment.symbolOverride || deployment.symbol;
+                  const label = [name, symbol, status].filter(Boolean).join(' · ');
+                  return <option key={deployment.deploymentId} value={deployment.deploymentId}>{label} (#{deployment.deploymentId})</option>;
+                })}
+                {filters.deploymentId != null && !deployments.some(item => item.deploymentId === filters.deploymentId) && (
+                  <option value={filters.deploymentId} disabled>#{filters.deploymentId}</option>
+                )}
+                {deploymentsUnavailable && <option disabled>{t('orders.filters.deployments_unavailable')}</option>}
               </select>
             </div>
-
-            <div className={styles.filterField}>
-              <label className={styles.filterLabel} htmlFor="symbolFilter">
-                {t('orders.filters.symbol')}
-              </label>
-              <input
-                id="symbolFilter"
-                className={styles.input}
-                value={symbolInput}
-                placeholder={t('orders.filters.symbol_placeholder')}
-                onChange={(event) => setSymbolInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    handleApplyFilters();
-                  }
-                }}
-              />
-            </div>
-
-            <div className={styles.filterField}>
-              <label className={styles.filterLabel} htmlFor="sourceFilter">
-                {t('orders.filters.source')}
-              </label>
-              <input
-                id="sourceFilter"
-                className={styles.input}
-                value={sourceInput}
-                placeholder={t('orders.filters.source_placeholder')}
-                onChange={(event) => setSourceInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    handleApplyFilters();
-                  }
-                }}
-              />
-            </div>
-
-            <label className={styles.checkboxRow} htmlFor="includeDeleted">
-              <input
-                id="includeDeleted"
-                type="checkbox"
-                checked={ordersState.filters.includeDeleted}
-                onChange={handleIncludeDeletedChange}
-                disabled={isLoading}
-              />
-              {t('orders.filters.include_deleted')}
-            </label>
-
-            <button
-              type="button"
-              className={`${styles.button} ${styles.ghostButton}`}
-              onClick={handleApplyFilters}
-              disabled={isLoading}
-            >
-              {t('orders.filters.apply')}
-            </button>
-            <button
-              type="button"
-              className={`${styles.button} ${styles.ghostButton}`}
-              onClick={handleResetFilters}
-              disabled={isLoading}
-            >
-              {t('orders.filters.reset')}
-            </button>
-          </div>
-          <div className={styles.metaGroup}>
-            <span className={styles.metaItem}>{t('orders.meta.total_prefix')} {ordersState.total}</span>
-            {ordersState.lastUpdated ? (
-              <span className={styles.metaItem}>{t('orders.meta.last_sync_prefix')} {formatTimestamp(ordersState.lastUpdated)}</span>
-            ) : null}
-          </div>
+          )}
         </div>
-          <div className={styles.filterActions}><button type="button" className={styles.button} onClick={handleRefresh} disabled={isLoading}>{t('orders.actions.refresh')}</button><button type="button" className={styles.button} onClick={handleCancelAll} disabled={isLoading||ordersState.bulkCancelStatus==='loading'}>{t('orders.actions.bulk_cancel')}</button></div>
-        </Modal>
         {recordsTab==='positions'?<div className={styles.cardsContainer}><PositionsPanel compact positions={positions.filter(p=>p.quantity!==0)} symbols={symbols} onSelectSymbol={symbol=>navigate(`/?symbol=${encodeURIComponent(symbol)}`)} onConfigureRiskRule={position=>navigate(`/risk-rules?symbol=${encodeURIComponent(position.symbol)}`)}/></div>:recordsTab==='performance'?<Suspense fallback={<p role="status">{wt('加载中…')}</p>}><ExecutionPerformance embeddedToday/></Suspense>:<>
 
 
@@ -412,6 +368,33 @@ function OrdersPage() {
 
             </div>
           ) : null}
+        </div>
+
+        <div className={styles.recordActions}>
+          <div className={styles.metaGroup}>
+            <span>{t('orders.meta.total_prefix')} {ordersState.total}</span>
+            {ordersState.lastUpdated && <span>{t('orders.meta.last_sync_prefix')} {formatTimestamp(ordersState.lastUpdated)}</span>}
+          </div>
+          <div className={styles.filterActions}>
+            <label className={styles.checkboxRow}>
+              <input type="checkbox" checked={filters.includeDeleted} onChange={handleIncludeDeletedChange} />
+              {t('orders.filters.include_deleted')}
+            </label>
+            {activeFilters && (
+              <button type="button" className={`${styles.button} ${styles.ghostButton}`} onClick={handleResetFilters}>
+                {t('orders.filters.reset')}
+              </button>
+            )}
+            <button type="button" className={`${styles.button} ${styles.ghostButton}`} onClick={handleRefresh} disabled={isLoading}>
+              {t('orders.actions.refresh')}
+            </button>
+            {recordsTab === 'orders' && (
+              <button type="button" className={`${styles.button} ${styles.ghostButton}`} title={t('orders.actions.bulk_cancel_hint')}
+                onClick={handleCancelAll} disabled={isLoading || ordersState.bulkCancelStatus === 'loading'}>
+                {t(ordersState.bulkCancelStatus === 'loading' ? 'orders.actions.bulk_cancelling' : 'orders.actions.bulk_cancel')}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className={styles.pagination}>

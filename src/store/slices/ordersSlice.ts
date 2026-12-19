@@ -313,6 +313,13 @@ const ordersSlice = createSlice({
       state.page = 1;
       state.readStartedAt = undefined;
     },
+    setSourceOrDeploymentFilter(state, action: PayloadAction<{ source: string; deploymentId: number | null }>) {
+      const { source, deploymentId } = action.payload;
+      state.filters.source = source;
+      state.filters.deploymentId = deploymentId;
+      state.page = 1;
+      state.readStartedAt = undefined;
+    },
     setIncludeDeleted(state, action: PayloadAction<boolean>) {
       state.filters.includeDeleted = action.payload;
       state.page = 1;
@@ -468,6 +475,7 @@ export const {
   setStatusFilter,
   setSymbolFilter,
   setSourceFilter,
+  setSourceOrDeploymentFilter,
   setIncludeDeleted,
   setPage,
   setPageSize,
