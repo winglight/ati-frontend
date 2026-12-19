@@ -72,8 +72,8 @@ function OrdersPage() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigate=useNavigate();const {scopeKey}=useAuthenticatedScope();
-  const [recordsTab,setRecordsTab]=useState<'positions'|'orders'|'fills'|'performance'>('orders');
-  const showOrderFilters = recordsTab === 'orders' || recordsTab === 'fills';
+  const [recordsTab,setRecordsTab]=useState<'positions'|'orders'|'performance'>('orders');
+  const showOrderFilters = recordsTab === 'orders';
   const { items: deployments, unavailable: deploymentsUnavailable } = useOrderDeployments(showOrderFilters);
   const positions=useAppSelector(state=>state.account.positions);
   const ordersState = useAppSelector((state) => state.orders);
@@ -292,7 +292,7 @@ function OrdersPage() {
   const appliedStatus = !filters.sort ? 'filled' : filters.status.length ? filters.status[0] : 'all';
   const appliedSource = filters.deploymentId != null ? String(filters.deploymentId) : filters.source;
   const activeFilters = Boolean(filters.symbol || appliedSource || filters.includeDeleted
-    || (recordsTab === 'orders' && appliedStatus !== 'filled'));
+    || appliedStatus !== 'filled');
   const isLoading = ordersState.status === 'loading';
   const orderCreationError = ordersState.submitError ?? null;
 
@@ -307,14 +307,12 @@ function OrdersPage() {
 
       <div className={styles.pageContent}>
         <div className={styles.executionToolbar}>
-          <nav className={styles.recordTabs} role="tablist" aria-label={wt('交易记录标签')}>{([['positions',wt('当前持仓')],['orders',wt('全部订单')],['fills',wt('成交记录')],['performance',wt('今日绩效')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={recordsTab===key} onClick={()=>setRecordsTab(key)}>{label}</button>)}</nav>
+          <nav className={styles.recordTabs} role="tablist" aria-label={wt('交易记录标签')}>{([['positions',wt('当前持仓')],['orders',wt('全部订单')],['performance',wt('今日绩效')]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={recordsTab===key} onClick={()=>setRecordsTab(key)}>{label}</button>)}</nav>
           {showOrderFilters && (
             <div className={styles.toolbarFilters}>
-              {recordsTab === 'orders' && (
-                <select aria-label={t('orders.filters.status')} className={styles.select} value={appliedStatus} onChange={handleStatusChange}>
-                  {statusValues.map(({ value }) => <option key={value} value={value}>{t(`orders.status.${value}`)}</option>)}
-                </select>
-              )}
+              <select aria-label={t('orders.filters.status')} className={styles.select} value={appliedStatus} onChange={handleStatusChange}>
+                {statusValues.map(({ value }) => <option key={value} value={value}>{t(`orders.status.${value}`)}</option>)}
+              </select>
               <div className={styles.symbolFilter}>
                 <SymbolCombobox
                   key={symbolHistoryKey}
@@ -405,12 +403,10 @@ function OrdersPage() {
             <button type="button" className={`${styles.button} ${styles.ghostButton}`} onClick={handleRefresh} disabled={isLoading}>
               {t('orders.actions.refresh')}
             </button>
-            {recordsTab === 'orders' && (
-              <button type="button" className={`${styles.button} ${styles.ghostButton}`} title={t('orders.actions.bulk_cancel_hint')}
-                onClick={handleCancelAll} disabled={isLoading || ordersState.bulkCancelStatus === 'loading'}>
-                {t(ordersState.bulkCancelStatus === 'loading' ? 'orders.actions.bulk_cancelling' : 'orders.actions.bulk_cancel')}
-              </button>
-            )}
+            <button type="button" className={`${styles.button} ${styles.ghostButton}`} title={t('orders.actions.bulk_cancel_hint')}
+              onClick={handleCancelAll} disabled={isLoading || ordersState.bulkCancelStatus === 'loading'}>
+              {t(ordersState.bulkCancelStatus === 'loading' ? 'orders.actions.bulk_cancelling' : 'orders.actions.bulk_cancel')}
+            </button>
           </div>
         </div>
 

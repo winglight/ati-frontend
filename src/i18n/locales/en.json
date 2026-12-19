@@ -1207,8 +1207,8 @@
     },
     "meta": {
       "last_sync_prefix": "Last sync:",
-      "subtotal": "Subtotal",
-      "subtotal_hint": "Sum of available values across all matching orders, including other pages.",
+      "subtotal": "Page subtotal",
+      "subtotal_hint": "Sum of available amounts on this page.",
       "total_prefix": "Total"
     },
     "empty": {

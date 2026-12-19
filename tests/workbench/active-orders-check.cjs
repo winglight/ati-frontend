@@ -9,7 +9,7 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   const stoppedDeployment={...deployments[1],status:'stopped'};
   const runningDeployment={...deployments[0],deploymentId:1,status:'running'};
   let orderPage=false;
-  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2,source:i===0?'copilot':'strategy',pnl:i%2?null:i,executed_at:i%2?null:new Date(Date.UTC(2026,11,19,1,59-i)).toISOString()}));
+  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2,source:i===0?'copilot':'strategy',pnl:i%2?null:i,commission:i%2?null:examples[0].commission,executed_at:i%2?null:new Date(Date.UTC(2026,11,19,1,59-i)).toISOString()}));
   rows.push(...['Cancelled','ApiCancelled','Inactive','Rejected'].map((status,i)=>({...examples[0],id:200+i,symbol:`INVALID${i}`,status,filled_quantity:0,executed_at:null,pnl:null,commission:null})));
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -37,7 +37,6 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
    if(q.has('deployment_id'))selected=selected.filter(row=>row.deployment_id===Number(q.get('deployment_id')));
    if(q.has('symbol'))selected=selected.filter(row=>row.symbol===q.get('symbol'));
    if(q.has('source'))selected=selected.filter(row=>row.source===q.get('source'));
-   let subtotal;
    if(q.has('sort_by')){
     const field=q.get('sort_by'),ascending=q.get('sort_direction')==='asc';
     selected.sort((a,b)=>{
@@ -45,10 +44,15 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
      if(b[field]==null)return -1;
      return (a[field]>b[field]?1:a[field]<b[field]?-1:0)*(ascending?1:-1)||b.id-a.id;
     });
-    subtotal={pnl:selected.reduce((total,row)=>total+(row.pnl??0),0),commission:-selected.reduce((total,row)=>total+Math.abs(row.commission??0),0)};
    }
    const pageNo=Number(q.get('page')||1),size=Number(q.get('page_size')||10);
-   return route.fulfill({status:200,json:{items:selected.slice((pageNo-1)*size,pageNo*size),total:selected.length,page:pageNo,page_size:size,has_next:pageNo*size<selected.length,subtotal}});
+   const items=selected.slice((pageNo-1)*size,pageNo*size);
+   const sum=values=>values.length?values.reduce((total,value)=>total+value,0):null;
+   const subtotal=q.has('sort_by')?{
+    pnl:sum(items.flatMap(row=>row.pnl==null?[]:[row.pnl])),
+    commission:sum(items.flatMap(row=>row.commission==null?[]:[-Math.abs(row.commission)]))
+   }:undefined;
+   return route.fulfill({status:200,json:{items,total:selected.length,page:pageNo,page_size:size,has_next:pageNo*size<selected.length,subtotal}});
   });
   await page.goto(process.env.ATI_WORKBENCH_PREVIEW_URL||'http://127.0.0.1:4189/');
   const blotter=page.getByRole('region',{name:'Account positions & orders'}),table=blotter.getByRole('table',{name:'Account orders'});
@@ -73,6 +77,8 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   const symbol=page.getByRole('combobox',{name:'Symbol',exact:true});
   const status=page.getByRole('combobox',{name:'Order Status',exact:true});
   const history=page.getByRole('table',{name:'Account orders'});
+  await expect(page.getByRole('tab',{name:'All orders',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('tab',{name:'Fills',exact:true})).toHaveCount(0);
   await expect(source.locator('option')).toHaveCount(4);
   assert.deepEqual(await source.locator('option').evaluateAll(options=>options.map(option=>option.value)), ['', 'copilot','1','2']);
   await expect(status).toHaveValue('filled');
@@ -81,13 +87,16 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   assert.equal(reads.at(-1).sort_direction,'desc');
   await expect(history.getByRole('columnheader',{name:'Filled at'})).toHaveAttribute('aria-sort','descending');
   await expect(history.locator('tbody tr').first()).toContainText('VALID0');
-  await expect(history.locator('tfoot')).toContainText('30.00');
+  await expect(history.locator('tfoot')).toContainText('Page subtotal');
+  await expect(history.locator('tfoot td').nth(0)).toHaveText('30.00');
+  await expect(history.locator('tfoot td').nth(1)).toHaveText('-7.32');
 
   await status.selectOption('all');
   await expect(page.getByRole('button',{name:'Next',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Next',exact:true}).click();
   await expect.poll(()=>reads.at(-1).page).toBe('2');
-  await expect(history.locator('tfoot')).toContainText('30.00');
+  await expect(history.locator('tfoot td').nth(0)).toHaveText('—');
+  await expect(history.locator('tfoot td').nth(1)).toHaveText('—');
   await history.getByRole('button',{name:'PnL',exact:true}).click();
   await expect.poll(()=>reads.at(-1).sort_by).toBe('pnl');
   assert.equal(reads.at(-1).page,'1');
@@ -95,6 +104,8 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   await history.getByRole('button',{name:'PnL',exact:true}).click();
   await expect(history.getByRole('columnheader',{name:'PnL'})).toHaveAttribute('aria-sort','descending');
   await expect(history.locator('tbody tr').first()).toContainText('VALID10');
+  await expect(history.locator('tfoot td').nth(0)).toHaveText('30.00');
+  await expect(history.locator('tfoot td').nth(1)).toHaveText('-7.32');
   await expect.poll(()=>page.evaluate(()=>window.__orderQueries.at(-1)?.sort_direction)).toBe('desc');
   await page.evaluate(()=>{
    const query=window.__orderQueries.at(-1);
@@ -138,7 +149,6 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   },{...stoppedDeployment,status:'running',packageName:'A first running strategy'});
   await expect(source.locator('option').nth(2)).toHaveAttribute('value','2');
 
-  await page.getByRole('tab',{name:'Fills',exact:true}).click();
   await source.selectOption('copilot');
   await expect.poll(()=>reads.at(-1).source).toBe('copilot');
   assert.equal(reads.at(-1).status,'Filled');
