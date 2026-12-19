@@ -99,7 +99,7 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   await page.evaluate(()=>{
    const query=window.__orderQueries.at(-1);
    for(const socket of window.__orderSockets)socket.emit({type:'event',event:'orders.snapshot',payload:{
-    orders:[{id:700,symbol:'UPDATED',status:'Filled',quantity:1,filled_quantity:1,pnl:42,pnl_source:'canonical_ledger'}],
+    orders:[{id:700,symbol:'UPDATED',status:'Filled',quantity:1,filled_quantity:1,pnl:42,pnl_source:'order_execution'}],
     subtotal:{pnl:42,commission:-3},total:1,page:1,page_size:query.page_size,has_next:false,
     metadata:{client_query:query.query_id,timestamp:new Date().toISOString()}
    }});

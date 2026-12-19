@@ -157,7 +157,7 @@ const mergeOrderFields = (existing: OrderItem, incoming: Partial<OrderItem>): Or
     const value = incoming[key];
     // Canonical ledger responses can explicitly withdraw an incorrect amount
     // or recalculate it to zero. Sparse broker status events remain additive.
-    if (incoming.pnlSource === 'canonical_ledger' && key !== 'commission' &&
+    if ((incoming.pnlSource === 'canonical_ledger' || incoming.pnlSource === 'order_execution') && key !== 'commission' &&
         METRIC_FIELDS.includes(key) && value !== undefined) {
       filtered[key] = value as OrderItem[keyof OrderItem];
       continue;

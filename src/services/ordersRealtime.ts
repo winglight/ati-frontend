@@ -74,6 +74,7 @@ export class OrdersRealtimeClient {
   private started = false;
   private snapshotAt = 0;
   private queryKey: string | null = null;
+  private opened = false;
   private recentOrderNotifications = new Map<string, number>();
   private pendingFailureNotifications = new Map<string, number>();
   private readonly orderNotificationDedupeWindowMs = 4000;
@@ -99,6 +100,7 @@ export class OrdersRealtimeClient {
   async disconnect() {
     this.started = false;
     this.queryKey = null;
+    this.opened = false;
     this.clearPendingFailureNotifications();
     this.socketHandle?.dispose();
     this.socketHandle = null;
@@ -117,7 +119,8 @@ export class OrdersRealtimeClient {
       tokenProvider: this.tokenProvider,
       onOpen: () => {
         this.dispatch(setConnectionStatus({ channel: 'orders', status: 'connected' }));
-        this.updateQuery(true);
+        this.updateQuery(true, this.opened);
+        this.opened = true;
       },
       onMessage: (data) => {
         this.handleMessage(data);
@@ -136,7 +139,7 @@ export class OrdersRealtimeClient {
     return selected ? JSON.stringify([selected.page, selected.pageSize, selected.filters]) : null;
   }
 
-  updateQuery(force = false) {
+  updateQuery(force = false, reconnect = false) {
     if (!this.started) return;
     const selected = this.stateProvider?.().orders;
     const key = this.selectedQueryKey();
@@ -145,6 +148,7 @@ export class OrdersRealtimeClient {
     const sent = this.socketHandle?.send({
       action: 'subscribe',
       topics: ['orders.status', 'orders.fill', 'orders.snapshot'],
+      ...(filters?.sort && !reconnect ? { include_orders_snapshot: false } : {}),
       orders_query: {
         view: 'workspace',
         page: selected?.page ?? 1, page_size: selected?.pageSize ?? 50,
@@ -395,7 +399,7 @@ export class OrdersRealtimeClient {
 
   private canonicalPending(payload: OrderEventPayload): OrderEventPayload {
     const raw = payload as Record<string, unknown>;
-    if (raw.pnl_source === 'canonical_ledger') return payload;
+    if (raw.pnl_source === 'canonical_ledger' || raw.pnl_source === 'order_execution') return payload;
     const existing = raw.pnl_invalidated === false
       ? this.stateProvider?.().orders.items.find((order) => order.id === resolveOrderIdentifier(payload))
       : undefined;

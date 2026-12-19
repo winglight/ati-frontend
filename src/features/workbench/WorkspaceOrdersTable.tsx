@@ -68,7 +68,8 @@ export default function WorkspaceOrdersTable({orders,onSelectSymbol,onViewDetail
     const executedAt=orderExecutionTime(order),createdAt=order.createdAt;
     const deploymentId=orderDeploymentId(order);
     const name=orderStrategyName(order)||(deploymentId==null?null:deploymentNames[deploymentId]);
-    const source=name||(deploymentId==null?resolveOrderSourceLabel(order):wt('未知策略'));
+    const source=order.strategy?.startsWith('copilot-plan:') ? 'Copilot'
+      : name||(deploymentId==null?resolveOrderSourceLabel(order):wt('未知策略'));
     const sourceTitle=deploymentId==null?source:`${source} #${deploymentId}`;
     return <tr key={order.id} className={selectedDeploymentId!=null&&deploymentId===selectedDeploymentId?styles.linked:undefined}>
       <td className={styles.orderId} title={order.id}>{order.id}</td>

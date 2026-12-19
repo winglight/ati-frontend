@@ -193,20 +193,9 @@ function OrderDetailModal({ open, order, loading = false, error = null, onClose,
           muted: order.fillPrice == null
         },
         {
-          label: t(order.pnlSource === 'canonical_ledger' ? 'dashboard.orders.card.canonical_pnl_prefix' : 'modals.order_detail.summary.pnl'),
+          label: t('modals.order_detail.summary.pnl'),
           value: formatEstimatedSignedNumber(order.pnl, order.pnlEstimated),
           valueClass: valueToneClass(order.pnl, styles)
-        },
-        {
-          label: t('dashboard.orders.card.broker_pnl_evidence'),
-          value: formatEstimatedSignedNumber(order.brokerReportedPnl, false),
-          muted: order.brokerReportedPnl == null
-        },
-        {
-          label: t('dashboard.orders.card.pnl_quality'),
-          value: order.pnlSource === 'canonical_ledger'
-            ? t(order.pnlQuality === 'AVAILABLE' ? 'dashboard.orders.card.pnl_available' : 'dashboard.orders.card.pnl_unavailable')
-            : '—'
         },
         {
           label: t('modals.order_detail.summary.realized_unrealized'),

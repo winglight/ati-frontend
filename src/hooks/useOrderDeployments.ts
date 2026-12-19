@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchSpecDeployments, mapSpecDeploymentSummary, type SpecDeploymentSummary } from '@services/specApi';
 import { subscribeWebSocket } from '@services/websocketHub';
+import { readTradingSnapshot, updateTradingSnapshot } from '@services/tradingSnapshots';
 import { useAuthenticatedScope } from './useAuthenticatedScope';
 
 interface DeploymentCatalog {
@@ -23,7 +24,7 @@ export function useOrderDeployments(enabled: boolean) {
     let readAgain = false;
     let pendingUpdates: Map<number, SpecDeploymentSummary> | null = null;
 
-    const refresh = async () => {
+    const refresh = async (force = true) => {
       if (pendingUpdates) {
         readAgain = true;
         return;
@@ -33,7 +34,8 @@ export function useOrderDeployments(enabled: boolean) {
       const updates = new Map<number, SpecDeploymentSummary>();
       pendingUpdates = updates;
       try {
-        const items = new Map((await fetchSpecDeployments(token)).map(item => [item.deploymentId, item]));
+        const deployments = await readTradingSnapshot(scopeKey, 'deployments', () => fetchSpecDeployments(token), force);
+        const items = new Map(deployments.map(item => [item.deploymentId, item]));
         for (const [id, item] of updates) items.set(id, item);
         if (active && getToken()) setCatalog({ scope: scopeKey, items: Array.from(items.values()), unavailable: false });
       } catch {
@@ -55,7 +57,7 @@ export function useOrderDeployments(enabled: boolean) {
       tokenProvider: getToken,
       onOpen: () => {
         if (!active) return;
-        subscription.send({ action: 'subscribe', topics });
+        subscription.send({ action: 'subscribe', topics, include_runtime_snapshot: false });
         if (opened) void refresh();
         opened = true;
       },
@@ -70,6 +72,8 @@ export function useOrderDeployments(enabled: boolean) {
         const updated = mapSpecDeploymentSummary(event.payload?.deployment);
         if (!updated) return;
         pendingUpdates?.set(updated.deploymentId, updated);
+        updateTradingSnapshot<SpecDeploymentSummary[]>(scopeKey, 'deployments', previous =>
+          previous && [...previous.filter(item => item.deploymentId !== updated.deploymentId), updated]);
         setCatalog(current => {
           const previous = current.scope === scopeKey ? current : emptyCatalog;
           const items = previous.items.filter(item => item.deploymentId !== updated.deploymentId);
@@ -77,7 +81,7 @@ export function useOrderDeployments(enabled: boolean) {
         });
       }
     });
-    void refresh();
+    void refresh(false);
     return () => {
       active = false;
       subscription.send({ action: 'unsubscribe', topics });
