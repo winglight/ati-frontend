@@ -1212,6 +1212,8 @@
     },
     "meta": {
       "last_sync_prefix": "上次同步：",
+      "subtotal": "小计",
+      "subtotal_hint": "合计所有符合筛选条件的订单中已有的金额，包括其他页。",
       "total_prefix": "总计"
     },
     "empty": {

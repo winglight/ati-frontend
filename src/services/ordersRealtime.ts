@@ -5,6 +5,7 @@ import {
   mapStatusFilterToBackend,
   mapOrderEventToChanges,
   mapOrderRecord,
+  mapOrderSubtotal,
   type OrderEventPayload
 } from './ordersApi';
 import {
@@ -40,6 +41,7 @@ interface OrdersSnapshotPayload {
   pageSize?: unknown;
   has_next?: unknown;
   hasNext?: unknown;
+  subtotal?: unknown;
   metadata?: {
     timestamp?: unknown;
     client_query?: string;
@@ -151,6 +153,8 @@ export class OrdersRealtimeClient {
         symbol: filters?.symbol.trim() || undefined, source: filters?.source.trim() || undefined,
         strategy: filters?.strategy?.trim() || undefined,
         deployment_id: filters?.deploymentId ?? undefined,
+        sort_by: filters?.sort?.field,
+        sort_direction: filters?.sort?.direction,
         include_deleted: filters?.includeDeleted ?? false,
         query_id: key ?? ''
       }
@@ -415,7 +419,7 @@ export class OrdersRealtimeClient {
   private hasQueryFilters(): boolean {
     const filters = this.stateProvider?.().orders.filters;
     return Boolean(filters && (filters.status.length || filters.symbol.trim() || filters.source.trim()
-      || filters.strategy?.trim() || filters.deploymentId != null || (filters.scope && filters.scope !== 'all')));
+      || filters.strategy?.trim() || filters.deploymentId != null || filters.sort || (filters.scope && filters.scope !== 'all')));
   }
 
   private handleEvent(envelope: WebSocketEnvelope) {
@@ -499,6 +503,7 @@ export class OrdersRealtimeClient {
     if (scoped !== undefined && state &&
       (page !== state.orders.page || pageSize !== state.orders.pageSize)) return;
     if (scoped === undefined && this.queryKey !== null) return;
+    if (scoped === undefined && state?.orders.filters.sort) return;
     if (state && scoped === undefined) {
       const filters = snapshot.metadata?.query?.filters;
       const selected = state.orders;
@@ -530,6 +535,7 @@ export class OrdersRealtimeClient {
         page,
         pageSize,
         hasNext,
+        subtotal: mapOrderSubtotal(snapshot.subtotal),
         authoritativeQuery: scoped !== undefined,
         readStartedAt: metadataTimestamp,
         receivedAt: timestamp ?? metadataTimestamp ?? new Date().toISOString()

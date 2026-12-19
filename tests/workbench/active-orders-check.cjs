@@ -9,8 +9,8 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   const stoppedDeployment={...deployments[1],status:'stopped'};
   const runningDeployment={...deployments[0],deploymentId:1,status:'running'};
   let orderPage=false;
-  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2,source:i===0?'copilot':'strategy'}));
-  rows.push(...['Cancelled','ApiCancelled','Inactive','Rejected'].map((status,i)=>({...examples[0],id:200+i,symbol:`INVALID${i}`,status})));
+  let rows=Array.from({length:12},(_,i)=>({...examples[0],id:100+i,symbol:`VALID${i}`,status:i%2?'Submitted':'Filled',filled_quantity:i%2?0:1,deployment_id:i<4?1:2,source:i===0?'copilot':'strategy',pnl:i%2?null:i,executed_at:i%2?null:new Date(Date.UTC(2026,11,19,1,59-i)).toISOString()}));
+  rows.push(...['Cancelled','ApiCancelled','Inactive','Rejected'].map((status,i)=>({...examples[0],id:200+i,symbol:`INVALID${i}`,status,filled_quantity:0,executed_at:null,pnl:null,commission:null})));
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
    localStorage.setItem('algotrader.language','en');localStorage.setItem('algotrader.language.user:workbench-test','en');
@@ -37,8 +37,18 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
    if(q.has('deployment_id'))selected=selected.filter(row=>row.deployment_id===Number(q.get('deployment_id')));
    if(q.has('symbol'))selected=selected.filter(row=>row.symbol===q.get('symbol'));
    if(q.has('source'))selected=selected.filter(row=>row.source===q.get('source'));
+   let subtotal;
+   if(q.has('sort_by')){
+    const field=q.get('sort_by'),ascending=q.get('sort_direction')==='asc';
+    selected.sort((a,b)=>{
+     if(a[field]==null)return b[field]==null?b.id-a.id:1;
+     if(b[field]==null)return -1;
+     return (a[field]>b[field]?1:a[field]<b[field]?-1:0)*(ascending?1:-1)||b.id-a.id;
+    });
+    subtotal={pnl:selected.reduce((total,row)=>total+(row.pnl??0),0),commission:-selected.reduce((total,row)=>total+Math.abs(row.commission??0),0)};
+   }
    const pageNo=Number(q.get('page')||1),size=Number(q.get('page_size')||10);
-   return route.fulfill({status:200,json:{items:selected.slice((pageNo-1)*size,pageNo*size),total:selected.length,page:pageNo,page_size:size,has_next:pageNo*size<selected.length}});
+   return route.fulfill({status:200,json:{items:selected.slice((pageNo-1)*size,pageNo*size),total:selected.length,page:pageNo,page_size:size,has_next:pageNo*size<selected.length,subtotal}});
   });
   await page.goto(process.env.ATI_WORKBENCH_PREVIEW_URL||'http://127.0.0.1:4189/');
   const blotter=page.getByRole('region',{name:'Account positions & orders'}),table=blotter.getByRole('table',{name:'Account orders'});
@@ -61,8 +71,41 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   await page.goto(new URL('/orders',page.url()).href);
   const source=page.getByRole('combobox',{name:'Source/Strategy',exact:true});
   const symbol=page.getByRole('combobox',{name:'Symbol',exact:true});
+  const status=page.getByRole('combobox',{name:'Order Status',exact:true});
+  const history=page.getByRole('table',{name:'Account orders'});
   await expect(source.locator('option')).toHaveCount(4);
-  assert.deepEqual(await source.locator('option').evaluateAll(options=>options.map(option=>option.value)), ['copilot','','1','2']);
+  assert.deepEqual(await source.locator('option').evaluateAll(options=>options.map(option=>option.value)), ['', 'copilot','1','2']);
+  await expect(status).toHaveValue('filled');
+  await expect.poll(()=>reads.at(-1).status).toBe('Filled');
+  assert.equal(reads.at(-1).sort_by,'executed_at');
+  assert.equal(reads.at(-1).sort_direction,'desc');
+  await expect(history.getByRole('columnheader',{name:'Filled at'})).toHaveAttribute('aria-sort','descending');
+  await expect(history.locator('tbody tr').first()).toContainText('VALID0');
+  await expect(history.locator('tfoot')).toContainText('30.00');
+
+  await status.selectOption('all');
+  await expect(page.getByRole('button',{name:'Next',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Next',exact:true}).click();
+  await expect.poll(()=>reads.at(-1).page).toBe('2');
+  await expect(history.locator('tfoot')).toContainText('30.00');
+  await history.getByRole('button',{name:'PnL',exact:true}).click();
+  await expect.poll(()=>reads.at(-1).sort_by).toBe('pnl');
+  assert.equal(reads.at(-1).page,'1');
+  await expect(history.getByRole('columnheader',{name:'PnL'})).toHaveAttribute('aria-sort','ascending');
+  await history.getByRole('button',{name:'PnL',exact:true}).click();
+  await expect(history.getByRole('columnheader',{name:'PnL'})).toHaveAttribute('aria-sort','descending');
+  await expect(history.locator('tbody tr').first()).toContainText('VALID10');
+  await expect.poll(()=>page.evaluate(()=>window.__orderQueries.at(-1)?.sort_direction)).toBe('desc');
+  await page.evaluate(()=>{
+   const query=window.__orderQueries.at(-1);
+   for(const socket of window.__orderSockets)socket.emit({type:'event',event:'orders.snapshot',payload:{
+    orders:[{id:700,symbol:'UPDATED',status:'Filled',quantity:1,filled_quantity:1,pnl:42,pnl_source:'canonical_ledger'}],
+    subtotal:{pnl:42,commission:-3},total:1,page:1,page_size:query.page_size,has_next:false,
+    metadata:{client_query:query.query_id,timestamp:new Date().toISOString()}
+   }});
+  });
+  await expect(history.locator('tfoot')).toContainText('42.00');
+  await status.selectOption('filled');
   await expect(page.getByRole('button',{name:'Filters & management'})).toHaveCount(0);
 
   await symbol.fill(' valid0 ');
@@ -107,6 +150,6 @@ const {response,deployments,orders:examples}=require('./browser-fixtures.cjs');
   await expect(symbol).toBeVisible();
   await expect(source).toBeVisible();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'order filters must wrap within the mobile viewport');
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({defaultActiveScope:true,workingAndFilledVisible:true,invalidExcluded:true,pagination:true,fillsTab:true,pushedFillVisible:true,exactDeploymentScope:true,inlineFilters:true,symbolHistory:true,copilot:true,liveDeploymentSort:true,mobileLayout:true,errors}));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({defaultActiveScope:true,workingAndFilledVisible:true,invalidExcluded:true,pagination:true,fillsTab:true,pushedFillVisible:true,exactDeploymentScope:true,inlineFilters:true,symbolHistory:true,copilot:true,liveDeploymentSort:true,mobileLayout:true,defaultFilled:true,serverSort:true,liveSubtotal:true,errors}));
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

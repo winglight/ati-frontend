@@ -10,6 +10,7 @@ import {
   closePosition as closePositionRequest,
   reversePosition as reversePositionRequest,
   type OrderListResult,
+  type OrderSort,
   type CancelAllOrdersResponse,
   type CreateOrderRequest
 } from '@services/ordersApi';
@@ -42,6 +43,7 @@ export interface OrderPanelFilters {
   strategy: string;
   status?: OrderItem['status'][];
   deploymentId?: number | null;
+  sort?: OrderSort;
 }
 
 export interface CreateOrderArgs extends CreateOrderRequest {}
@@ -85,7 +87,8 @@ export const fetchOrders = createAsyncThunk<FetchOrdersResult, FetchOrdersArgs |
         includeDeleted: ordersState.filters.includeDeleted,
         scope: ordersState.filters.scope,
         strategy: ordersState.filters.strategy || undefined,
-        deploymentId: ordersState.filters.deploymentId ?? undefined
+        deploymentId: ordersState.filters.deploymentId ?? undefined,
+        sort: ordersState.filters.sort
       });
 
       return {

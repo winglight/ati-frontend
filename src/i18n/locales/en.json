@@ -970,7 +970,7 @@
       "summary_trades_symbols": "Completed trades / symbols",
       "summary_win_rate": "Win rate",
       "summary_roi": "ROI",
-      "week_summary": "Week summary",
+      "week_summary": "Weekly summary",
       "week_summary_trades": "{{count}} completed trades",
       "cell_trades": "{{count}} trades",
       "cell_symbols": "{{count}} symbols",
@@ -1212,6 +1212,8 @@
     },
     "meta": {
       "last_sync_prefix": "Last sync:",
+      "subtotal": "Subtotal",
+      "subtotal_hint": "Sum of available values across all matching orders, including other pages.",
       "total_prefix": "Total"
     },
     "empty": {

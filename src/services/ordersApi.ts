@@ -75,9 +75,23 @@ export interface OrderListResponsePayload {
   page_size?: number | null;
   has_next?: boolean | null;
   read_started_at?: string | null;
+  subtotal?: unknown;
 }
 
 export type OrderListScope = 'active' | 'pnl' | 'all';
+
+export type OrderSortField = 'id' | 'order_age' | 'symbol' | 'status' | 'filled_quantity' | 'price'
+  | 'order_type' | 'pnl' | 'commission' | 'action' | 'executed_at' | 'strategy' | 'created_at';
+
+export interface OrderSort {
+  field: OrderSortField;
+  direction: 'asc' | 'desc';
+}
+
+export interface OrderSubtotal {
+  pnl: number | null;
+  commission: number | null;
+}
 
 export interface OrderListParams {
   scope?: OrderListScope;
@@ -98,6 +112,7 @@ export interface OrderListParams {
   end?: string;
   includeDeleted?: boolean;
   ruleId?: string;
+  sort?: OrderSort;
 }
 
 export interface OrderListResult {
@@ -107,6 +122,7 @@ export interface OrderListResult {
   pageSize: number;
   hasNext: boolean;
   readStartedAt?: string;
+  subtotal?: OrderSubtotal;
 }
 
 const BACKEND_STATUS_VALUES = new Set([
@@ -915,11 +931,21 @@ export const mapOrderEventToChanges = (
   return { id: identifier, changes };
 };
 
+export function mapOrderSubtotal(value: unknown): OrderSubtotal | undefined {
+  const record = toRecordOrNull(value);
+  if (record) return { pnl: toNullableNumber(record.pnl), commission: toNullableNumber(record.commission) };
+  return undefined;
+}
+
 export const listOrders = async (
   token: string,
   params: OrderListParams = {}
 ): Promise<OrderListResult> => {
   const searchParams = new URLSearchParams({view: 'workspace'});
+  if (params.sort) {
+    searchParams.set('sort_by', params.sort.field);
+    searchParams.set('sort_direction', params.sort.direction);
+  }
   if (params.scope) searchParams.set('scope', params.scope);
   if (params.page) {
     searchParams.set('page', params.page.toString());
@@ -990,7 +1016,8 @@ export const listOrders = async (
     page: typeof payload.page === 'number' ? payload.page : 1,
     pageSize: typeof payload.page_size === 'number' ? payload.page_size : items.length,
     hasNext: Boolean(payload.has_next),
-    readStartedAt: typeof payload.read_started_at === 'string' ? payload.read_started_at : undefined
+    readStartedAt: typeof payload.read_started_at === 'string' ? payload.read_started_at : undefined,
+    subtotal: mapOrderSubtotal(payload.subtotal)
   };
 };
 

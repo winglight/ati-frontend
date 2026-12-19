@@ -2,6 +2,7 @@ import { createSlice, isAnyOf, PayloadAction } from '@reduxjs/toolkit';
 import { ORDERS_DEFAULT_PAGE_SIZE } from '@utils/constants';
 import type { OrderItem } from '@features/dashboard/types';
 import type { PositionActions } from '@features/dashboard/utils/positionActions';
+import type { OrderSort, OrderSubtotal } from '@services/ordersApi';
 import { initializeDashboard } from '@store/thunks/initializeDashboard';
 import {
   cancelAllOrders,
@@ -23,6 +24,7 @@ interface OrdersFilters {
   scope: OrderPanelFilters['scope'];
   strategy: string;
   deploymentId?: number | null;
+  sort?: OrderSort;
 }
 
 interface OrdersState {
@@ -31,6 +33,7 @@ interface OrdersState {
   activeFetchRequestId?: string;
   error?: string;
   total: number;
+  subtotal?: OrderSubtotal;
   page: number;
   pageSize: number;
   hasNext: boolean;
@@ -195,6 +198,7 @@ const mergeOrderFields = (existing: OrderItem, incoming: Partial<OrderItem>): Or
 };
 
 const upsertOrderItem = (state: OrdersState, order: OrderItem) => {
+  if (state.filters.sort) return;
   const { raw, ...rest } = order;
   const index = state.items.findIndex((item) => item.id === order.id);
   if (index === -1) {
@@ -270,7 +274,8 @@ const ordersSlice = createSlice({
       removeOrderItem(state, action.payload);
     },
     setOrdersSnapshot(state, action: PayloadAction<FetchOrdersResult>) {
-      const { items, total, page, pageSize, hasNext, receivedAt, readStartedAt } = action.payload;
+      const { items, total, page, pageSize, hasNext, receivedAt, readStartedAt, subtotal } = action.payload;
+      if (state.filters.sort && !action.payload.authoritativeQuery) return;
       if (supersededOrderRead(state, action.payload)) return;
 
       // 如果推送过来的订单列表为空，但本地已有数据，则保留本地数据（避免实时推送覆盖历史分页数据）
@@ -281,8 +286,9 @@ const ordersSlice = createSlice({
         return;
       }
 
-      state.items = mergeSnapshotItems(state.items, items);
+      state.items = state.filters.sort ? items : mergeSnapshotItems(state.items, items);
       state.total = total;
+      state.subtotal = subtotal;
       state.page = page;
       state.pageSize = pageSize;
       state.hasNext = hasNext;
@@ -301,6 +307,13 @@ const ordersSlice = createSlice({
       state.page = 1;
       state.activeFetchRequestId = undefined;
       state.items = [];
+      state.subtotal = undefined;
+      state.readStartedAt = undefined;
+    },
+    setOrderSort(state, action: PayloadAction<OrderSort>) {
+      state.filters.sort = action.payload;
+      state.page = 1;
+      state.activeFetchRequestId = undefined;
       state.readStartedAt = undefined;
     },
     setSymbolFilter(state, action: PayloadAction<string>) {
@@ -336,6 +349,7 @@ const ordersSlice = createSlice({
     },
     resetFilters(state) {
       state.filters = createInitialFilters();
+      state.subtotal = undefined;
       state.page = 1;
       state.readStartedAt = undefined;
     },
@@ -357,6 +371,7 @@ const ordersSlice = createSlice({
         state.bulkCancelError = undefined;
       })
       .addCase(initializeDashboard.fulfilled, (state, action) => {
+        if (state.filters.sort) return;
         const orders = action.payload.snapshot.orders;
         if (orders.length === 0) {
           return;
@@ -379,8 +394,9 @@ const ordersSlice = createSlice({
         state.activeFetchRequestId = undefined;
         state.status = 'succeeded';
         if (supersededOrderRead(state, action.payload)) return;
-        state.items = mergeSnapshotItems(state.items, action.payload.items);
+        state.items = state.filters.sort ? action.payload.items : mergeSnapshotItems(state.items, action.payload.items);
         state.total = action.payload.total;
+        state.subtotal = action.payload.subtotal;
         state.page = action.payload.page;
         state.pageSize = action.payload.pageSize;
         state.hasNext = action.payload.hasNext;
@@ -472,6 +488,7 @@ export const {
   removeOrder,
   setOrdersSnapshot,
   setOrderPanelFilters,
+  setOrderSort,
   setStatusFilter,
   setSymbolFilter,
   setSourceFilter,

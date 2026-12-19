@@ -17,10 +17,11 @@ import layoutStyles from './PageLayout.module.css';
 import styles from './OrdersPage.module.css';
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import { cancelAllOrders, cancelOrderById, fetchOrders, submitOrder } from '@store/thunks/orders';
-import { getOrder, OrdersApiError } from '@services/ordersApi';
+import { getOrder, OrdersApiError, type OrderSort, type OrderSortField } from '@services/ordersApi';
 import {
-  resetFilters,
   setIncludeDeleted,
+  setOrderPanelFilters,
+  setOrderSort,
   setPage,
   setPageSize,
   setSourceOrDeploymentFilter,
@@ -34,6 +35,8 @@ import {useOrderDeployments} from '../hooks/useOrderDeployments';
 
 const ExecutionPerformance=lazy(()=>import('@features/reports/ReportsPage'));
 
+const defaultOrderSort: OrderSort = { field: 'executed_at', direction: 'desc' };
+const defaultFilters = { scope: 'all', symbol: '', strategy: '', status: ['filled'] } as const;
 const deploymentStatusRank = (status: string) => {
   const normalized = status.toLowerCase();
   if (normalized === 'running') return 0;
@@ -99,14 +102,13 @@ function OrdersPage() {
 
   const ordersReady = ordersState.status === 'succeeded' || ordersState.status === 'loading';
 
-  useOrdersRealtime({ enabled: ordersReady });
+  useOrdersRealtime({ enabled: showOrderFilters && ordersReady });
 
   useEffect(()=>{
     if(!scopeKey)return;
     if(recordsTab==='positions'){void dispatch(refreshAccountPositions());return;}
     if(recordsTab==='performance')return;
-    dispatch(resetFilters());
-    if(recordsTab==='fills')dispatch(setStatusFilter(['filled']));
+    dispatch(setOrderPanelFilters({ ...defaultFilters, status: [...defaultFilters.status], sort: defaultOrderSort }));
     dispatch(setPageSize(10));void dispatch(fetchOrders({page:1,pageSize:10}));
   },[dispatch,recordsTab,scopeKey]);
 
@@ -156,10 +158,16 @@ function OrdersPage() {
   }, [dispatch, sortedDeployments]);
 
   const handleResetFilters = useCallback(() => {
-    dispatch(resetFilters());
-    if (recordsTab === 'fills') dispatch(setStatusFilter(['filled']));
+    dispatch(setOrderPanelFilters({ ...defaultFilters, status: [...defaultFilters.status], sort: filters.sort ?? defaultOrderSort }));
     void dispatch(fetchOrders({ page: 1 }));
-  }, [dispatch, recordsTab]);
+  }, [dispatch, filters.sort]);
+
+  const orderSort = filters.sort ?? defaultOrderSort;
+  const handleSort = (field: OrderSortField) => {
+    const direction = orderSort.field === field && orderSort.direction === 'asc' ? 'desc' : 'asc';
+    dispatch(setOrderSort({ field, direction }));
+    void dispatch(fetchOrders({ page: 1 }));
+  };
 
   const handleSelectSymbolFilter = useCallback((symbol: string) => {
     const next = symbol.trim().toUpperCase();
@@ -281,10 +289,10 @@ function OrdersPage() {
     [dispatch]
   );
 
-  const appliedStatus = filters.status.length ? filters.status[0] : 'all';
+  const appliedStatus = !filters.sort ? 'filled' : filters.status.length ? filters.status[0] : 'all';
   const appliedSource = filters.deploymentId != null ? String(filters.deploymentId) : filters.source;
   const activeFilters = Boolean(filters.symbol || appliedSource || filters.includeDeleted
-    || (recordsTab === 'orders' && filters.status.length));
+    || (recordsTab === 'orders' && appliedStatus !== 'filled'));
   const isLoading = ordersState.status === 'loading';
   const orderCreationError = ordersState.submitError ?? null;
 
@@ -327,8 +335,8 @@ function OrdersPage() {
                 value={appliedSource}
                 onChange={handleSourceChange}
               >
-                <option value="copilot">Copilot</option>
                 <option value="">{t('orders.filters.all_sources')}</option>
+                <option value="copilot">Copilot</option>
                 {sortedDeployments.map(deployment => {
                   const rank = deploymentStatusRank(deployment.status);
                   const status = rank === 0 ? t('orders.filters.deployment_running')
@@ -364,7 +372,16 @@ function OrdersPage() {
           ) : null}
           {ordersState.items.length > 0 ? (
             <div className={styles.cardsScroll}>
-              <WorkspaceOrdersTable orders={ordersState.items} deploymentNames={orderDeploymentNames} onSelectSymbol={handleSelectSymbolFilter} onViewDetail={handleViewOrderDetail} onCancel={handleCancelOrder}/>
+              <WorkspaceOrdersTable
+                orders={ordersState.items}
+                deploymentNames={orderDeploymentNames}
+                onSelectSymbol={handleSelectSymbolFilter}
+                onViewDetail={handleViewOrderDetail}
+                onCancel={handleCancelOrder}
+                sort={orderSort}
+                onSort={handleSort}
+                subtotal={ordersState.subtotal}
+              />
 
             </div>
           ) : null}

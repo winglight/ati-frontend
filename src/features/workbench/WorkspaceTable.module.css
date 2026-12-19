@@ -20,3 +20,7 @@
 
 
 .ordersTable .orderId{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ordersTable .sortButton{display:inline-flex;align-items:center;gap:4px;padding:3px 0;color:inherit}
+.ordersTable .sortButton span{color:var(--color-text-tertiary)}
+.ordersTable th[aria-sort] .sortButton span{color:var(--color-primary)}
+.ordersTable .subtotal th,.ordersTable .subtotal td{background:#fafbfd;font-size:inherit;font-weight:600;border-bottom:0}
