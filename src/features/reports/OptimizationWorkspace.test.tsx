@@ -22,6 +22,10 @@ globalThis.fetch = async (input, init) => {
   const parsed = new URL(String(input), 'http://localhost');
   const url = parsed.pathname + parsed.search, method = init?.method ?? 'GET';
   calls.push({ url, method });
+  if(method==='GET' && url==='/spec/reports/v2/optimization/workspace-range/audit'){
+    return json({status:'ACTIVE',title:'Range study',activeReplay:{title:'Calendar replay',samePlan:true,
+      branchId:'branch_child',run:{runId:'run_child'},progress:{stageKey:'R05',status:'WAITING_REVIEW',gate:'PASS'}}});
+  }
   if (method === 'GET' && url === '/spec/reports/v2/optimization') return json({ items: tasks });
   if (method === 'GET' && url === '/spec/reports/v2/optimization/strategies') return json({ items: [{ packageId: 1, name: 'Momentum' }] });
   const task = tasks.find(item => url === `/spec/reports/v2/optimization/${item.id}`);
@@ -234,6 +238,13 @@ try {
     selectStage(scope, snapshot.phase);
     snapshot.verify(scope);
     await noRequests(snapshotCount, 'Rendering saved research, comparison, forward, effect and exception states starts no operation');
+    if(snapshot.task.audit){
+      fireEvent.click(within(scope).getByRole('button',{name:'Refresh Audit'}));
+      const child=await within(scope).findByRole('link',{name:'Calendar replay'});
+      assert(child.getAttribute('href')?.includes('branchId=branch_child&runId=run_child&stage=R05'),'Replay opens the exact stage');
+      assert(scope.textContent?.includes('Original plan replay') && !/branch_child|run_child/.test(scope.textContent),'Readable replay status');
+      await noRequests(snapshotCount+1,'Refreshing the Audit only reads status once');
+    }
   }
 } finally {
   cleanup();

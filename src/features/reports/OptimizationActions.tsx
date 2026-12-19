@@ -8,11 +8,11 @@ type Controls={L:L;token:string;busy:boolean;run:(fn:()=>Promise<void>)=>Promise
 type Detail=Controls & {task:Task; command:(task:Task,name:string,body?:Record<string,unknown>)=>Promise<Task>};
 type Installed={deploymentId:number;deploymentVersion:number;name:string;versionId:number;status:string;versions:{id:number;label:string}[]};
 type Project={projectId:string;title:string;status:string};
-type AuditStatus={progress?:{stageKey?:string;status?:string;gate?:string;reason?:string};branches?:{title:string;branchId:string;status:string}[];status:string;title:string;plan?:{planRevisionId:string;contentHash:string;status:string};run?:{runId:string;status:string}};
+type AuditStatus={activeReplay?:{title:string;branchId:string;samePlan:boolean;run?:{runId:string};progress?:AuditStatus['progress']};progress?:{stageKey?:string;status?:string;gate?:string;reason?:string};branches?:{title:string;branchId:string;status:string}[];status:string;title:string;plan?:{planRevisionId:string;contentHash:string;status:string};run?:{runId:string;status:string}};
 export const strategyUrl=(id:number)=>'/strategies?deploymentId='+encodeURIComponent(id);
 const auditUrl=(id:string)=>'https://ati-studio.broyustudio.com/audits/'+encodeURIComponent(id);
 const cleanTitle=(name:string)=>name.replace(/\s*·\s*rp-[a-f0-9]{32}$/i,'');
-type Candidate={candidateId?:string;label?:string;configurationHash?:string;status:string};
+type Candidate={branchId?:string;branchTitle?:string;candidateId?:string;label?:string;configurationHash?:string;status:string};
 
 export function LocalPicker({L,token,busy,run,accept}:{accept:(task:Task)=>void}&Controls){
   const [open,show]=useState(false);
@@ -65,6 +65,9 @@ export function AuditActions({L,task,token,run,command,busy}:Detail){
     show('');void run(async()=>{await command(task,name,body);setInfo(undefined);});
   };
   const a=task.audit;
+  const replay=info?.activeReplay;
+  const latest=replay?.progress;
+  const otherBranches=info?.branches?.filter(b=>b.branchId!==replay?.branchId)??[];
   const link=()=>invoke('link_audit',{deploymentId,...(project?{projectId:project}:{})});
   const title=dialog==='create'?L('新建原生研究','Create Audit'):dialog==='bind'?L('关联已有研究','Link Audit'):dialog==='draft'?L('提交原策略','Submit original strategy'):dialog==='start'?L('建立研究运行','Start Audit run'):L('授权代理交接','Agent handoff');
   return <section className={styles.panel}>
@@ -78,7 +81,14 @@ export function AuditActions({L,task,token,run,command,busy}:Detail){
         <div><dt>{L('运行状态','Run status')}</dt><dd>{info?.run?<a href={auditUrl(a.projectId)+'?'+new URLSearchParams({branchId:a.branchId,runId:info.run.runId,stage:info.progress?.stageKey??'R04'})} target="_blank" rel="noreferrer">{info.progress?.stageKey} · {(info.progress?.status??info.run.status).replace(/_/g,' ')}</a>:(info?L('未启动','Not started'):L('待同步','Refresh to check'))}</dd></div>
       </dl>
       {info?.progress?.gate&&<p className={styles.notice}>{L('阶段核验','Stage result')} · {info.progress.gate} {info.progress.reason}</p>}
-      {!!info?.branches?.length&&<p>{L('派生分支','Research branches')} · {info.branches.map(b=><a key={b.branchId} href={auditUrl(a.projectId)+'?branchId='+encodeURIComponent(b.branchId)} target="_blank" rel="noreferrer">{cleanTitle(b.title)} </a>)}</p>}
+      {replay&&<div className={styles.notice}>
+        <strong>{replay.samePlan?L('原计划复验','Original plan replay'):L('其他计划，结果独立','Separate research plan')}</strong>
+        {' · '}<a href={auditUrl(a.projectId)+'?'+new URLSearchParams({branchId:replay.branchId,...(replay.run?{runId:replay.run.runId,stage:latest?.stageKey??'R04'}:{})})} target="_blank" rel="noreferrer">{cleanTitle(replay.title)}</a>
+        {latest?.stageKey&&<> · {latest.stageKey} · {latest.status?.replace(/_/g,' ')}</>}
+        {latest?.gate&&<> · {latest.gate}</>}
+        {latest?.gate==='FAIL'&&<p>{L('本阶段未通过，打开复验详情查看原因。未变更部署。','This stage failed. Open the replay for evidence. Deployment unchanged.')}</p>}
+      </div>}
+      {!!otherBranches.length&&<p>{L('派生分支','Research branches')} · {otherBranches.map(b=><a key={b.branchId} href={auditUrl(a.projectId)+'?branchId='+encodeURIComponent(b.branchId)} target="_blank" rel="noreferrer">{cleanTitle(b.title)} </a>)}</p>}
       <p className={styles.muted}>{info?.run?L('在研究分支查看阶段进度及审批证据。','Open the branch for stage progress and approval evidence.'):L('在研究分支核对数据、费用、候选范围和独立留出。冻结计划后同步状态，再建立运行。','Check data, costs, candidates and holdout in the branch. Refresh after freezing the plan to start a run.')}</p>
     </>}
     <div className={styles.optimizationActions}>
@@ -119,7 +129,7 @@ export function CandidatePicker({L,token,task,busy,run,command}:Detail){
   });
   function adopt(){
     show(false);void run(async()=>{
-      if(task.audit)await command(task,'adopt_audit',{candidateId:pick.candidateId});
+      if(task.audit)await command(task,'adopt_audit',{candidateId:pick.candidateId,branchId:pick.branchId});
       else await command(task,'adopt_candidate',{deploymentId,configurationHash:pick.configurationHash});
     });
   }
@@ -128,9 +138,9 @@ export function CandidatePicker({L,token,task,busy,run,command}:Detail){
     <button className={styles.secondaryButton} disabled={busy} onClick={load}>{L('查看研究候选','View research candidates')}</button>
     <Modal dialogClassName={styles.optimizationDialog} open={open} onClose={()=>show(false)} title={L('核验并冻结候选','Verify and freeze candidate')} size="lg">
       {pick?<><div className={styles.planFields}>
-        <label>{L('候选及当前状态','Candidate and status')}<select value={index} onChange={e=>select(+e.target.value)}>{rows.map((v,i)=><option key={i} value={i}>{v.label??L('候选','Candidate')+' '+(i+1)} · {v.status}</option>)}</select></label>
+        <label>{L('候选及当前状态','Candidate and status')}<select value={index} onChange={e=>select(+e.target.value)}>{rows.map((v,i)=><option key={i} value={i}>{v.branchTitle?cleanTitle(v.branchTitle)+' · ':''}{v.label??L('候选','Candidate')+' '+(i+1)} · {v.status}</option>)}</select></label>
         {!task.audit&&<label>{L('对照部署','Baseline deployment')}<select value={deploymentId} onChange={e=>deploy(+e.target.value)}>{task.evidence.configurations.map((d,i)=><option key={d.deploymentId} value={d.deploymentId}>{task.name} · {task.versionLabels?.[d.versionId]??L('部署','Deployment')+' '+(i+1)}</option>)}</select></label>}
-      </div>{task.audit&&<p><a href={auditUrl(task.audit.projectId)+'/compare'} target="_blank" rel="noreferrer">{pick.label??L('查看候选对照','Compare candidates')}</a></p>}<button className={styles.primary} disabled={busy||(!task.audit&&pick.status!=='QUALIFIED')} onClick={adopt}>{L('核验审批并冻结，不应用','Verify approval and freeze without applying')}</button></>:<p>{L('暂无候选。请核对原生研究阶段和最终审批。','No candidates. Check the native research stages and final approval.')}</p>}
+      </div>{task.audit&&<p><a href={auditUrl(task.audit.projectId)+'/compare?branchId='+encodeURIComponent(pick.branchId??task.audit.branchId)} target="_blank" rel="noreferrer">{pick.label??L('查看候选对照','Compare candidates')}</a></p>}<button className={styles.primary} disabled={busy||(!task.audit&&pick.status!=='QUALIFIED')} onClick={adopt}>{L('核验审批并冻结，不应用','Verify approval and freeze without applying')}</button></>:<p>{L('暂无候选。请核对原生研究阶段和最终审批。','No candidates. Check the native research stages and final approval.')}</p>}
     </Modal>
   </>;
 }
