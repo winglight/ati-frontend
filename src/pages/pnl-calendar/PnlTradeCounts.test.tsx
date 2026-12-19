@@ -57,8 +57,12 @@ try {
   const grid = view.getByRole('grid');
   const [header, ...cells] = Array.from(grid.children);
   const tradeIndex = cells.indexOf(view.getByTitle('2026-10-15'));
-  assert(header.children[tradeIndex % 7]?.textContent === '周四', 'October 15 must appear under Thursday');
-  assert(cells[tradeIndex + 3].querySelector('.dayWeekSummary'), 'Weekly summary belongs to Sunday, October 18');
+  const headers = Array.from(header.children, (cell) => cell.textContent);
+  assert(headers.join(',') === '周一,周二,周三,周四,周五,周汇总', 'The calendar shows five weekdays and a dedicated summary column');
+  assert(headers[tradeIndex % 6] === '周四', 'October 15 must appear under Thursday');
+  const weekSummary = cells[tradeIndex + 2];
+  assert(weekSummary.querySelector('.weekSummaryMetaPrimary')?.textContent === '3 笔交易', 'The last cell shows the total for the same week');
+  assert(within(weekSummary as HTMLElement).getByRole('button', { name: '创建周复盘' }), 'The weekly journal is available in the summary cell');
   fireEvent.click(view.getByTitle(mixed.days[0].date));
   const dialog = view.getByRole('dialog');
   assert(within(dialog).getByRole('columnheader', { name: '完成交易数' }) && within(dialog).getByRole('columnheader', { name: '匹配成交片段' }), 'Grouped table distinguishes completed trades from segments');
@@ -95,8 +99,8 @@ try {
   assert(dayCell.querySelector('.dayMetaSecondary')?.textContent?.startsWith('WR '), 'Daily win rate uses WR');
   assert(!dayCell.textContent?.includes('Completed trades / symbols'), 'Daily cell no longer duplicates completed trade text');
   const summary = view.container.querySelector('.dayWeekSummary');
-  assert(summary?.children.length === 2 && !summary.textContent?.includes('Week summary'), 'Sunday only displays weekly PnL and trade count');
-  assert(summary?.querySelector('.weekSummaryMetaPrimary')?.textContent?.endsWith(' trades'), 'Sunday count uses compact wording');
+  assert(view.getByText('Weekly summary', { exact: true }), 'The English summary header is visible');
+  assert(summary?.querySelector('.weekSummaryMetaPrimary')?.textContent?.endsWith(' trades'), 'Weekly count uses compact wording');
   fireEvent.click(dayCell);
   fireEvent.click(view.getByRole('button', { name: 'View details' }));
   assert(view.getByRole('heading', { name: /Mixed/ }) && view.getAllByText('4 matched execution segments').length > 0, 'English mixed side and segment labels render');

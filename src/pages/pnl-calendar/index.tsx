@@ -49,15 +49,7 @@ import { buildDemoModeToast } from '@utils/demoMode';
 const l = (english: string, chinese: string): string =>
   (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en') ? english : chinese;
 
-const WEEKDAYS: Array<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = [
-  'mon',
-  'tue',
-  'wed',
-  'thu',
-  'fri',
-  'sat',
-  'sun'
-];
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'] as const;
 
 interface MergedTradeGroup {
   key: string;
@@ -428,7 +420,7 @@ function PnLCalendarPage() {
   const logSidebarRef = useRef<HTMLDivElement>(null);
   const logSidebarDismiss = useTopModalDismiss(showLogSidebar, () => setShowLogSidebar(false), { dialogRef: logSidebarRef });
   const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [logAiGenerating, setLogAiGenerating] = useState(false);
   const [logAiMessage, setLogAiMessage] = useState<string | null>(null);
   const [logAiMessageLevel, setLogAiMessageLevel] = useState<'info' | 'error' | 'success'>('info');
@@ -1216,346 +1208,343 @@ function PnLCalendarPage() {
     setShowLogSidebar(true);
   };
 
+  const monthLabel = formatWithTimezone(
+    monthAnchor,
+    { year: 'numeric', month: '2-digit' },
+    locale,
+    PNL_TIMEZONE
+  ) ?? '';
+
+  const renderCalendarLogButton = (date: string, type: 'daily' | 'weekly', log?: TradeLogRecord) => {
+    const label = type === 'weekly'
+      ? log ? l('Open weekly journal', '打开周复盘') : l('Create weekly journal', '创建周复盘')
+      : t(log ? 'pnl_calendar.logs.open' : 'pnl_calendar.logs.create');
+
+    return (
+      <button
+        type="button"
+        className={styles.logButton}
+        aria-label={label}
+        title={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          handleOpenLogForDate(date, type, log);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 5h14v14H5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
+    );
+  };
+
   return (
     <div className={clsx(layoutStyles.page, styles.page)}>
-      <PageHeader title={l("PnL Calendar", "盈亏日历")} description={l("Trading days, account results and journals.", "按交易日查看账户结果与复盘日志。")}/>
-      <section className={styles.filterToolbar}>
-        <div className={styles.filterToolbarHeader}>
-          <button
-            type="button"
-            className={clsx(styles.filterToggleButton, {
-              [styles.filterToggleButtonOpen]: filtersOpen
-            })}
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen((previous) => !previous)}
-          >
-            <span className={styles.filterToggleIcon}>▾</span>
-            <span className={styles.filterToggleLabel}>{t('pnl_calendar.filters.toggle')}</span>
-          </button>
-          <div className={styles.filterHeaderActions}>
-            <button
-              type="button"
-              className={styles.iconToolbarButton}
-              aria-label={l('Share PnL calendar', '分享 PnL 日历')}
-              title={matchedScope ? l('Sharing unavailable for this data scope', '当前数据范围暂不支持分享') : l('Share PnL calendar', '分享 PnL 日历')}
-              disabled={!performanceAvailable || Boolean(matchedScope)}
-              onClick={() => setShareModalOpen(true)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className={clsx(styles.iconToolbarButton, {
-                [styles.toolbarButtonActive]: showLogSidebar
-              })}
-              aria-pressed={showLogSidebar}
-              aria-label={t('pnl_calendar.logs.open')}
-              title={t('pnl_calendar.logs.open')}
-              onClick={handleShowLogSidebar}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 5h14v14H5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <path d="M8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className={styles.iconToolbarButton}
-              aria-label={t('pnl_calendar.logs.create')}
-              title={t('pnl_calendar.logs.create')}
-              onClick={handleCreateLog}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div className={clsx(styles.filterContent, { [styles.filterContentHidden]: !filtersOpen })}>
-          <div className={styles.filterRow}>
-            <div className={styles.filterField}>
-              <div className={styles.dateInputs}>
-                <input
-                  id="pnl-date-start"
-                  type="date"
-                  className={styles.filterInput}
-                  value={dateRange.start}
-                  onChange={handleDateInputChange('start')}
-                  aria-label={t('pnl_calendar.filters.start_date')}
-                />
-                <span className={styles.dateSeparator}>{t('pnl_calendar.filters.to')}</span>
-                <input
-                  id="pnl-date-end"
-                  type="date"
-                  className={styles.filterInput}
-                  value={dateRange.end}
-                  onChange={handleDateInputChange('end')}
-                  aria-label={t('pnl_calendar.filters.end_date')}
-                />
-              </div>
-              <div className={styles.quickRanges}>
-                {QUICK_RANGES.map((range) => (
-                  <button
-                    key={range.key}
-                    type="button"
-                    className={clsx(styles.quickButton, {
-                      [styles.quickButtonActive]: activeRangeKey === range.key
-                    })}
-                    onClick={() => handleQuickRangeSelect(range.key)}
-                  >
-                    {t(range.labelKey)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className={styles.filterField}>
-              <input
-                id="pnl-symbol-filter"
-                type="search"
-                className={styles.filterInput}
-                placeholder={t('pnl_calendar.filters.symbol_placeholder')}
-                list="pnl-symbol-options"
-                value={symbolFilter}
-                onChange={(event) => setSymbolFilter(event.target.value)}
-              />
-              <datalist id="pnl-symbol-options">
-                {baseSymbolSuggestions.map((symbol) => (
-                  <option key={symbol} value={symbol} />
-                ))}
-              </datalist>
-            </div>
-            <div className={styles.filterField}>
-              <select
-                id="pnl-strategy-filter"
-                aria-label={l('Strategy', '策略')}
-                className={styles.filterSelect}
-                value={strategyFilter}
-                onChange={(event) => setStrategyFilter(event.target.value)}
-              >
-                <option value="all">{t('pnl_calendar.filters.strategy_all')}</option>
-                {strategyOptions.map((strategy) => (
-                  <option key={strategy} value={strategy}>
-                    {getPnlStrategyLabel(strategy, deployments, (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en'))}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      </section>
-      {performanceAvailable && matchedScope ? <PnlMatchedScopeNotice scope={matchedScope} /> : null}
       <div className={styles.performanceCalendarLayout}>
-        {performanceAvailable ? <StatsCards
-          matchedOnly={Boolean(matchedScope)}
-          netPnl={stats.netPnl}
-          totalTrades={stats.totalTrades}
-          matchedSegmentCount={stats.matchedSegmentCount}
-          winRate={stats.winRate}
-          winCount={stats.winCount}
-          lossCount={stats.lossCount}
-          flatCount={stats.flatCount}
-          avgTradePnl={stats.avgTradePnl}
-          profitFactor={stats.profitFactor}
-          avgWinLossRatio={stats.avgWinLossRatio}
-          maxDrawdown={stats.maxDrawdown}
-          avgDurationMinutes={stats.avgDurationMinutes}
-          avgDailyPnl={stats.avgDailyPnl}
-          profitDayRate={stats.profitDayRate}
-          dayWinCount={stats.dayWinCount}
-          dayLossCount={stats.dayLossCount}
-          dayFlatCount={stats.dayFlatCount}
-        /> : <PnlAvailabilityNotice
-          loading={Boolean(token) && (overviewStatus === 'loading' || loadedOverviewScope !== overviewScope)}
-          error={loadedOverviewScope === overviewScope ? overviewError : null}
-        />}
-        <section className={clsx(styles.calendarLayout, styles.calendarLayoutExpanded)}>
-          <div className={styles.calendarCard}>
-          <div className={styles.calendarHeader}>
-        <h2 className={styles.calendarTitle}>{l('PnL Calendar', '盈亏日历')}</h2>
-        {performanceAvailable ? <div className={styles.monthSummaryRow} title={monthSummary.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: monthSummary.matchedSegmentCount }) : undefined}>
-          <div className={styles.monthSummaryItem}>
-            <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_net')}</span>
-            <strong
-              className={clsx(styles.summaryValueCompact, {
-                [styles.positive]: monthSummary.netPnl > 0,
-                [styles.negative]: monthSummary.netPnl < 0
-              })}
-            >
-              {formatPnlValue(monthSummary.netPnl)}
-            </strong>
-          </div>
-          <div className={styles.monthSummaryItem}>
-            <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_trades_symbols')}</span>
-            <strong className={styles.summaryValueCompact}>
-              {monthSummary.tradeCount} / {monthSummary.symbolCount}
-            </strong>
-          </div>
-          <div className={clsx(styles.monthSummaryItem, styles.monthSummaryDesktopOnly)}>
-            <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_win_rate')}</span>
-            <strong className={styles.summaryValueCompact}>
-              {formatPercent(monthSummary.winRate)}
-            </strong>
-          </div>
-          <div className={clsx(styles.monthSummaryItem, styles.monthSummaryDesktopOnly)}>
-            <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_roi')}</span>
-            <strong className={styles.summaryValueCompact}>
-              {formatPercent(monthSummary.roi)}
-            </strong>
-          </div>
-        </div> : null}
-        <div className={styles.calendarActions}>
-          <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(-1)}>
-            {t('pnl_calendar.calendar.prev_month')}
-          </button>
-          <span className={styles.monthLabel}>
-            {formatWithTimezone(
-              monthAnchor,
-              { year: 'numeric', month: '2-digit' },
-              locale,
-              PNL_TIMEZONE
-            ) ?? ''}
-          </span>
-          <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(1)}>
-            {t('pnl_calendar.calendar.next_month')}
-          </button>
-        </div>
-      </div>
-        <div className={styles.calendarGrid} role="grid">
-        <div className={styles.weekdayHeader} style={{ gridColumn: '1 / -1' }}>
-          {WEEKDAYS.map((day) => (
-            <div key={day} className={clsx(styles.weekday, (day === 'sat' || day === 'sun') && styles.weekendHidden)}>
-              {t(`pnl_calendar.weekdays.${day}`)}
+        <div className={styles.overviewColumn}>
+          <PageHeader title={l("PnL Calendar", "盈亏日历")} description={l("Trading days, account results and journals.", "按交易日查看账户结果与复盘日志。")}/>
+          <section className={styles.filterToolbar}>
+            <div className={styles.filterToolbarHeader}>
+              <button
+                type="button"
+                className={clsx(styles.filterToggleButton, {
+                  [styles.filterToggleButtonOpen]: filtersOpen
+                })}
+                aria-expanded={filtersOpen}
+                aria-controls="pnl-calendar-filters"
+                onClick={() => setFiltersOpen((previous) => !previous)}
+              >
+                <span className={styles.filterToggleIcon}>▾</span>
+                <span className={styles.filterToggleLabel}>{t('pnl_calendar.filters.toggle')}</span>
+              </button>
+              <div className={styles.filterHeaderActions}>
+                <button
+                  type="button"
+                  className={styles.iconToolbarButton}
+                  aria-label={l('Share PnL calendar', '分享 PnL 日历')}
+                  title={matchedScope ? l('Sharing unavailable for this data scope', '当前数据范围暂不支持分享') : l('Share PnL calendar', '分享 PnL 日历')}
+                  disabled={!performanceAvailable || Boolean(matchedScope)}
+                  onClick={() => setShareModalOpen(true)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className={clsx(styles.iconToolbarButton, {
+                    [styles.toolbarButtonActive]: showLogSidebar
+                  })}
+                  aria-pressed={showLogSidebar}
+                  aria-label={t('pnl_calendar.logs.open')}
+                  title={t('pnl_calendar.logs.open')}
+                  onClick={handleShowLogSidebar}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5h14v14H5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    <path d="M8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconToolbarButton}
+                  aria-label={t('pnl_calendar.logs.create')}
+                  title={t('pnl_calendar.logs.create')}
+                  onClick={handleCreateLog}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </div>
             </div>
-          ))}
-        </div>
-        {monthWeeks.map((week, weekIndex) => {
-          const weekDates = week.filter((date): date is string => Boolean(date));
-          const weekTradeCount = weekDates.reduce((total, date) => total + (dayMap.get(date)?.tradeCount ?? 0), 0);
-          const weekNetPnl = weekDates.reduce((total, date) => total + (dayMap.get(date)?.netPnl ?? 0), 0);
-          return (
-            <Fragment key={`week-${weekIndex}`}>
-              {week.map((date, dayIndex) => {
-                const isWeekend = dayIndex === 5 || dayIndex === 6;
-                if (!date) {
-                  return (
-                    <div
-                      key={`empty-${weekIndex}-${dayIndex}`}
-                      className={clsx(styles.emptyCell, isWeekend && styles.weekendHidden)}
+            <div id="pnl-calendar-filters" className={styles.filterContent} hidden={!filtersOpen}>
+              <div className={styles.filterRow}>
+                <div className={styles.filterField}>
+                  <div className={styles.dateInputs}>
+                    <input
+                      id="pnl-date-start"
+                      type="date"
+                      className={styles.filterInput}
+                      value={dateRange.start}
+                      onChange={handleDateInputChange('start')}
+                      aria-label={t('pnl_calendar.filters.start_date')}
                     />
-                  );
-                }
-                const dayData = dayMap.get(date);
-                const hasTrades = Boolean(dayData && (dayData.tradeCount > 0 || (dayData.matchedSegmentCount ?? 0) > 0));
-                const isSaturday = dayIndex === 5;
-                const isSunday = dayIndex === 6;
-                const logType: TradeLogRecord['type'] = isSaturday ? 'weekly' : 'daily';
-                const showLogButton = isSaturday || hasTrades;
-                const dayLog = tradeLogs.find((log) => log.type === logType && log.date === date) ?? null;
-                const cellContent = isSunday && performanceAvailable ? (
-                  <div className={styles.dayWeekSummary} aria-label={t('pnl_calendar.calendar.week_summary')}>
-                    <strong className={clsx(styles.weekSummaryValue, {
-                      [styles.positive]: weekNetPnl > 0,
-                      [styles.negative]: weekNetPnl < 0,
-                    })}>{formatPnlValue(weekNetPnl)}</strong>
-                    <span className={styles.weekSummaryMetaPrimary} title={t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}>
-                      {t('pnl_calendar.calendar.cell_trades', { count: weekTradeCount })}
-                    </span>
+                    <span className={styles.dateSeparator}>{t('pnl_calendar.filters.to')}</span>
+                    <input
+                      id="pnl-date-end"
+                      type="date"
+                      className={styles.filterInput}
+                      value={dateRange.end}
+                      onChange={handleDateInputChange('end')}
+                      aria-label={t('pnl_calendar.filters.end_date')}
+                    />
                   </div>
-                ) : (
-                  <>
-                    <div className={styles.dayHeader}>
-                      <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
-                      {showLogButton ? (
-                        <div className={styles.dayHeaderActions}>
-                          {hasTrades ? (
-                            <span className={styles.dayBadge} title={t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}>
-                              {t('pnl_calendar.calendar.cell_trades', { count: dayData?.tradeCount ?? 0 })}
-                            </span>
+                  <div className={styles.quickRanges}>
+                    {QUICK_RANGES.map((range) => (
+                      <button
+                        key={range.key}
+                        type="button"
+                        className={clsx(styles.quickButton, {
+                          [styles.quickButtonActive]: activeRangeKey === range.key
+                        })}
+                        onClick={() => handleQuickRangeSelect(range.key)}
+                      >
+                        {t(range.labelKey)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.filterField}>
+                  <input
+                    id="pnl-symbol-filter"
+                    type="search"
+                    className={styles.filterInput}
+                    placeholder={t('pnl_calendar.filters.symbol_placeholder')}
+                    list="pnl-symbol-options"
+                    value={symbolFilter}
+                    onChange={(event) => setSymbolFilter(event.target.value)}
+                  />
+                  <datalist id="pnl-symbol-options">
+                    {baseSymbolSuggestions.map((symbol) => (
+                      <option key={symbol} value={symbol} />
+                    ))}
+                  </datalist>
+                </div>
+                <div className={styles.filterField}>
+                  <select
+                    id="pnl-strategy-filter"
+                    aria-label={l('Strategy', '策略')}
+                    className={styles.filterSelect}
+                    value={strategyFilter}
+                    onChange={(event) => setStrategyFilter(event.target.value)}
+                  >
+                    <option value="all">{t('pnl_calendar.filters.strategy_all')}</option>
+                    {strategyOptions.map((strategy) => (
+                      <option key={strategy} value={strategy}>
+                        {getPnlStrategyLabel(strategy, deployments, (i18n.resolvedLanguage ?? i18n.language).toLowerCase().startsWith('en'))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+          {performanceAvailable && matchedScope ? <PnlMatchedScopeNotice scope={matchedScope} /> : null}
+          {performanceAvailable ? <StatsCards
+            matchedOnly={Boolean(matchedScope)}
+            netPnl={stats.netPnl}
+            totalTrades={stats.totalTrades}
+            matchedSegmentCount={stats.matchedSegmentCount}
+            winRate={stats.winRate}
+            winCount={stats.winCount}
+            lossCount={stats.lossCount}
+            flatCount={stats.flatCount}
+            avgTradePnl={stats.avgTradePnl}
+            profitFactor={stats.profitFactor}
+            avgWinLossRatio={stats.avgWinLossRatio}
+            maxDrawdown={stats.maxDrawdown}
+            avgDurationMinutes={stats.avgDurationMinutes}
+            avgDailyPnl={stats.avgDailyPnl}
+            profitDayRate={stats.profitDayRate}
+            dayWinCount={stats.dayWinCount}
+            dayLossCount={stats.dayLossCount}
+            dayFlatCount={stats.dayFlatCount}
+          /> : <PnlAvailabilityNotice
+            loading={Boolean(token) && (overviewStatus === 'loading' || loadedOverviewScope !== overviewScope)}
+            error={loadedOverviewScope === overviewScope ? overviewError : null}
+          />}
+          {performanceAvailable ? <section className={styles.monthSummaryCard}>
+            <h2 className={styles.sectionTitle}>{l('Month summary', '月度汇总')} · {monthLabel}</h2>
+            <div className={styles.monthSummaryRow} title={monthSummary.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: monthSummary.matchedSegmentCount }) : undefined}>
+              <div className={styles.monthSummaryItem}>
+                <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_net')}</span>
+                <strong
+                  className={clsx(styles.summaryValueCompact, {
+                    [styles.positive]: monthSummary.netPnl > 0,
+                    [styles.negative]: monthSummary.netPnl < 0
+                  })}
+                >
+                  {formatPnlValue(monthSummary.netPnl)}
+                </strong>
+              </div>
+              <div className={styles.monthSummaryItem}>
+                <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_trades_symbols')}</span>
+                <strong className={styles.summaryValueCompact}>
+                  {monthSummary.tradeCount} / {monthSummary.symbolCount}
+                </strong>
+              </div>
+              <div className={styles.monthSummaryItem}>
+                <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_win_rate')}</span>
+                <strong className={styles.summaryValueCompact}>
+                  {formatPercent(monthSummary.winRate)}
+                </strong>
+              </div>
+              <div className={styles.monthSummaryItem}>
+                <span className={styles.summaryLabel}>{t('pnl_calendar.calendar.summary_roi')}</span>
+                <strong className={styles.summaryValueCompact}>
+                  {formatPercent(monthSummary.roi)}
+                </strong>
+              </div>
+            </div>
+          </section> : null}
+        </div>
+        <section className={styles.calendarLayout}>
+          <div className={styles.calendarCard}>
+            <div className={styles.calendarHeader}>
+              <h2 className={styles.calendarTitle}>{l('PnL Calendar', '盈亏日历')}</h2>
+              <div className={styles.calendarActions}>
+                <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(-1)}>
+                  {t('pnl_calendar.calendar.prev_month')}
+                </button>
+                <span className={styles.monthLabel}>{monthLabel}</span>
+                <button type="button" className={styles.navButton} onClick={() => handleNavigateMonth(1)}>
+                  {t('pnl_calendar.calendar.next_month')}
+                </button>
+              </div>
+            </div>
+            <div className={styles.calendarGrid} role="grid">
+              <div className={styles.weekdayHeader}>
+                {WEEKDAYS.map((day) => (
+                  <div key={day} className={styles.weekday}>
+                    {t(`pnl_calendar.weekdays.${day}`)}
+                  </div>
+                ))}
+                <div className={clsx(styles.weekday, styles.weekSummaryHeader)}>
+                  {t('pnl_calendar.calendar.week_summary')}
+                </div>
+              </div>
+              {monthWeeks.map((week, weekIndex) => {
+                const weekdays = week.slice(0, WEEKDAYS.length);
+                const saturday = week[WEEKDAYS.length];
+                const weekDaysWithData = week.flatMap((date) => {
+                  const day = date ? dayMap.get(date) : undefined;
+                  return day ? [day] : [];
+                });
+                const weeklyLog = saturday ? tradeLogs.find((log) => log.type === 'weekly' && log.date === saturday) : undefined;
+                if (!weekdays.some(Boolean) && !weekDaysWithData.length && !weeklyLog) {
+                  return null;
+                }
+                const weekTradeCount = weekDaysWithData.reduce((total, day) => total + day.tradeCount, 0);
+                const weekNetPnl = weekDaysWithData.reduce((total, day) => total + day.netPnl, 0);
+                return (
+                  <Fragment key={weekIndex}>
+                    {weekdays.map((date, dayIndex) => {
+                      if (!date) {
+                        return <div key={dayIndex} className={styles.emptyCell} />;
+                      }
+                      const dayData = dayMap.get(date);
+                      const hasTrades = Boolean(dayData && (dayData.tradeCount > 0 || (dayData.matchedSegmentCount ?? 0) > 0));
+                      const dayLog = tradeLogs.find((log) => log.type === 'daily' && log.date === date);
+                      return (
+                        <div
+                          key={date}
+                          role={hasTrades ? 'button' : undefined}
+                          tabIndex={hasTrades ? 0 : undefined}
+                          className={clsx(styles.dayCell, hasTrades ? styles.dayCellActive : styles.dayCellInactive)}
+                          title={hasTrades ? date : undefined}
+                          onClick={hasTrades ? () => handleSelectDate(date) : undefined}
+                          onKeyDown={hasTrades ? (event) => {
+                            if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                              event.preventDefault();
+                              handleSelectDate(date);
+                            }
+                          } : undefined}
+                        >
+                          <div className={styles.dayHeader}>
+                            <div className={styles.dayNumber}>{formatDayNumber(date)}</div>
+                            {hasTrades ? (
+                              <div className={styles.dayHeaderActions}>
+                                <span className={styles.dayBadge} title={t('pnl_calendar.calendar.week_summary_trades', { count: dayData?.tradeCount ?? 0 })}>
+                                  {t('pnl_calendar.calendar.cell_trades', { count: dayData?.tradeCount ?? 0 })}
+                                </span>
+                                {renderCalendarLogButton(date, 'daily', dayLog)}
+                              </div>
+                            ) : null}
+                          </div>
+                          {dayData ? (
+                            <div className={clsx(styles.dayPnl, {
+                              [styles.positive]: dayData.netPnl > 0,
+                              [styles.negative]: dayData.netPnl < 0
+                            })}>
+                              {formatPnlValue(dayData.netPnl)}
+                            </div>
                           ) : null}
-                          <button
-                            type="button"
-                            className={styles.logButton}
-                            aria-label={dayLog ? t('pnl_calendar.logs.open') : t('pnl_calendar.logs.create')}
-                            title={dayLog ? t('pnl_calendar.logs.open') : t('pnl_calendar.logs.create')}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleOpenLogForDate(date, logType, dayLog);
-                            }}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path d="M5 5h14v14H5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                              <path
-                                d="M8 9h8M8 13h8M8 17h5"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
-                              />
-                            </svg>
-                          </button>
+                          {hasTrades ? (
+                            <div className={styles.dayMeta} title={dayData?.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount }) : undefined}>
+                              <span className={styles.dayMetaPrimary}>
+                                {t('pnl_calendar.calendar.cell_symbols', { count: dayData?.symbolCount ?? 0 })}
+                              </span>
+                              <span className={styles.dayMetaSecondary}>
+                                {t('pnl_calendar.calendar.cell_win_rate', { value: formatPercent(dayData?.winRate ?? null) })}
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                    <div className={clsx(styles.dayCell, styles.weekSummaryCell)}>
+                      {performanceAvailable ? (
+                        <div className={styles.dayWeekSummary}>
+                          <strong className={clsx(styles.weekSummaryValue, {
+                            [styles.positive]: weekNetPnl > 0,
+                            [styles.negative]: weekNetPnl < 0
+                          })}>{formatPnlValue(weekNetPnl)}</strong>
+                          <span className={styles.weekSummaryMetaPrimary} title={t('pnl_calendar.calendar.week_summary_trades', { count: weekTradeCount })}>
+                            {t('pnl_calendar.calendar.cell_trades', { count: weekTradeCount })}
+                          </span>
                         </div>
                       ) : null}
+                      {saturday ? renderCalendarLogButton(saturday, 'weekly', weeklyLog) : null}
                     </div>
-                    <div
-                      className={clsx(styles.dayPnl, {
-                        [styles.positive]: dayData && dayData.netPnl > 0,
-                        [styles.negative]: dayData && dayData.netPnl < 0
-                      })}
-                    >
-                      {dayData ? formatPnlValue(dayData.netPnl) : null}
-                    </div>
-                    {hasTrades ? (
-                      <div className={styles.dayMeta} title={dayData?.matchedSegmentCount != null ? t('pnl_calendar.detail.matched_segments', { count: dayData.matchedSegmentCount }) : undefined}>
-                        <span className={styles.dayMetaPrimary}>
-                          {t('pnl_calendar.calendar.cell_symbols', { count: dayData?.symbolCount ?? 0 })}
-                        </span>
-                        <span className={styles.dayMetaSecondary}>
-                          {t('pnl_calendar.calendar.cell_win_rate', { value: formatPercent(dayData?.winRate ?? null) })}
-                        </span>
-                      </div>
-                    ) : null}
-                  </>
-                );
-
-                if (!hasTrades) {
-                  return (
-                    <div
-                      key={date}
-                      className={clsx(styles.dayCell, styles.dayCellInactive, isWeekend && styles.weekendHidden)}
-                    >
-                      {cellContent}
-                    </div>
-                  );
-                }
-
-                return (
-                  <div
-                    key={date}
-                    role="button"
-                    tabIndex={0}
-                    className={clsx(styles.dayCell, styles.dayCellActive, isWeekend && styles.weekendHidden)}
-                    title={date}
-                    onClick={() => handleSelectDate(date)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        handleSelectDate(date);
-                      }
-                    }}
-                  >
-                    {cellContent}
-                  </div>
+                  </Fragment>
                 );
               })}
-            </Fragment>
-          );
-        })}
-          </div>
+            </div>
           </div>
           <div
             className={clsx(styles.logSidebarWrapper, {

@@ -59,6 +59,10 @@ const chartValues = (container: HTMLElement) => Array.from(container.querySelect
 try {
   setLanguage('en');
   const view = render(<Provider store={testStore}><PnLCalendarPage /></Provider>);
+  const toggle = view.getByRole('button', { name: /Filters/ });
+  assert(toggle.getAttribute('aria-expanded') === 'false' && !view.queryByRole('combobox', { name: 'Strategy' }), 'Filters are collapsed on mount');
+  fireEvent.click(toggle);
+  assert(toggle.getAttribute('aria-expanded') === 'true' && view.getByRole('combobox', { name: 'Strategy' }), 'Filters open on demand');
   assert(!view.container.querySelector('#pnl-broker-account-filter'), 'The duplicated account selector is removed');
   const firstOverview = latest('/overview');
   const firstEquity = latest('/share/equity');
@@ -94,6 +98,10 @@ try {
 
   // Selected option labels do not alter the backend strategy key.
   fireEvent.change(view.getByRole('combobox', { name: 'Strategy' }), { target: { value: 'spec-deployment:43' } });
+  fireEvent.click(toggle);
+  assert(!view.queryByRole('combobox', { name: 'Strategy' }), 'Closing filters hides the inputs');
+  fireEvent.click(toggle);
+  assert((view.getByRole('combobox', { name: 'Strategy' }) as HTMLSelectElement).value === 'spec-deployment:43', 'Reopening filters preserves the selection');
   const filteredOverview = latest('/overview');
   assert(new URL(filteredOverview.url, 'http://localhost').searchParams.get('strategy') === 'spec-deployment:43', 'Strategy selection sends unchanged backend ID');
   await act(async () => { testStore.dispatch({ type: 'test/account', payload: 'account-b2' }); });
@@ -119,6 +127,7 @@ try {
 
   failMetadata = true;
   const fallbackView = render(<Provider store={testStore}><PnLCalendarPage /></Provider>);
+  fireEvent.click(fallbackView.getByRole('button', { name: /Filters/ }));
   await resolve(latest('/overview'), overview(606));
   await waitFor(() => assert(fallbackView.queryByRole('option', { name: 'Deployment #43' }), 'Metadata failure retains usable truthful filter fallback'));
   assert(fallbackView.container.querySelector('.statsGrid')?.textContent?.includes('606.00'), 'Metadata failure never blocks PnL');
