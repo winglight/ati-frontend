@@ -100,10 +100,14 @@ export const combinationDaysRequest = (comboId: string, page: number, token: str
   reportRequest<CombinationDaysPage>(`/combinations/${encodeURIComponent(comboId)}/days?${new URLSearchParams({page:String(page),page_size:String(COMBINATION_DAYS_PAGE_SIZE)})}`, token, signal);
 
 export interface OptimizationTask {
+  route?:'local';planDraft?:OptimizationTask['plan'];parentTaskId?:string;
+  audit?:{projectId:string;branchId:string;deploymentId:number;draftId?:string;runId?:string;createdHere:boolean;campaignId?:string};
+  lastRejectedOperation?:{code:string;name:string};
+
   tradeCounts?: {realized:number|null;completed:number|null};
   id: string; name: string; packageId: number; revision: number; state: string; kind: string;
   evidenceHash: string; previewHash: string; createdAt: string;
-  evidence: { scope: {from: string; toExclusive: string}; ledger: { metrics: Metrics; quality: AccountSnapshot['quality']; reportingScope?: ReportingScope; ledgerRevision: string }; specHash: string | null; latestVersionId: number | null; configurations: Array<{deploymentId: number; deploymentVersion: number; versionId: number}> };
+  evidence: { scope: {from: string; toExclusive: string;asOf?:string}; ledger: { metrics: Metrics; quality: AccountSnapshot['quality']; reportingScope?: ReportingScope; ledgerRevision: string }; specHash: string | null; latestVersionId: number | null; configurations: Array<{deploymentId: number; deploymentVersion: number; versionId: number}> };
   plan?: {objective: string; axis: string; economicTolerance: number; reviewMonths: number; maxCandidates: number | null; stopCondition: string};
   studyId?: string; nativeStudy?: unknown; nativeReadAt?:string; lastNativeResult?: unknown; pendingNative?: {requestId: string; tool: string};
   candidate?: {candidateHash:string; deploymentId:number};
@@ -111,9 +115,9 @@ export interface OptimizationTask {
   forward?: {state:string; protocol:unknown; sessions:Array<{date:string;state:string;observedBars?:number;reason?:string}>;verdict:{status:string;sessions?:number;trades?:number;netPnl?:string;maxDrawdown?:string}};
   forwardAttempts?: unknown[];
   loopIntent?: {name:string}; operationError?:{code:string};
-  applyPreview?: {previewHash:string;deploymentVersion:number;rollback:boolean};
+  applyPreview?: {previewHash:string;deploymentVersion:number;rollback:boolean;deploymentId?:number;expiresAt?:string;currentVersionId?:number;targetVersionId?:number|null;content?:{currentHash:string;targetHash:string;changes:Array<{path:string;before?:unknown;after?:unknown}>}};
   applicationWaiting?: {openPositionCount:number;pendingOrderCount:number};
-  application?: {id:string;savedAt:string;runtimeAcknowledgedAt:string;activationAt:string|null;reviewDueAt?:string};
+  application?: {rollback?:boolean;versionId?:number;status?:string;id:string;savedAt:string;runtimeAcknowledgedAt:string;activationAt:string|null;reviewDueAt?:string};
   effect?: {snapshot:{metrics:Metrics}};
   applicationHistory?:Array<{application:{id:string;versionId:number;activationAt:string|null;savedAt:string};effect?:{snapshot:{metrics:Metrics}}}>;
   reviews?:Array<{id:string;from:string;toExclusive:string;reviewTaskId:string;decision?:{outcome:string;rationale:string}}>;

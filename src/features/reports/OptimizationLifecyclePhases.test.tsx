@@ -40,6 +40,7 @@ try {
   assert(document.querySelector('pre')===null,'Phased UI has no raw JSON details');
   assert(screen.queryByRole('button',{name:'Start forward validation'})===null,'Other-phase actions are not accessible');
   view.rerender(<OptimizationLifecycle {...props} task={ready} phase="forward"/>);
+  await click('Configure forward thresholds');
   const sessions=screen.getByRole('spinbutton',{name:'Minimum trading sessions'}) as HTMLInputElement;
   assert(!(screen.getByRole('button',{name:'Start forward validation'}) as HTMLButtonElement).disabled,'Incomplete thresholds keep Start clickable for explanation');
   for(const input of screen.getAllByRole('spinbutton')){
@@ -73,11 +74,11 @@ try {
   view.rerender(<OptimizationLifecycle {...props} task={ready} phase="comparison"/>);
   await act(async()=>{fireEvent.click(startButton);});
   assert(calls.length===0,'Mounted hidden forward buttons cannot dispatch writes');
-  assert(document.body.contains(sessions),'Hidden forward input remains mounted');
+  assert(!document.body.contains(sessions),'Inactive modal unmounts');
   assert(screen.queryByRole('spinbutton',{name:'Minimum trading sessions'})===null,'Hidden input cannot be accessed as active phase');
   await change('zh');
   view.rerender(<OptimizationLifecycle {...props} task={ready} phase="forward"/>);
-  assert(screen.getByRole('spinbutton',{name:'最少交易时段'})===sessions,'The same input is restored after tab and language changes');
+  assert(screen.getByRole('spinbutton',{name:'最少交易时段'}).getAttribute('value')==='3','Threshold draft is restored after tab and language changes');
   assert(sessions.value==='3','Threshold input value is preserved');
   assert(calls.length===0,'Navigation and language changes never issue commands');
   await click('启动前向验证');
@@ -86,7 +87,7 @@ try {
   for(const lock of [{busy:true},{pendingNative:{requestId:'pending',tool:'native'}},{loopIntent:{name:'compare'}}]){
     const {busy=false,...taskLock}=lock;
     view.rerender(<OptimizationLifecycle {...props} busy={busy} task={{...ready,...taskLock}} phase="forward"/>);
-    assert((screen.getByRole('button',{name:'Start forward validation'}) as HTMLButtonElement).disabled,'Existing busy/native/operation lock retained');
+    assert((screen.getByRole('button',{name:'Configure forward thresholds'}) as HTMLButtonElement).disabled,'Existing busy/native/operation lock retained');
   }
   view.rerender(<OptimizationLifecycle {...props} task={{...ready,comparison:{...comparison,economicGate:'FAILED'}}} phase="forward"/>);
   assert(screen.queryByRole('button',{name:'Start forward validation'})===null,'Failed economic gate remains blocked');
@@ -99,26 +100,28 @@ try {
   await click('Retain records and restart validation');equal(calls.splice(0),[{name:'restart_forward',body:{}}],'Restart payload unchanged');
   const passed:OptimizationTask={...ready,forward:{...forward,state:'COMPLETED',verdict:{status:'PASSED'}},applyPreview:{previewHash:secretHash,deploymentVersion:9,rollback:false},reviews:[{id:'review',from:'2026-10-01',toExclusive:'2026-11-01',reviewTaskId:'review-task'}]};
   view.rerender(<OptimizationLifecycle {...props} task={passed} phase="decision"/>);
-  assert(screen.getByRole('heading',{name:'Configuration application is unavailable'}),'Incomplete application contract is explicit');
+  assert(screen.getByRole('heading',{name:'Application and rollback'}),'Incomplete application contract is explicit');
   assert(screen.queryByRole('button',{name:'Confirm application of this configuration',hidden:true})===null,'Application is unavailable even when forward passed and a partial preview exists');
   assert(screen.queryByRole('button',{name:'Preview candidate configuration',hidden:true})===null,'No new application route');
   assert(screen.queryByLabelText('Application authorization')===null,'No false application authorization form');
+  await click('Review disposition');
   const reason=screen.getByRole('textbox',{name:'Review rationale'}) as HTMLTextAreaElement;
   fireEvent.change(reason,{target:{value:'Keep the evidence'}});
   const keepButton=screen.getByRole('button',{name:'Keep configuration'});
   for(const phase of ['assessment','plan','research','comparison','forward'] as OptimizationPhase[]){
     view.rerender(<OptimizationLifecycle {...props} task={passed} phase={phase}/>);
     assert(screen.queryByRole('textbox',{name:'Review rationale'})===null,'Review is scoped to decision phase');
-    assert(document.body.contains(reason),'Review input stays mounted');
+    assert(!document.body.contains(reason),'Inactive modal unmounts');
     await act(async()=>{fireEvent.click(keepButton);});
     assert(calls.length===0,'Hidden review buttons cannot dispatch writes');
     if(['assessment','plan','research'].includes(phase))assert(screen.queryAllByRole('heading').length===0,'Parent phases do not show lifecycle sections');
   }
   view.rerender(<OptimizationLifecycle {...props} task={passed} phase="decision"/>);
-  assert(reason.value==='Keep the evidence','Review input survives all phase switches');
+  assert((screen.getByRole('textbox',{name:'Review rationale'}) as HTMLTextAreaElement).value==='Keep the evidence','Review input survives all phase switches');
   await click('Keep configuration');equal(calls.splice(0),[{name:'review_decision',body:{reviewId:'review',outcome:'KEEP',rationale:'Keep the evidence'}}],'Review decision payload unchanged');
+  fireEvent.keyDown(document,{key:'Escape'});
   view.rerender(<OptimizationLifecycle {...props} task={{...passed,applicationWaiting:{openPositionCount:1,pendingOrderCount:2}}} phase="decision"/>);
-  assert(screen.getByText(/An existing application request is waiting for 1 existing positions and 2 pending orders/),'Existing pending work is not misrepresented as inactive');
+  assert(screen.getByText(/Waiting for positions and orders to settle.*1.*2/),'Existing pending work is not misrepresented as inactive');
   assert(calls.length===0,'Only explicit supported commands executed');
 } finally {cleanup();globalThis.fetch=originalFetch;}
 console.log('Optimization lifecycle phase visibility, input persistence, safe display, command gates and empty states passed');

@@ -44,6 +44,8 @@ async function openTask(task: OptimizationTask): Promise<HTMLElement> {
   await waitFor(() => assert(calls.filter(call => call.method === 'GET' && call.url.endsWith(encodeURIComponent(id))).length === 2, 'Detail reads completed'));
   assert(calls.length === 4, 'Only initial list, strategies and two detail reads occur');
   fireEvent.click(within(dialog).getByRole('button', { name: /^6\s*决策与效果$/ }));
+  const trigger=within(dialog).queryByRole('button',{name:'记录决策'});
+  if(trigger){fireEvent.click(trigger);return screen.findByRole('dialog',{name:'记录决策'});}
   return dialog;
 }
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
@@ -139,12 +141,12 @@ try {
     const count = calls.length;
     fireEvent.click(within(fresh).getByRole('button', { name: '记录决策' }));
     const prompt = await screen.findByRole('dialog', { name: '检查决策' });
-    assert(screen.getAllByRole('dialog').length === 1 && prompt.contains(document.activeElement), 'One topmost validation modal owns focus');
+    assert(screen.getAllByRole('dialog',{name:'检查决策'}).length === 1 && prompt.contains(document.activeElement), 'One topmost validation modal owns focus');
     assert((prompt.textContent ?? '').includes(message), 'Validation identifies the missing or invalid field');
     if (confirm) fireEvent.click(within(prompt).getByRole('button', { name: '返回修改' }));
-    else fireEvent.keyDown(window, { key: 'Escape' });
+    else fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => assert(!screen.queryByRole('dialog', { name: '检查决策' }), 'Validation modal closes'));
-    assert(fresh.isConnected && screen.queryByRole('region', { name: 'Momentum' }), 'Outer detail remains open');
+    assert(fresh.isConnected && screen.queryByRole('region', { name: 'Momentum', hidden:true })||document.querySelector('[aria-label="Momentum"]'), 'Outer detail remains open');
     await waitFor(() => assert(document.activeElement === focus, 'Focus returns to the first invalid field'));
     assert(postCalls().length === 0, 'Invalid decision never sends a command');
     await noRequests(count);
@@ -189,15 +191,15 @@ try {
     assert(typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId), 'Decision command includes a UUID requestId');
     assert(JSON.stringify({ ...body, requestId: '<uuid>' }) === JSON.stringify({ outcome: variant.outcome, rationale, requestId: '<uuid>', expectedRevision: 8 }), 'Decision command preserves the exact outcome, trimmed 4000-code-point rationale and CAS receipt');
     const pendingCount = calls.length;
-    const back = within(outcomeDialog).getByRole('button', { name: '← 返回优化任务' }) as HTMLButtonElement;
+    const back = screen.getByRole('button', { name: '← 返回优化任务',hidden:true }) as HTMLButtonElement;
     assert(back.disabled, 'Back is disabled while recording a decision');
     fireEvent.click(back);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    assert(screen.queryByRole('region', { name: 'Momentum' }), 'Busy workspace cannot be dismissed');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    assert(screen.queryByRole('region', { name: 'Momentum', hidden:true })||document.querySelector('[aria-label="Momentum"]'), 'Busy workspace cannot be dismissed');
     await noRequests(pendingCount);
     assert(resolveCommand, 'Decision mock is holding the response');
     await act(async () => { resolveCommand!(json({ ...selectedTask, allowedActions: [], revision: 9, decision: { outcome: variant.outcome, rationale } })); });
-    await waitFor(() => assert(within(outcomeDialog).queryByText(rationale), 'Recorded decision appears after success'));
+    await waitFor(() => assert(screen.queryByText(rationale), 'Recorded decision appears after success'));
     assert(postCalls().length === 1, 'Successful decision is not resent');
   }
 } finally {

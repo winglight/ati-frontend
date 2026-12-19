@@ -74,7 +74,7 @@ try {
     fireEvent.click(button);
     assert(button.getAttribute('aria-current') === 'step' && localNav.querySelectorAll('[aria-current="step"]').length === 1, 'Exactly one local step is selected');
     assert(within(local).getByRole('heading', { name: localHeadings[index] }), 'Each local step displays its own explanation');
-    assert(within(local).getByText(/This step is unavailable\. Research or a different membership will not unlock it/), 'Local capability gaps are not presented as research or membership gates');
+    assert(within(local).getByRole('button',{name:'Load saved selections'}),'Existing local selections can be loaded explicitly');
     assert(!within(local).queryByRole('textbox') && !within(local).queryByRole('combobox') && !within(local).queryByRole('button', { name: /Confirm|Apply|Rollback/ }), 'Unavailable local steps offer no fabricated solution or write control');
     await noRequests(0, 'Local navigation neither writes nor fetches cloud data');
   }
@@ -125,18 +125,20 @@ try {
     if (index === 2) assert(within(detail).getByRole('heading', { name: 'Research has not started' }), 'Research shows the actual missing-study state');
     if (index === 3) assert(within(detail).getByRole('heading', { name: 'No candidate is ready for verification' }), 'Independent validation explains the missing candidate catalog');
     if (index === 4) assert(within(detail).getByRole('heading', { name: 'Forward validation has not started' }), 'Forward validation shows unmet prerequisites');
-    if (index === 5) assert(within(detail).getByRole('heading', { name: 'Configuration application is unavailable' }), 'Decision explains the application capability gap');
+    if (index === 5) assert(within(detail).getByRole('heading', { name: 'Application and rollback' }), 'Decision explains the application capability gap');
     assert(Boolean(within(detail).queryByRole('button', { name: 'Edit research plan' })) === (index === 1), 'Plan submission is visible only in the plan stage');
     assert(Boolean(within(detail).queryByRole('button', { name: 'Record decision' })) === (index === 5), 'Decision submission is visible only in the decision stage');
     assert(!within(detail).queryByRole('button', { name: /Confirm application|Preview rollback|Verify and freeze candidate/ }), 'Unavailable candidate and application actions are never exposed');
     await noRequests(count, 'Stage navigation does not trigger research, commands or reconciliation');
   }
 
-  const rationale = within(detail).getByRole('textbox', { name: 'Decision rationale' }) as HTMLTextAreaElement;
+  fireEvent.click(within(detail).getByRole('button',{name:'Record decision'}));
+  const rationale = screen.getByRole('textbox', { name: 'Decision rationale' }) as HTMLTextAreaElement;
   const decisionForm = rationale.closest('form');
   assert(decisionForm, 'Decision has an explicit submit form');
   change(rationale, 'Keep my decision explanation');
-  fireEvent.click(within(detail).getByRole('radio', { name: 'Gather more evidence' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Gather more evidence' }));
+  fireEvent.keyDown(document,{key:'Escape'});
   selectStage(detail, 2);
   assert(!within(detail).queryByRole('textbox', { name: 'Research objective' }) && !within(detail).queryByRole('textbox', { name: 'Decision rationale' }), 'Inactive forms are absent from the accessibility tree');
   fireEvent.submit(planForm!); fireEvent.submit(decisionForm!);
@@ -152,9 +154,10 @@ try {
   assert((within(reopenedPlan).getByRole('textbox', { name: 'Stop condition' }) as HTMLTextAreaElement).value === 'Keep my edited stop condition', 'Draft stop condition survives stage and language changes');
   fireEvent.keyDown(document,{key:'Escape'});
   selectStage(detail, 5);
-  assert((within(detail).getByRole('textbox', { name: 'Decision rationale' }) as HTMLTextAreaElement).value === 'Keep my decision explanation', 'Draft decision explanation survives navigation and language changes');
-  assert((within(detail).getByRole('radio', { name: 'Gather more evidence' }) as HTMLInputElement).checked, 'Explicit decision choice survives navigation and language changes');
-  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(within(detail).getByRole('button',{name:'Record decision'}));
+  assert((screen.getByRole('textbox', { name: 'Decision rationale' }) as HTMLTextAreaElement).value === 'Keep my decision explanation', 'Draft decision explanation survives navigation and language changes');
+  assert((screen.getByRole('radio', { name: 'Gather more evidence' }) as HTMLInputElement).checked, 'Explicit decision choice survives navigation and language changes');
+  fireEvent.keyDown(document, { key: 'Escape' });
   assert(detail.isConnected, 'Escape cannot accidentally close a page workspace');
   fireEvent.click(within(detail).getByRole('button', { name: '← Back to optimization tasks' }));
   assert(!detail.isConnected && screen.getByRole('table'), 'Back restores the task list');

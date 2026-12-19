@@ -10,7 +10,7 @@ function Harness(){
  async function command(current:OptimizationTask,name:string,body:Record<string,unknown>={}){
   calls.push({name,body});let next={...current,revision:current.revision+1};
   if(name==='adopt_candidate')next={...next,candidate:{candidateHash:'candidate',deploymentId:8}};
-  if(name==='compare')next={...next,comparison:{status:'COMPLETE',actualNetPnl:'7',baselineNetPnl:'8',candidateNetPnl:'10',executionGap:'-1',candidateIncrement:'2',conditions:{sameSource:true}}};
+  if(name==='compare')next={...next,comparison:{status:'COMPLETE',economicGate:'PASSED',actualNetPnl:'7',baselineNetPnl:'8',candidateNetPnl:'10',executionGap:'-1',candidateIncrement:'2',conditions:{sameSource:true}}};
   if(name==='start_forward')next={...next,forward:{state:'COMPLETED',protocol:body.protocol,sessions:[{date:'2026-10-20',state:'COMPLETED',observedBars:78}],verdict:{status:'PASSED',sessions:1,trades:2,netPnl:'10',maxDrawdown:'2'}}};
   if(name==='preview_apply')next={...next,applyPreview:{previewHash:'exact-preview',deploymentVersion:2,rollback:body.rollback===true}};
   if(name==='apply_configuration')next={...next,applicationWaiting:{openPositionCount:1,pendingOrderCount:1}};
@@ -26,6 +26,7 @@ try{
  fireEvent.click(view.getByRole('button',{name:'核验并冻结候选'}));
  await waitFor(()=>assert(view.queryByRole('button',{name:'计算原版与候选对照'}),'Candidate frozen'));
  fireEvent.click(view.getByRole('button',{name:'计算原版与候选对照'}));
+ fireEvent.click(await view.findByRole('button',{name:'设定前向门槛'}));
  await waitFor(()=>assert(view.queryByLabelText('最少交易时段'),'Full comparison exposed'));
  for(const [label,value] of [['最少交易时段','1'],['最少完整交易','2'],['最低净 PnL','0'],['最大回撤（金额）','10']])fireEvent.change(view.getByLabelText(label),{target:{value}});
  fireEvent.click(view.getByRole('button',{name:'启动前向验证'}));
